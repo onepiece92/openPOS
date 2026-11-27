@@ -48,6 +48,9 @@ const kNavEntries = <NavEntry>[
   NavEntry('Help', '/help/shortcuts', 'Shortcuts', Icons.keyboard_outlined),
 ];
 
+/// Small bundled copy (144 px) of the app icon for the menu header.
+const kNavLogoAsset = 'assets/images/app_icon_144.png';
+
 /// The group of entries pinned at the top, outside any dropdown.
 const kNavPinned = 'POS';
 
@@ -152,25 +155,38 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            InkWell(
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Open POS',
+              excludeSemantics: true,
               onTap: () {
                 Navigator.of(context).pop();
                 context.go('/pos');
               },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
+              child: InkWell(
+                key: const ValueKey('nav-header-logo'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.go('/pos');
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
+                  child: Image.asset(
+                    kNavLogoAsset,
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    cacheWidth:
+                        (44 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                    excludeFromSemantics: true,
+                  ),
                 ),
-                child: Icon(Icons.point_of_sale_rounded,
-                    color: cs.onPrimaryContainer, size: 24),
               ),
             ),
             const SizedBox(height: 12),
-            Text('POS',
+            Text('Open POS',
                 style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             Text('Point of Sale',
                 style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),

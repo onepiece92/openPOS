@@ -21,6 +21,7 @@ void main() {
     FeatureFlags? flags,
     String start = '/pos',
     bool reduced = false,
+    ThemeMode mode = ThemeMode.light,
   }) async {
     await box.put(kFeaturesKey,
         (flags ?? FeatureFlags.only(Feature.values.toSet())).toStored());
@@ -56,6 +57,9 @@ void main() {
       container: container,
       child: MaterialApp.router(
         routerConfig: router,
+        themeMode: mode,
+        theme: ThemeData.light(),
+        darkTheme: ThemeData.dark(),
         builder: (c, w) => MediaQuery(
             data: MediaQuery.of(c).copyWith(disableAnimations: reduced),
             child: w!),
@@ -252,6 +256,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(g).height, greaterThan(mid.height));
   });
+
+  for (final m in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('header: app icon, "Open POS" label, subtitle ($m)',
+        (tester) async {
+      final h = tester.ensureSemantics();
+      await pump(tester, mode: m);
+      await openDrawer(tester);
+      final logo = find.byKey(const ValueKey('nav-header-logo'));
+      final img = find.descendant(of: logo, matching: find.byType(Image));
+      expect(img, findsOneWidget);
+      expect(tester.getSize(img), const Size(44, 44));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Open POS'), findsOneWidget);
+      expect(find.text('Point of Sale'), findsOneWidget);
+      final d = tester.getSemantics(logo);
+      expect(d.label, 'Open POS');
+      expect(d.flagsCollection.isButton, isTrue);
+      h.dispose();
+    });
+  }
 
   testWidgets('a sub-route (/orders/3) highlights its destination',
       (tester) async {
