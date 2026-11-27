@@ -79,7 +79,7 @@ void main() {
         final item = find.byKey(ValueKey('nav-${e.route}'));
         if (!visible.contains(e)) {
           expect(item, findsNothing, reason: '${e.label} should be hidden');
-          Navigator.of(tester.element(find.byType(NavigationDrawer))).pop();
+          Navigator.of(tester.element(find.byType(Drawer))).pop();
           await tester.pumpAndSettle();
           continue;
         }
@@ -91,13 +91,12 @@ void main() {
     });
   }
 
-  testWidgets('Features is the first System item, above Settings',
-      (tester) async {
-    final system = [
+  test('Settings is the first Shop item, above Features', () {
+    final shop = [
       for (final e in kNavEntries)
-        if (e.group == 'System') e.route
+        if (e.group == 'Shop') e.route
     ];
-    expect(system.take(2), ['/features', '/settings']);
+    expect(shop.take(2), ['/settings', '/features']);
   });
 
   test('the redirect sends switched-off routes to /pos', () {

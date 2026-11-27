@@ -20,29 +20,76 @@ class NavEntry {
 /// once per build and both draws and routes from the filtered list, so a
 /// hidden item can never shift a tap onto the wrong route.
 const kNavEntries = <NavEntry>[
-  NavEntry('Sell', '/pos', 'POS', Icons.grid_view_rounded),
-  NavEntry('Sell', '/orders', 'Orders', Icons.receipt_long_rounded),
-  NavEntry('Sell', '/customers', 'Customers', Icons.people_rounded,
-      Feature.customers),
-  NavEntry('Sell', '/tables', 'Tables', Icons.table_restaurant_rounded,
+  NavEntry(kNavPinned, '/pos', 'POS', Icons.grid_view_rounded),
+  NavEntry('Sales', '/orders', 'Orders', Icons.receipt_long_rounded),
+  NavEntry('Sales', '/tables', 'Tables', Icons.table_restaurant_rounded,
       Feature.tables),
-  NavEntry('Sell', kCloseDayRoute, 'Close day', Icons.lock_clock_rounded,
+  NavEntry('Sales', kCloseDayRoute, 'Close day', Icons.lock_clock_rounded,
       Feature.endOfDay),
+  NavEntry('Customers', '/customers', 'Customers', Icons.people_rounded,
+      Feature.customers),
   NavEntry('Catalogue', '/products', 'Products', Icons.inventory_2_rounded),
   NavEntry('Catalogue', '/categories', 'Categories', Icons.category_rounded),
   NavEntry('Catalogue', '/inventory', 'Inventory', Icons.warehouse_rounded,
       Feature.stockTracking),
-  NavEntry('Finance', '/reports', 'Reports', Icons.bar_chart_rounded),
-  NavEntry('Finance', '/expenses', 'Expenses',
+  NavEntry('Money', '/reports', 'Reports', Icons.bar_chart_rounded),
+  NavEntry('Money', '/expenses', 'Expenses',
       Icons.account_balance_wallet_rounded, Feature.expenses),
-  NavEntry('Finance', '/tax', 'Tax', Icons.percent_rounded, Feature.taxes),
-  NavEntry('System', '/features', 'Features', Icons.toggle_on_outlined),
-  NavEntry('System', '/settings', 'Settings', Icons.settings_rounded),
-  NavEntry('System', '/audit', 'Audit Log', Icons.policy_rounded),
+  NavEntry('Money', '/tax', 'Tax', Icons.percent_rounded, Feature.taxes),
+  NavEntry('Shop', '/settings', 'Settings', Icons.settings_rounded),
+  NavEntry('Shop', '/features', 'Features', Icons.toggle_on_outlined),
+  NavEntry('Shop', '/audit', 'Audit Log', Icons.policy_rounded),
   NavEntry('Help', '/help/support', 'Support', Icons.headset_mic_outlined),
   NavEntry('Help', '/help/learn', 'Learn', Icons.school_outlined),
   NavEntry('Help', '/help/shortcuts', 'Shortcuts', Icons.keyboard_outlined),
 ];
+
+/// The group of entries pinned at the top, outside any dropdown.
+const kNavPinned = 'POS';
+
+/// Hive settings key: names of the collapsed groups (default none).
+const kNavGroupsCollapsed = 'nav_groups_collapsed';
+
+/// Collapsed group names, remembered in the settings box.
+class NavCollapsedNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final v = ref.read(settingsBoxProvider).get(kNavGroupsCollapsed);
+    return v is List ? {for (final x in v) x.toString()} : <String>{};
+  }
+
+  void _set(Set<String> next) {
+    state = next;
+    ref
+        .read(settingsBoxProvider)
+        .put(kNavGroupsCollapsed, next.toList()..sort());
+  }
+
+  void toggle(String group) => _set(
+      state.contains(group) ? ({...state}..remove(group)) : {...state, group});
+
+  void expand(String group) {
+    if (state.contains(group)) _set({...state}..remove(group));
+  }
+}
+
+final navCollapsedProvider =
+    NotifierProvider<NavCollapsedNotifier, Set<String>>(
+        NavCollapsedNotifier.new);
+
+/// [entries] split into their dropdown groups, in order; the pinned
+/// entries are left out and an empty group never appears.
+List<(String, List<NavEntry>)> navGroups(List<NavEntry> entries) {
+  final out = <(String, List<NavEntry>)>[];
+  for (final e in entries) {
+    if (e.group == kNavPinned) continue;
+    if (out.isEmpty || out.last.$1 != e.group) {
+      out.add((e.group, <NavEntry>[]));
+    }
+    out.last.$2.add(e);
+  }
+  return out;
+}
 
 /// The drawer destinations for [flags], in order.
 List<NavEntry> visibleNavEntries(FeatureFlags flags) => [
@@ -84,11 +131,18 @@ const kFeaturesIntroText = 'New: turn features on or off in Features';
 /// The same line for a fresh install that skipped setup's suggestions.
 const kFeaturesIntroFreshText = 'Turn features on or off any time in Features';
 
-class PosDrawer extends ConsumerWidget {
+class PosDrawer extends ConsumerStatefulWidget {
   const PosDrawer({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PosDrawer> createState() => _PosDrawerState();
+}
+
+class _PosDrawerState extends ConsumerState<PosDrawer> {
+  bool _opened = false;
+
+  @override
+  Widget build(BuildContext context) {
     // The side nav is matte black in light and dark mode alike.
     final navTheme = AppTheme.dark();
     final cs = navTheme.colorScheme;
@@ -96,6 +150,35 @@ class PosDrawer extends ConsumerWidget {
     final location = GoRouterState.of(context).uri.path;
     final entries = visibleNavEntries(ref.watch(featureFlagsProvider));
     final introSeen = ref.watch(featuresIntroSeenProvider);
+    final collapsed = ref.watch(navCollapsedProvider);
+    final groups = navGroups(entries);
+    final noMotion = MediaQuery.of(context).disableAnimations;
+    final dur = noMotion ? Duration.zero : const Duration(milliseconds: 180);
+
+    // The group holding the current page opens once, when the drawer is.
+    if (!_opened) {
+      _opened = true;
+      final i = selectedNavIndex(entries, location);
+      final g = i == null ? null : entries[i].group;
+      if (g != null && collapsed.contains(g)) {
+        Future.microtask(
+            () => ref.read(navCollapsedProvider.notifier).expand(g));
+      }
+    }
+
+    void go(NavEntry e) {
+      Navigator.of(context).pop(); // close drawer
+      context.go(e.route);
+    }
+
+    final selected = selectedNavIndex(entries, location);
+    Widget tile(NavEntry e, {bool indent = false}) => _NavTile(
+          key: ValueKey('nav-${e.route}'),
+          entry: e,
+          selected: selected != null && entries[selected] == e,
+          indent: indent,
+          onTap: () => go(e),
+        );
 
     final children = <Widget>[
       // ── Header ──────────────────────────────────────────────────────────
@@ -130,35 +213,158 @@ class PosDrawer extends ConsumerWidget {
         ),
       ),
       if (!introSeen) const _FeaturesIntroLine(),
+      const Divider(indent: 20, endIndent: 20, height: 8),
+      const SizedBox(height: 4),
+      for (final e in entries)
+        if (e.group == kNavPinned) tile(e),
+      for (final (name, items) in groups)
+        _NavGroup(
+          key: ValueKey('nav-group-$name'),
+          name: name,
+          expanded: !collapsed.contains(name),
+          duration: dur,
+          onToggle: () => ref.read(navCollapsedProvider.notifier).toggle(name),
+          children: [for (final e in items) tile(e)],
+        ),
+      const SizedBox(height: 16),
     ];
 
-    String? group;
-    for (final e in entries) {
-      if (e.group != group) {
-        const divider = Divider(indent: 20, endIndent: 20, height: 8);
-        const gap = SizedBox(height: 4);
-        children
-          ..addAll(group == null ? const [divider, gap] : const [gap, divider])
-          ..add(_label(e.group, tt, cs));
-        group = e.group;
-      }
-      children.add(NavigationDrawerDestination(
-        key: ValueKey('nav-${e.route}'),
-        icon: Icon(e.icon),
-        label: Text(e.label),
-      ));
-    }
-    children.add(const SizedBox(height: 16));
-
+    final nd = navTheme.navigationDrawerTheme;
     return Theme(
       data: navTheme,
-      child: NavigationDrawer(
-        onDestinationSelected: (i) {
-          Navigator.of(context).pop(); // close drawer
-          context.go(entries[i].route);
-        },
-        selectedIndex: selectedNavIndex(entries, location),
-        children: children,
+      child: Drawer(
+        backgroundColor: nd.backgroundColor,
+        elevation: 0,
+        child: SafeArea(child: ListView(children: children)),
+      ),
+    );
+  }
+}
+
+/// One dropdown: a header row and, while expanded, its entries.
+class _NavGroup extends StatelessWidget {
+  const _NavGroup({
+    super.key,
+    required this.name,
+    required this.expanded,
+    required this.duration,
+    required this.onToggle,
+    required this.children,
+  });
+  final String name;
+  final bool expanded;
+  final Duration duration;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final muted = t.colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          button: true,
+          expanded: expanded,
+          label: name,
+          hint: expanded ? 'Collapse' : 'Expand',
+          excludeSemantics: true,
+          onTap: onToggle,
+          child: InkWell(
+            key: ValueKey('nav-group-header-$name'),
+            onTap: onToggle,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        name.toUpperCase(),
+                        style: t.textTheme.labelSmall?.copyWith(
+                          color: muted,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: expanded ? 0.25 : 0,
+                      duration: duration,
+                      child: Icon(Icons.chevron_right_rounded, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (duration == Duration.zero)
+          Column(children: expanded ? children : const [])
+        else
+          AnimatedSize(
+            duration: duration,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Column(children: children)
+                : const SizedBox(width: double.infinity),
+          ),
+      ],
+    );
+  }
+}
+
+class _NavTile extends StatelessWidget {
+  const _NavTile({
+    super.key,
+    required this.entry,
+    required this.selected,
+    required this.onTap,
+    this.indent = false,
+  });
+  final NavEntry entry;
+  final bool selected;
+  final bool indent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final nd = Theme.of(context).navigationDrawerTheme;
+    final states = {if (selected) WidgetState.selected};
+    final icon = nd.iconTheme?.resolve(states);
+    final style = nd.labelTextStyle?.resolve(states);
+    final shape = nd.indicatorShape ??
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+        child: Material(
+          color: selected ? nd.indicatorColor : Colors.transparent,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Icon(entry.icon, color: icon?.color, size: 24),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(entry.label, style: style)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -198,15 +404,3 @@ class _FeaturesIntroLine extends ConsumerWidget {
     );
   }
 }
-
-Widget _label(String text, TextTheme tt, ColorScheme cs) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Text(
-        text.toUpperCase(),
-        style: tt.labelSmall?.copyWith(
-          color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.0,
-        ),
-      ),
-    );

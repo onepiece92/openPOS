@@ -73,14 +73,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('Close day sits in the Sell group, after Tables, gated by its feature',
+  test('Close day sits in the Sales group, after Tables, gated by its feature',
       () {
     final sell = [
       for (final e in kNavEntries)
-        if (e.group == 'Sell') e
+        if (e.group == 'Sales') e
     ];
-    expect(sell.map((e) => e.label),
-        ['POS', 'Orders', 'Customers', 'Tables', 'Close day']);
+    expect(sell.map((e) => e.label), ['Orders', 'Tables', 'Close day']);
     expect(sell.last.route, kCloseDayRoute);
     expect(sell.last.feature, Feature.endOfDay);
     expect(visibleNavEntries(flags(eod: false)).map((e) => e.route),
