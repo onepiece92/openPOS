@@ -22,6 +22,7 @@ import 'package:pos_app/features/cart/domain/cart_item.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
+import 'package:pos_app/features/features/presentation/features_screen.dart';
 import 'package:pos_app/features/settings/data/factory_reset.dart'
     show finishPendingFactoryResetOnLaunch;
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
@@ -233,7 +234,13 @@ void main() {
 
     router.go('/features');
     await settle(tester);
+    // The last row: wait for the screen, then bring it into view.
     final row = find.byKey(const ValueKey('feature-cloudBackup'));
+    final list = find.descendant(
+        of: find.byType(FeaturesScreen), matching: find.byType(Scrollable));
+    await pumpUntil(tester, () => list.evaluate().isNotEmpty);
+    await tester.scrollUntilVisible(row, 300,
+        scrollable: list.first, maxScrolls: 20);
     expect(row, findsOneWidget, reason: 'the switch exists, off');
     expect(find.text('Encrypted backup to the cloud. Optional and paid.'),
         findsOneWidget);
