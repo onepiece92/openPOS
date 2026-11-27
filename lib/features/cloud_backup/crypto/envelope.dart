@@ -31,8 +31,8 @@ Future<Uint8List> wrapKey(
 Future<Uint8List> unwrapKey(
     Uint8List key, Uint8List wrapped, List<int> aad) async {
   try {
-    final box = SecretBox.fromConcatenation(wrapped,
-        nonceLength: 24, macLength: 16);
+    final box =
+        SecretBox.fromConcatenation(wrapped, nonceLength: 24, macLength: 16);
     return Uint8List.fromList(
         await _aead.decrypt(box, secretKey: SecretKey(key), aad: aad));
   } on SecretBoxAuthenticationError {
@@ -97,16 +97,16 @@ class KeyManager {
   Future<NewKeys> createKeys(String passphrase,
       {KdfParams params = KdfParams.standard}) async {
     final mk = randomBytes(32);
-    final recovery = Mnemonic.generate(Language.english,
-        length: MnemonicLength.words24);
+    final recovery =
+        Mnemonic.generate(Language.english, length: MnemonicLength.words24);
     final salt = randomBytes(16);
     final kek = await kdf.derive(passphrase, salt, params);
     final env = KeyEnvelope(
       params: params,
       salt: salt,
       wrappedMkPass: await wrapKey(kek, mk, _aadPass),
-      wrappedMkRecovery: await wrapKey(
-          Uint8List.fromList(recovery.entropy), mk, _aadRec),
+      wrappedMkRecovery:
+          await wrapKey(Uint8List.fromList(recovery.entropy), mk, _aadRec),
     );
     return NewKeys(mk, recovery.words, env);
   }
@@ -132,8 +132,8 @@ class KeyManager {
   }
 
   /// Passphrase change: only the pass wrap is replaced. No backup is touched.
-  Future<KeyEnvelope> rewrapPassphrase(KeyEnvelope env, Uint8List mk,
-      String newPassphrase,
+  Future<KeyEnvelope> rewrapPassphrase(
+      KeyEnvelope env, Uint8List mk, String newPassphrase,
       {KdfParams? params}) async {
     final p = params ?? env.params;
     final salt = randomBytes(16);

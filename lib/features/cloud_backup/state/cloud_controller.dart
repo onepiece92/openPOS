@@ -13,6 +13,7 @@ import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/data/tus.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
 /// Where the signed-in user is in the Cloud backup flow.
@@ -52,6 +53,9 @@ const kCloudOffline =
 const kCloudPurchaseUnconfirmed =
     "We couldn't confirm the purchase yet. Try Restore purchases.";
 const kMinPassphraseLength = 10;
+const kCloudNeedsSubscription = 'An active subscription is needed to back up.';
+const kCloudLockedBody =
+    'Enter your passphrase to use your cloud backups on this device.';
 
 /// Settings-box key: this install has written Cloud backup items to the
 /// Keychain. Keychain items outlive an uninstall on iOS, so a fresh
@@ -91,17 +95,21 @@ class CloudController extends ChangeNotifier {
     required this.makeSnapshot,
     required this.keychainOwned,
     required this.markKeychainOwned,
+    this.status,
+    CloudUploadState? uploadState,
     this.schemaVersion,
     KeyManager? keys,
     this.kdfParams = KdfParams.standard,
     this.crypto = const BackupCrypto(),
     this.deviceLabel = 'iPhone or iPad',
-  }) : keys = keys ?? const KeyManager(kdf: IsolateKdf()) {
+  })  : keys = keys ?? const KeyManager(kdf: IsolateKdf()),
+        uploadState = uploadState ?? CloudUploadState() {
     _syncSub = sync.results.listen(_onVerified);
   }
 
   final SupabaseLite api;
   final CloudSecureStore store;
+
   /// Store purchases and verify-purchase (shared with the app-start check).
   final CloudPurchaseSync sync;
   final Future<Directory> Function() workDir;
@@ -111,6 +119,12 @@ class CloudController extends ChangeNotifier {
   final Future<File> Function(Directory dir) makeSnapshot;
   final bool Function() keychainOwned;
   final Future<void> Function() markKeychainOwned;
+
+  /// The local status cache the nav item and the sales-screen icon read.
+  final CloudStatusCache? status;
+
+  /// The one upload slot, shared with every other way to start a backup.
+  final CloudUploadState uploadState;
   final int? schemaVersion;
   final KeyManager keys;
   final KdfParams kdfParams;
@@ -155,6 +169,10 @@ class CloudController extends ChangeNotifier {
 
   /// Reads the saved sign-in (Keychain only); when there is one, asks the
   /// server what the account may do.
+  /// [start], run once; await it before acting on the controller.
+  Future<void> get ready => _ready ??= start();
+  Future<void>? _ready;
+
   Future<void> start() async {
     if (!api.config.isConfigured) return _set(CloudStage.notConfigured);
     try {
@@ -206,6 +224,7 @@ class CloudController extends ChangeNotifier {
     _set(CloudStage.loading);
     try {
       access = await api.myAccess();
+      await status?.setAccess(access.name);
       envelope = await api.fetchEnvelope();
       if (envelope == null) {
         if (!access.canUpload) return _set(CloudStage.subscribe);
@@ -306,45 +325,72 @@ class CloudController extends ChangeNotifier {
 
   /// Makes a full Open POS backup, encrypts it on this device and uploads
   /// the ciphertext. Plain files are deleted as soon as they are encrypted.
-  Future<void> backUpNow() async {
-    final mk = _mk;
-    if (mk == null || !access.canUpload) return;
-    await _guard(() async {
-      final dir = await _work();
-      File? zip;
-      final out =
-          File(p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}.opcb'));
-      try {
-        _progress('Making the backup', null);
-        zip = await makeSnapshot(dir);
-        _progress('Encrypting', null);
-        await crypto.encryptFile(
-            src: zip, dest: out, masterKey: mk, schemaVersion: schemaVersion);
-        await zip.delete();
-        zip = null;
-        final t = await api.invoke('begin-upload', {
-          'size_bytes': await out.length(),
-          'kind': 'manual',
-          'device_label': deviceLabel,
-        });
-        final ticket =
-            UploadTicket(t['backup_id'] as String, t['object_path'] as String);
-        _progress('Uploading', 0);
-        await TusUploader(
-          client: api.httpClient,
-          accessToken: api.accessToken,
-          anonKey: api.config.anonKey,
-          endpoint: api.config.tusEndpoint,
-        ).upload(out, ticket.objectPath,
-            onProgress: (s, total) =>
-                _progress('Uploading', total == 0 ? 1 : s / total));
-        await api.invoke('finish-upload', {'backup_id': ticket.backupId});
-        backups = await api.listBackups();
-      } finally {
-        if (zip != null && await zip.exists()) await zip.delete();
-        if (await out.exists()) await out.delete();
+  ///
+  /// THE upload: the Cloud backup screen, the sales-screen icon and any
+  /// future scheduled backup all come here. Only one runs at a time
+  /// ([uploadState]); [claimed] means the caller already took the slot.
+  /// Returns whether a backup was stored.
+  Future<bool> backUpNow({bool claimed = false, String kind = 'manual'}) async {
+    if (!claimed && !uploadState.tryBegin()) return false;
+    var stored = false;
+    try {
+      final mk = _mk;
+      if (mk == null || !access.canUpload) {
+        error = access.canUpload ? kCloudLockedBody : kCloudNeedsSubscription;
+        await status?.failed(kCloudReasonFailed);
+        _notify();
+        return false;
       }
-    });
+      await _guard(() async {
+        final dir = await _work();
+        File? zip;
+        final out = File(
+            p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}.opcb'));
+        try {
+          _progress('Making the backup', null);
+          zip = await makeSnapshot(dir);
+          _progress('Encrypting', null);
+          await crypto.encryptFile(
+              src: zip,
+              dest: out,
+              masterKey: mk,
+              kind: kind,
+              schemaVersion: schemaVersion);
+          await zip.delete();
+          zip = null;
+          final t = await api.invoke('begin-upload', {
+            'size_bytes': await out.length(),
+            'kind': kind,
+            'device_label': deviceLabel,
+          });
+          final ticket = UploadTicket(
+              t['backup_id'] as String, t['object_path'] as String);
+          _progress('Uploading', 0);
+          await TusUploader(
+            client: api.httpClient,
+            accessToken: api.accessToken,
+            anonKey: api.config.anonKey,
+            endpoint: api.config.tusEndpoint,
+          ).upload(out, ticket.objectPath,
+              onProgress: (s, total) =>
+                  _progress('Uploading', total == 0 ? 1 : s / total));
+          await api.invoke('finish-upload', {'backup_id': ticket.backupId});
+          stored = true;
+          await status?.backedUp(DateTime.now());
+          backups = await api.listBackups();
+        } finally {
+          if (zip != null && await zip.exists()) await zip.delete();
+          if (await out.exists()) await out.delete();
+        }
+      });
+      if (!stored) {
+        await status?.failed(
+            error == kCloudOffline ? kCloudReasonOffline : kCloudReasonFailed);
+      }
+      return stored;
+    } finally {
+      uploadState.end();
+    }
   }
 
   /// Downloads and decrypts [b] into a plain Open POS backup zip, for the
@@ -361,8 +407,8 @@ class CloudController extends ChangeNotifier {
         _progress('Downloading', null);
         final url = await api.signedDownloadUrl(b.objectPath);
         await api.download(url, enc,
-            onProgress: (r, t) => _progress(
-                'Downloading', t == null || t == 0 ? null : r / t));
+            onProgress: (r, t) =>
+                _progress('Downloading', t == null || t == 0 ? null : r / t));
         _progress('Decrypting', null);
         await crypto.decryptFile(src: enc, dest: plain, masterKey: mk);
         zip = plain;
@@ -382,6 +428,7 @@ class CloudController extends ChangeNotifier {
   void _progress(String what, double? f) {
     progress = what;
     fraction = f;
+    if (uploadState.running) uploadState.progress(what, f);
     _notify();
   }
 
@@ -451,6 +498,7 @@ class CloudController extends ChangeNotifier {
   }
 
   Future<void> _eraseLocal() async {
+    await status?.clear();
     _mk = null;
     envelope = null;
     access = CloudAccess.none;

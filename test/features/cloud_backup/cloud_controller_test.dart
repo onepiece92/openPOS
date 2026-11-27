@@ -96,7 +96,8 @@ void main() {
 
   group('start', () {
     test('no anon key: not configured, and no request', () async {
-      h = Harness(config: const CloudConfig(supabaseUrl: kFakeUrl, anonKey: ''));
+      h = Harness(
+          config: const CloudConfig(supabaseUrl: kFakeUrl, anonKey: ''));
       await h.controller.start();
       expect(h.controller.stage, CloudStage.notConfigured);
       expect(h.server.count, 0);
@@ -110,8 +111,7 @@ void main() {
       expect(h.server.count, 0);
     });
 
-    test('a reinstall erases Keychain items an earlier install left',
-        () async {
+    test('a reinstall erases Keychain items an earlier install left', () async {
       h = Harness()..owned = false;
       h.signedIn(masterKey: randomBytes(32));
       await h.controller.start();
@@ -190,13 +190,13 @@ void main() {
     await h.controller.verifyCode('123456');
     expect(h.controller.stage, CloudStage.subscribe);
     await h.controller.loadPlans();
-    expect([for (final p in h.controller.plans!) p.price], [r'$0.99', r'$9.99']);
+    expect(
+        [for (final p in h.controller.plans!) p.price], [r'$0.99', r'$9.99']);
 
     await h.controller.buy(h.controller.plans!.first);
     await settle();
     await settle();
-    expect(h.billing.bought.single,
-        (CloudConfig.monthlyProductId, kFakeUserId),
+    expect(h.billing.bought.single, (CloudConfig.monthlyProductId, kFakeUserId),
         reason: 'appAccountToken = the user id');
     expect(h.server.verifyPurchases, 1);
     expect(h.controller.stage, CloudStage.setPassphrase);
@@ -219,7 +219,8 @@ void main() {
     final stored = h.server.objects.values.single;
     expect(String.fromCharCodes(stored.sublist(0, 4)), 'OPCB');
     expect(stored.length, greaterThan(h.zip.length));
-    expect(h.work.listSync(), isEmpty, reason: 'no plain or encrypted leftovers');
+    expect(h.work.listSync(), isEmpty,
+        reason: 'no plain or encrypted leftovers');
 
     final zip = await h.controller.download(h.controller.backups.single);
     expect(zip!.readAsBytesSync(), h.zip);
@@ -246,8 +247,7 @@ void main() {
     expect(base64.decode(h.store.items[CloudSecrets.masterKey]!), k.masterKey);
   });
 
-  test('Restore purchases sends the transaction to verify-purchase',
-      () async {
+  test('Restore purchases sends the transaction to verify-purchase', () async {
     h = Harness(access: 'none')..signedIn();
     await h.controller.start();
     await h.controller.restorePurchases();
@@ -283,8 +283,7 @@ void main() {
     expect(h.controller.stage, CloudStage.signedOut);
   });
 
-  test('eraseCloudLocalState: Keychain items and the work folder go',
-      () async {
+  test('eraseCloudLocalState: Keychain items and the work folder go', () async {
     h = Harness();
     h.signedIn(masterKey: randomBytes(32));
     File('${h.work.path}/pending.opcb').writeAsBytesSync([1]);
@@ -308,8 +307,8 @@ void main() {
     test('app start sends the newest entitlement, at most once a day',
         () async {
       h = Harness()..signedIn();
-      h.billing.entitlement = PurchaseEvent(
-          CloudConfig.yearlyProductId, 'h.p.s', renewal: 'r.e.n');
+      h.billing.entitlement =
+          PurchaseEvent(CloudConfig.yearlyProductId, 'h.p.s', renewal: 'r.e.n');
       await h.sync.start();
       expect(h.server.verifyPurchases, 1);
       expect(h.server.verifyBodies.single, {
@@ -336,8 +335,7 @@ void main() {
       expect(h.server.verifyPurchases, 0);
     });
 
-    test('every Transaction.updates event is sent, whatever the day',
-        () async {
+    test('every Transaction.updates event is sent, whatever the day', () async {
       h = Harness()..signedIn();
       h.lastVerified = h.now; // the daily check already ran
       await h.sync.start();

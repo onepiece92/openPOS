@@ -13,7 +13,8 @@ import 'package:pos_app/app.dart' show POSApp;
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/core/app_version.dart';
 import 'package:pos_app/core/build_flags.dart';
-import 'package:pos_app/core/providers/hive_provider.dart' show kWhatsNewSeenKey;
+import 'package:pos_app/core/providers/hive_provider.dart'
+    show kWhatsNewSeenKey;
 import 'package:pos_app/features/backup/data/open_failure_recovery.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
@@ -108,7 +109,8 @@ void main() {
     await expectLater(reset(), throwsA(isA<StateError>()));
   });
 
-  test('no Cloud backup on this install (offline build, or Android): the '
+  test(
+      'no Cloud backup on this install (offline build, or Android): the '
       'reset does not touch the Keychain at all', () async {
     for (final (build, purchases) in [(false, true), (true, false)]) {
       debugCloudBuildOverride = build;
@@ -126,15 +128,15 @@ void main() {
     late File pending;
     await tester.runAsync(() async {
       final settings = await Hive.openBox<dynamic>('settings');
-      await settings.putAll(
-          {'onboarding_complete': true, kWhatsNewSeenKey: kAppVersion});
+      await settings
+          .putAll({'onboarding_complete': true, kWhatsNewSeenKey: kAppVersion});
       await Hive.openBox<dynamic>('held_orders');
       await Hive.openBox<dynamic>(kUsageBoxName);
       File(p.join(docs.path, 'pos_database.db')).writeAsStringSync('junk');
       pending = await pendingUpload();
     });
-    await tester.pumpWidget(AppRoot(
-        startupDbError: SqliteException(26, 'file is not a database')));
+    await tester.pumpWidget(
+        AppRoot(startupDbError: SqliteException(26, 'file is not a database')));
     expect(find.text(kStartFreshButton), findsOneWidget);
     final state = tester.state<AppRootState>(find.byType(AppRoot));
     await tester.runAsync(() async {

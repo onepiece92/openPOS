@@ -17,6 +17,7 @@ import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
 /// Tests only: the store the factory reset and Start fresh erase (they run
@@ -85,6 +86,14 @@ final cloudSnapshotProvider = Provider<Future<File> Function(Directory)>(
     (ref) => (dir) =>
         ref.read(snapshotCoordinatorProvider).create(dir, includePhotos: true));
 
+/// The local status cache (settings box): no Keychain, no network.
+final cloudStatusCacheProvider = Provider<CloudStatusCache>(
+    (ref) => CloudStatusCache(ref.watch(settingsBoxProvider)));
+
+/// The one upload slot, shared by every way to start a backup.
+final cloudUploadStateProvider =
+    ChangeNotifierProvider<CloudUploadState>((_) => CloudUploadState());
+
 /// The one thin client (one session) the controller and the purchase sync
 /// share. Made only when one of them is.
 final cloudApiProvider = Provider.autoDispose<SupabaseLite>((ref) {
@@ -110,6 +119,7 @@ final cloudPurchaseSyncProvider =
         DateTime.tryParse('${settings.get(kCloudLastVerifyKey)}'),
     markVerified: (at) =>
         settings.put(kCloudLastVerifyKey, at.toUtc().toIso8601String()),
+    status: ref.read(cloudStatusCacheProvider),
   );
   ref.onDispose(s.dispose);
   return s;
@@ -134,10 +144,34 @@ final cloudControllerProvider =
     makeSnapshot: ref.read(cloudSnapshotProvider),
     keychainOwned: () => settings.get(kCloudKeychainOwnedKey) == true,
     markKeychainOwned: () => settings.put(kCloudKeychainOwnedKey, true),
+    status: ref.read(cloudStatusCacheProvider),
+    uploadState: ref.read(cloudUploadStateProvider),
     schemaVersion: AppDatabase.currentSchemaVersion,
     keys: ref.read(cloudKeyManagerProvider),
     kdfParams: ref.read(cloudKdfParamsProvider),
   );
-  unawaited(c.start());
+  unawaited(c.ready);
   return c;
 });
+
+/// Back up now, from anywhere (the sales-screen icon; a scheduled backup
+/// would call the same): claims the one upload slot at once, so extra taps
+/// are ignored, then runs the controller's upload. Returns null when it
+/// was ignored, else the controller's error (null = backed up).
+Future<({bool ran, String? error})> runCloudBackup(
+    ProviderContainer container) async {
+  final slot = container.read(cloudUploadStateProvider);
+  if (!slot.tryBegin()) return (ran: false, error: null);
+  final sub = container.listen(cloudControllerProvider, (_, __) {});
+  try {
+    final c = sub.read();
+    await c.ready;
+    final ok = await c.backUpNow(claimed: true);
+    return (ran: true, error: ok ? null : (c.error ?? kCloudReasonFailed));
+  } catch (_) {
+    slot.end();
+    return (ran: true, error: kCloudReasonFailed);
+  } finally {
+    sub.close();
+  }
+}

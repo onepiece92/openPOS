@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupStatusButton;
 import 'package:pos_app/features/cart/presentation/clear_cart.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/database/app_database.dart';
@@ -73,6 +75,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         title: const Text('POS'),
         actions: [
           const _ClearCartButton(),
+          // Cloud backup status (subscribed, iOS cloud build only).
+          cloudBackupStatusButton(),
           const _ThemeToggleButton(),
           PopupMenuButton<String>(
             onSelected: (v) async {

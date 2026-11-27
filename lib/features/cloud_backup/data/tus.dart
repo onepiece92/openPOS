@@ -55,7 +55,8 @@ class TusUploader {
       'x-upsert': 'false',
     });
     if (create.statusCode != 201) {
-      throw UploadException('Could not start the upload (${create.statusCode}).');
+      throw UploadException(
+          'Could not start the upload (${create.statusCode}).');
     }
     final loc = create.headers['location'];
     if (loc == null) throw UploadException('No upload location returned.');

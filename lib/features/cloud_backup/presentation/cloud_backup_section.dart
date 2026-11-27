@@ -27,8 +27,6 @@ const kCloudRestorePurchases = 'Restore purchases';
 const kCloudSetKeyBody = 'Choose a passphrase. It locks your cloud backups, '
     'and you get 24 recovery words in case you forget it.';
 const kCloudSetKey = 'Set a passphrase';
-const kCloudLockedBody =
-    'Enter your passphrase to use your cloud backups on this device.';
 const kCloudUnlock = 'Unlock';
 const kCloudUseWords = 'Use recovery words instead';
 const kCloudWrongSecret = 'That passphrase or those words did not unlock it.';
@@ -105,14 +103,16 @@ List<Widget> _body(BuildContext context, CloudController c,
       Text(s, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant));
   switch (c.stage) {
     case CloudStage.notConfigured:
-      return [Text(kCloudNotConfigured, style: tt.bodyMedium), muted(kCloudNotConfiguredBody)];
+      return [
+        Text(kCloudNotConfigured, style: tt.bodyMedium),
+        muted(kCloudNotConfiguredBody)
+      ];
     case CloudStage.starting:
     case CloudStage.loading:
       return const [
         Center(
             child: Padding(
-                padding: EdgeInsets.all(8),
-                child: CircularProgressIndicator()))
+                padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
       ];
     case CloudStage.unreachable:
       return [
@@ -182,8 +182,7 @@ List<Widget> _body(BuildContext context, CloudController c,
         FilledButton.icon(
           key: const ValueKey('cloud-back-up-now'),
           icon: const Icon(Icons.cloud_upload_outlined),
-          onPressed:
-              c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
+          onPressed: c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
           label: const Text(kCloudBackUpNow),
         ),
         const SizedBox(height: 8),
@@ -419,9 +418,8 @@ class _CodeFormState extends State<_CodeForm> {
           const SizedBox(height: 8),
           FilledButton(
             key: const ValueKey('cloud-verify'),
-            onPressed: widget.c.busy
-                ? null
-                : () => widget.c.verifyCode(_code.text),
+            onPressed:
+                widget.c.busy ? null : () => widget.c.verifyCode(_code.text),
             child: const Text(kCloudSignIn),
           ),
           TextButton(
@@ -526,8 +524,8 @@ class _UnlockFormState extends State<_UnlockForm> {
             key: const ValueKey('cloud-unlock-pass'),
             controller: _pass,
             obscureText: true,
-            decoration: InputDecoration(
-                labelText: 'Passphrase', errorText: _problem),
+            decoration:
+                InputDecoration(labelText: 'Passphrase', errorText: _problem),
           ),
           const SizedBox(height: 8),
           if (_working)

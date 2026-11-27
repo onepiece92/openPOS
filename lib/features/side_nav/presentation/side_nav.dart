@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupNavFooter;
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -255,7 +257,17 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
       child: Drawer(
         backgroundColor: nd.backgroundColor,
         elevation: 0,
-        child: SafeArea(child: ListView(children: children)),
+        child: SafeArea(
+          child: Column(children: [
+            Expanded(child: ListView(children: children)),
+            // Pinned footer slot (Cloud backup, cloud builds only): outside
+            // the groups, fixed while the list scrolls.
+            if (cloudBackupNavFooter() case final footer?) ...[
+              const Divider(indent: 20, endIndent: 20, height: 1),
+              footer,
+            ],
+          ]),
+        ),
       ),
     );
   }

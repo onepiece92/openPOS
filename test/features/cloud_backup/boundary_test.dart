@@ -12,10 +12,10 @@ void main() {
       .whereType<File>()
       .where((f) => f.path.endsWith('.dart'))
       .toList();
-  Iterable<String> imports(File f) => RegExp(r"^import\s+'([^']+)'",
-          multiLine: true)
-      .allMatches(f.readAsStringSync())
-      .map((m) => m.group(1)!);
+  Iterable<String> imports(File f) =>
+      RegExp(r"^import\s+'([^']+)'", multiLine: true)
+          .allMatches(f.readAsStringSync())
+          .map((m) => m.group(1)!);
 
   test('outside the module, only the entry point is imported', () {
     final bad = <String>[];
@@ -23,7 +23,8 @@ void main() {
       if (f.path.startsWith(module)) continue;
       for (final i in imports(f)) {
         if (i.contains('features/cloud_backup/') &&
-            i != 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart') {
+            i !=
+                'package:pos_app/features/cloud_backup/cloud_backup_entry.dart') {
           bad.add('${f.path}: $i');
         }
       }
@@ -57,11 +58,15 @@ void main() {
 
   test('every public function of the entry point starts with the guard', () {
     final src = File(entry).readAsStringSync();
-    final fns = RegExp(r'^(?:Widget|String\?|Future<void>) (\w+)\(',
+    final fns = RegExp(
+            r'^(?:Widget\??|String\?|Future<void>|List<RouteBase>) (\w+)\(',
             multiLine: true)
         .allMatches(src)
         .toList();
     expect(fns.map((m) => m.group(1)), [
+      'cloudBackupNavFooter',
+      'cloudBackupRoutes',
+      'cloudBackupStatusButton',
       'cloudBackupHost',
       'cloudBackupSection',
       'cloudBackupSettingsRow',
@@ -69,10 +74,13 @@ void main() {
       'eraseCloudBackupLocalState',
     ]);
     for (final m in fns) {
-      final open = RegExp(r'\)(?: async)? \{\n').firstMatch(src.substring(m.end))!;
+      final open =
+          RegExp(r'\)(?: async)? \{\n').firstMatch(src.substring(m.end))!;
       final body = src.substring(m.end + open.end).trimLeft();
       expect(
-          body.startsWith('if (kCloudCodeCompiledOut || !cloudBackupAvailable)'),
+          body.startsWith(
+                  'if (kCloudCodeCompiledOut || !cloudBackupAvailable)') ||
+              body.startsWith('if (kCloudCodeCompiledOut || !isCloudBuild)'),
           isTrue,
           reason: '${m.group(1)} must check the compile-time guard first');
     }

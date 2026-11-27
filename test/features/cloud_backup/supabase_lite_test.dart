@@ -21,10 +21,7 @@ void main() {
   late MemorySecureStore store;
   late DateTime now;
   SupabaseLite client() => SupabaseLite(
-      config: kFakeConfig,
-      client: server.client,
-      store: store,
-      now: () => now);
+      config: kFakeConfig, client: server.client, store: store, now: () => now);
 
   setUp(() {
     server = FakeSupabase();
@@ -191,7 +188,10 @@ void main() {
 
       final missing = File('${dir.path}/m.opcb');
       await expectLater(
-          c.download(Uri.parse('$kFakeUrl/storage/v1/object/download/backups/nope?token=signed'), missing),
+          c.download(
+              Uri.parse(
+                  '$kFakeUrl/storage/v1/object/download/backups/nope?token=signed'),
+              missing),
           throwsA(isA<CloudApiException>()));
       expect(missing.existsSync(), isFalse);
     });
@@ -223,8 +223,10 @@ void main() {
           expect(req.headers['Authorization'], 'Bearer tok');
           expect(req.headers['x-upsert'], 'false');
           final meta = req.headers['Upload-Metadata']!;
-          expect(meta, contains('bucketName ${base64.encode(utf8.encode('backups'))}'));
-          expect(meta, contains('objectName ${base64.encode(utf8.encode('u/1.opcb'))}'));
+          expect(meta,
+              contains('bucketName ${base64.encode(utf8.encode('backups'))}'));
+          expect(meta,
+              contains('objectName ${base64.encode(utf8.encode('u/1.opcb'))}'));
           return http.Response('', 201,
               headers: {'location': 'https://x.storage.supabase.co/up/1'});
         }

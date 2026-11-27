@@ -46,8 +46,8 @@ void main() {
     test('passphrase unlocks the master key; wrong one fails', () async {
       final k = await km.createKeys('correct horse battery',
           params: KdfParams.testing);
-      final mk = await km.unlockWithPassphrase(
-          k.envelope, 'correct horse battery');
+      final mk =
+          await km.unlockWithPassphrase(k.envelope, 'correct horse battery');
       expect(mk, k.masterKey);
       expect(() => km.unlockWithPassphrase(k.envelope, 'wrong one'),
           throwsA(isA<WrongSecretException>()));
@@ -56,8 +56,8 @@ void main() {
     test('24 recovery words unwrap the master key', () async {
       final k = await km.createKeys('a passphrase', params: KdfParams.testing);
       expect(k.recoveryWords.length, 24);
-      final mk = await km.unlockWithRecovery(
-          k.envelope, k.recoveryWords.map((w) => ' ${w.toUpperCase()} ').toList());
+      final mk = await km.unlockWithRecovery(k.envelope,
+          k.recoveryWords.map((w) => ' ${w.toUpperCase()} ').toList());
       expect(mk, k.masterKey);
     });
 
@@ -72,8 +72,8 @@ void main() {
     });
 
     test('envelope survives JSON; passphrase change keeps recovery', () async {
-      final k = await km.createKeys('first passphrase',
-          params: KdfParams.testing);
+      final k =
+          await km.createKeys('first passphrase', params: KdfParams.testing);
       final env = KeyEnvelope.fromJson(k.envelope.toJson());
       final env2 = await km.rewrapPassphrase(env, k.masterKey, 'second one!',
           params: KdfParams.testing);
@@ -126,8 +126,8 @@ void main() {
       final b = enc.sublist(head + 1040, head + 2080);
       final swapped = Uint8List.fromList(
           [...enc.sublist(0, head), ...b, ...a, ...enc.sublist(head + 2080)]);
-      expect(() => _dec(c, mk, swapped),
-          throwsA(isA<CorruptBackupException>()));
+      expect(
+          () => _dec(c, mk, swapped), throwsA(isA<CorruptBackupException>()));
     });
 
     test('garbage is rejected', () async {

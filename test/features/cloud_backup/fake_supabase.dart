@@ -46,13 +46,14 @@ class FakeSupabase {
   final _pending = <String, String>{}; // backup id -> object path
 
   int get count => requests.length;
-  List<String> get paths => [for (final r in requests) '${r.method} ${r.url.path}'];
+  List<String> get paths =>
+      [for (final r in requests) '${r.method} ${r.url.path}'];
 
   late final MockClient client = MockClient(_handle);
 
-  http.Response _json(Object body, [int status = 200]) => http.Response(
-      jsonEncode(body), status,
-      headers: {'content-type': 'application/json'});
+  http.Response _json(Object body, [int status = 200]) =>
+      http.Response(jsonEncode(body), status,
+          headers: {'content-type': 'application/json'});
 
   http.Response _err(int status, String code, String message) =>
       _json({'error': code, 'message': message}, status);
@@ -90,14 +91,20 @@ class FakeSupabase {
     }
     if (path == '/auth/v1/verify') {
       if (body()['token'] != code) {
-        return _json({'error_code': 'otp_expired', 'msg': 'Token has expired or is invalid'}, 403);
+        return _json({
+          'error_code': 'otp_expired',
+          'msg': 'Token has expired or is invalid'
+        }, 403);
       }
       _freshSignIn = true;
       return _json(_session());
     }
     if (path == '/auth/v1/token') {
       if (body()['refresh_token'] != _refreshToken) {
-        return _json({'error_code': 'refresh_token_not_found', 'msg': 'Invalid Refresh Token'}, 400);
+        return _json({
+          'error_code': 'refresh_token_not_found',
+          'msg': 'Invalid Refresh Token'
+        }, 400);
       }
       refreshes++;
       return _json(_session());
@@ -117,7 +124,8 @@ class FakeSupabase {
       final id = path.split('/').last;
       final b = _tus[id]!;
       if (r.method == 'HEAD') {
-        return http.Response('', 200, headers: {'upload-offset': '${b.length}'});
+        return http.Response('', 200,
+            headers: {'upload-offset': '${b.length}'});
       }
       if (int.parse(r.headers['Upload-Offset']!) != b.length) {
         return http.Response('', 409);
@@ -150,9 +158,8 @@ class FakeSupabase {
       return http.Response('', 201);
     }
     if (path == '/rest/v1/backups') {
-      final rows = [...backups]
-        ..sort((a, b) =>
-            (b['created_at'] as String).compareTo(a['created_at'] as String));
+      final rows = [...backups]..sort((a, b) =>
+          (b['created_at'] as String).compareTo(a['created_at'] as String));
       return _json(rows);
     }
     if (path.startsWith('/storage/v1/object/sign/backups/')) {
@@ -165,17 +172,25 @@ class FakeSupabase {
       switch (fn) {
         case 'begin-upload':
           if (access != 'upload') {
-            return _err(402, 'not_entitled', 'A Cloud Backup subscription is needed to upload.');
+            return _err(402, 'not_entitled',
+                'A Cloud Backup subscription is needed to upload.');
           }
-          final id = 'b${backups.length + _pending.length + 1}0000000-0000-0000-0000-000000000000'.substring(0, 36);
+          final id =
+              'b${backups.length + _pending.length + 1}0000000-0000-0000-0000-000000000000'
+                  .substring(0, 36);
           final objectPath = '$kFakeUserId/$id.opcb';
           _pending[id] = objectPath;
-          return _json({'backup_id': id, 'object_path': objectPath, 'bucket': 'backups'});
+          return _json({
+            'backup_id': id,
+            'object_path': objectPath,
+            'bucket': 'backups'
+          });
         case 'finish-upload':
           final id = body()['backup_id'] as String;
           final objectPath = _pending.remove(id);
           if (objectPath == null || !objects.containsKey(objectPath)) {
-            return _err(409, 'object_missing', 'The file has not finished uploading.');
+            return _err(
+                409, 'object_missing', 'The file has not finished uploading.');
           }
           final row = {
             'id': id,
@@ -183,7 +198,8 @@ class FakeSupabase {
             'size_bytes': objects[objectPath]!.length,
             'kind': 'manual',
             'device_label': 'iPhone or iPad',
-            'created_at': DateTime.utc(2026, 11, 27, 10, backups.length).toIso8601String(),
+            'created_at': DateTime.utc(2026, 11, 27, 10, backups.length)
+                .toIso8601String(),
           };
           backups.add(row);
           return _json({'backup': row, 'pruned': []});
@@ -191,14 +207,17 @@ class FakeSupabase {
           verifyPurchases++;
           final b = body();
           verifyBodies.add(b);
-          if (b['platform'] != 'apple' || (b['receipt'] as String).split('.').length != 3) {
-            return _err(400, 'unsupported_receipt', 'Send the StoreKit 2 signed transaction (JWS).');
+          if (b['platform'] != 'apple' ||
+              (b['receipt'] as String).split('.').length != 3) {
+            return _err(400, 'unsupported_receipt',
+                'Send the StoreKit 2 signed transaction (JWS).');
           }
           access = 'upload';
           return _json({'state': 'active', 'access': 'upload'});
         case 'delete-account':
           if (!_freshSignIn) {
-            return _err(401, 'reauth_required', 'For safety, sign in again with a new code, then delete.');
+            return _err(401, 'reauth_required',
+                'For safety, sign in again with a new code, then delete.');
           }
           deleted = true;
           envelope = null;
@@ -225,7 +244,10 @@ class FakeSupabase {
     return {
       'access_token': s['access_token'],
       'refresh_token': s['refresh_token'],
-      'expires_at': DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+      'expires_at': DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
       'user_id': kFakeUserId,
       'email': 'shop@example.com',
     };
@@ -265,8 +287,16 @@ class FakeBilling implements BillingService {
   Future<List<Plan>> loadPlans() async {
     loads++;
     return [
-      Plan(productId: CloudConfig.monthlyProductId, title: 'Monthly', price: r'$0.99', yearly: false),
-      Plan(productId: CloudConfig.yearlyProductId, title: 'Yearly', price: r'$9.99', yearly: true),
+      Plan(
+          productId: CloudConfig.monthlyProductId,
+          title: 'Monthly',
+          price: r'$0.99',
+          yearly: false),
+      Plan(
+          productId: CloudConfig.yearlyProductId,
+          title: 'Yearly',
+          price: r'$9.99',
+          yearly: true),
     ];
   }
 
@@ -279,7 +309,8 @@ class FakeBilling implements BillingService {
   @override
   Future<void> restorePurchases() async {
     restores++;
-    _out.add(PurchaseEvent(CloudConfig.monthlyProductId, 'header.payload.signature'));
+    _out.add(PurchaseEvent(
+        CloudConfig.monthlyProductId, 'header.payload.signature'));
   }
 
   @override

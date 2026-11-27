@@ -53,8 +53,7 @@ class SupabaseLite {
   http.Client get httpClient => _http;
 
   Uri _u(String path, [Map<String, String>? query]) =>
-      Uri.parse('${config.supabaseUrl}$path')
-          .replace(queryParameters: query);
+      Uri.parse('${config.supabaseUrl}$path').replace(queryParameters: query);
 
   Map<String, String> get _anon => {
         'apikey': config.anonKey,
@@ -72,8 +71,8 @@ class SupabaseLite {
     final raw = await _store.read(CloudSecrets.session);
     if (raw == null) return _session = null;
     try {
-      return _session = CloudSession.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>);
+      return _session =
+          CloudSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       await _store.delete(CloudSecrets.session);
       return _session = null;
@@ -109,7 +108,9 @@ class SupabaseLite {
   /// A fresh access token, refreshing it first when it is about to expire.
   Future<String> accessToken() async {
     final s = _session ?? await loadSession();
-    if (s == null) throw const CloudApiException(401, 'signed_out', 'Sign in first.');
+    if (s == null) {
+      throw const CloudApiException(401, 'signed_out', 'Sign in first.');
+    }
     if (s.expiresAt.isAfter(_now().add(const Duration(seconds: 60)))) {
       return s.accessToken;
     }
@@ -272,7 +273,9 @@ class SupabaseLite {
 
   String _uid() {
     final id = _session?.userId;
-    if (id == null) throw const CloudApiException(401, 'signed_out', 'Sign in first.');
+    if (id == null) {
+      throw const CloudApiException(401, 'signed_out', 'Sign in first.');
+    }
     return id;
   }
 
@@ -297,11 +300,13 @@ class SupabaseLite {
     try {
       final j = jsonDecode(r.body);
       if (j is Map) {
-        message = (j['message'] ?? j['msg'] ?? j['error_description'])
-            ?.toString();
+        message =
+            (j['message'] ?? j['msg'] ?? j['error_description'])?.toString();
       }
     } catch (_) {}
-    throw CloudApiException(r.statusCode, _errorCode(r) ?? 'http_${r.statusCode}',
+    throw CloudApiException(
+        r.statusCode,
+        _errorCode(r) ?? 'http_${r.statusCode}',
         message ?? 'The cloud service answered ${r.statusCode}.');
   }
 }

@@ -34,6 +34,66 @@ String autoBackupTimeText(DateTime t) => DateFormat.MMMd().add_jm().format(t);
 /// (`/settings/backup?show=device`).
 const kShowDeviceBackupsQuery = 'device';
 
+/// The app's one restore of a backup zip: reads its manifest, asks to
+/// confirm, then restores and restarts (AppRoot). Used by Restore from
+/// file, device backups and Cloud backup (after it decrypted a download).
+Future<void> confirmAndRestoreBackup(
+    BuildContext context, WidgetRef ref, File zip) async {
+  final SnapshotManifest manifest;
+  try {
+    manifest = await ref.read(snapshotCoordinatorProvider).inspect(zip);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Not a usable backup: $e')),
+      );
+    }
+    return;
+  }
+  if (!context.mounted) return;
+
+  final when = DateFormat.yMMMd().add_jm().format(manifest.createdAt);
+  final size = _BackupScreenState._fmtBytes(await zip.length());
+  if (!context.mounted) return;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Restore this backup?'),
+      content: Text(
+        'Backup from $when ($size)'
+        '${manifest.photos.isEmpty ? '' : ', with ${manifest.photos.length} '
+            'receipt photo${manifest.photos.length == 1 ? '' : 's'}'}.\n\n'
+        '${manifest.photosIncluded ? '' : "This backup doesn't include "
+            'receipt photos; the ones on this device are kept.\n\n'}'
+        'This REPLACES all current data — products, orders, customers, '
+        'settings — with the backup. The app will restart.\n\n'
+        'Tip: create a fresh backup first if you might need today\'s data.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Restore & restart'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+
+  // AppRoot tears down and rebuilds the whole app; this widget is gone by
+  // the time it returns, so outcome is surfaced by AppRoot's own toast.
+  try {
+    await AppRoot.of(context).restoreFrom(zip);
+  } catch (_) {/* reported by AppRoot */}
+}
+
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key, this.openDeviceBackups = false});
 
@@ -105,61 +165,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (picked != null && mounted) await _confirmAndRestore(picked);
   }
 
-  Future<void> _confirmAndRestore(File zip) async {
-    final SnapshotManifest manifest;
-    try {
-      manifest = await ref.read(snapshotCoordinatorProvider).inspect(zip);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Not a usable backup: $e')),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-
-    final when = DateFormat.yMMMd().add_jm().format(manifest.createdAt);
-    final size = _fmtBytes(await zip.length());
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore this backup?'),
-        content: Text(
-          'Backup from $when ($size)'
-          '${manifest.photos.isEmpty ? '' : ', with ${manifest.photos.length} '
-              'receipt photo${manifest.photos.length == 1 ? '' : 's'}'}.\n\n'
-          '${manifest.photosIncluded ? '' : "This backup doesn't include "
-              'receipt photos; the ones on this device are kept.\n\n'}'
-          'This REPLACES all current data — products, orders, customers, '
-          'settings — with the backup. The app will restart.\n\n'
-          'Tip: create a fresh backup first if you might need today\'s data.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore & restart'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    // AppRoot tears down and rebuilds the whole app; this widget is gone by
-    // the time it returns, so outcome is surfaced by AppRoot's own toast.
-    try {
-      await AppRoot.of(context).restoreFrom(zip);
-    } catch (_) {/* reported by AppRoot */}
-  }
+  Future<void> _confirmAndRestore(File zip) =>
+      confirmAndRestoreBackup(context, ref, zip);
 
   static String _fmtBytes(int b) {
     if (b < 1024) return '$b B';

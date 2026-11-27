@@ -134,8 +134,10 @@ void main() {
     await waitFor(tester, find.text(r'$0.99 / month'));
     expect(find.text(r'$9.99 / year'), findsOneWidget);
     expect(find.text('Signed in as shop@example.com'), findsOneWidget);
-    await tap(tester,
-        find.byKey(const ValueKey('cloud-plan-${CloudConfig.monthlyProductId}')));
+    await tap(
+        tester,
+        find.byKey(
+            const ValueKey('cloud-plan-${CloudConfig.monthlyProductId}')));
     expect(billing.bought.single.$2, kFakeUserId);
 
     // Passphrase and the 24 words.
@@ -155,8 +157,7 @@ void main() {
     await waitFor(tester, find.byKey(const ValueKey('key-word-23')));
     final words = [
       for (var i = 0; i < 24; i++)
-        (tester.widget<Chip>(find.byKey(ValueKey('key-word-$i'))).label
-                as Text)
+        (tester.widget<Chip>(find.byKey(ValueKey('key-word-$i'))).label as Text)
             .data!
             .split(' ')
             .last,

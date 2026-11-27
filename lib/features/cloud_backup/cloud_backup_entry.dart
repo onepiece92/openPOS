@@ -15,11 +15,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
+import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
+import 'package:pos_app/features/cloud_backup/presentation/cloud_nav_item.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_settings_row.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 
@@ -27,6 +32,32 @@ import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 const kCloudResetNote = 'Cloud backup: this signs you out on this device. '
     'Your cloud backups are not deleted; to delete them, use Delete account '
     'in Backup & Restore first.';
+
+/// The pinned "Cloud backup" item at the bottom of the side nav: in every
+/// cloud build (on Android it explains that Cloud backup is coming), never
+/// in the offline build. Null: no item. Building it reads local state only.
+Widget? cloudBackupNavFooter() {
+  if (kCloudCodeCompiledOut || !isCloudBuild) return null;
+  return const CloudNavItem();
+}
+
+/// The Cloud backup screen's route, in every cloud build.
+List<RouteBase> cloudBackupRoutes() {
+  if (kCloudCodeCompiledOut || !isCloudBuild) return const [];
+  return [
+    GoRoute(
+        path: kCloudBackupRoute, builder: (_, __) => const CloudBackupScreen()),
+  ];
+}
+
+/// The cloud icon in the sales screen's app bar, or nothing. Shown only
+/// with the feature on and an active, verified subscription.
+Widget cloudBackupStatusButton() {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) {
+    return const SizedBox.shrink();
+  }
+  return const CloudStatusButton();
+}
 
 /// Wraps the whole app (POSApp's builder). While Cloud backup is on, keeps
 /// the subscription check alive: at app start (at most daily), on every
@@ -58,7 +89,19 @@ Widget cloudBackupSection(
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) {
     return const SizedBox.shrink();
   }
-  return _WhenOn(builder: () => CloudBackupSection(restoreZip: restoreZip));
+  return _WhenOn(
+    builder: () => CloudBackupSection(restoreZip: restoreZip),
+    // Off: one quiet row to the Cloud backup screen (turning it on is
+    // there). Nothing is created or looked up.
+    off: (context) => ListTile(
+      key: const ValueKey('backup-cloud-off'),
+      leading: const Icon(Icons.cloud_outlined),
+      title: const Text(kCloudSectionTitle),
+      subtitle: const Text('Off'),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => context.push(kCloudBackupRoute),
+    ),
+  );
 }
 
 /// The Settings row under "Automatic backups", or nothing.
@@ -89,17 +132,21 @@ String? cloudBackupResetNote(WidgetRef ref) {
 Future<void> eraseCloudBackupLocalState() async {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
   await eraseCloudLocalState(store: cloudSecureStore, workDir: cloudWorkDir);
+  if (Hive.isBoxOpen('settings')) {
+    await CloudStatusCache(Hive.box<dynamic>('settings')).clear();
+  }
 }
 
 /// Builds the cloud UI only while the feature is on; switched off, the
 /// controller is never created (or is dropped).
 class _WhenOn extends ConsumerWidget {
-  const _WhenOn({required this.builder});
+  const _WhenOn({required this.builder, this.off});
   final Widget Function() builder;
+  final Widget Function(BuildContext context)? off;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       ref.watch(featureOnProvider(Feature.cloudBackup))
           ? builder()
-          : const SizedBox.shrink();
+          : (off?.call(context) ?? const SizedBox.shrink());
 }

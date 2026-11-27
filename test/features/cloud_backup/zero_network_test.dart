@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 
@@ -55,16 +56,16 @@ void main() {
   final keychain = <String, String>{};
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
 
-  Iterable<String> cloudChannels() => platformChannels.where((c) =>
-      c.contains('cloud_keychain') || c.contains('in_app_purchase'));
+  Iterable<String> cloudChannels() => platformChannels.where(
+      (c) => c.contains('cloud_keychain') || c.contains('in_app_purchase'));
 
   setUp(() {
     docs = Directory.systemTemp.createTempSync('pos_zero_net_');
     Hive.init(docs.path);
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     m.setMockMethodCallHandler(pathProvider, (_) async => docs.path);
-    m.setMockMethodCallHandler(const MethodChannel('com.openpos/cloud_keychain'),
-        (call) async {
+    m.setMockMethodCallHandler(
+        const MethodChannel('com.openpos/cloud_keychain'), (call) async {
       final args = (call.arguments as Map?) ?? const {};
       switch (call.method) {
         case 'read':
@@ -180,7 +181,11 @@ void main() {
 
     // A sale, start to finish.
     c.read(cartProvider.notifier).restoreItem(CartItem(
-        productId: 1, name: 'TEA', unitPrice: 10, quantity: 2, isTaxable: true));
+        productId: 1,
+        name: 'TEA',
+        unitPrice: 10,
+        quantity: 2,
+        isTaxable: true));
     router.go('/payment');
     await settle(tester);
     await tester.tap(find.textContaining('Confirm & Charge'));
@@ -236,9 +241,24 @@ void main() {
     router.go('/settings/backup');
     await settle(tester);
     expect(find.byKey(const ValueKey('cloud-backup-section')), findsNothing);
+    expect(find.byKey(const ValueKey('backup-cloud-off')), findsOneWidget);
     router.go('/settings');
     await settle(tester);
     expect(find.byKey(const ValueKey('settings-cloud-backup')), findsNothing);
+
+    // The pinned nav item and its screen: "Turn on", nothing looked up.
+    router.go('/pos');
+    await settle(tester);
+    expect(find.byKey(const ValueKey('cloud-status-button')), findsNothing);
+    tester
+        .stateList<ScaffoldState>(find.byType(Scaffold))
+        .lastWhere((s) => s.hasDrawer)
+        .openDrawer();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-cloud-backup')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav-cloud-backup')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('cloud-turn-on')), findsOneWidget);
 
     expect(http.clients, 0, reason: 'no HTTP client was ever created');
     expect(cloudChannels(), isEmpty);
@@ -268,7 +288,42 @@ void main() {
     router.go('/settings');
     await settle(tester);
     expect(find.byKey(const ValueKey('settings-cloud-backup')), findsNothing);
+    router.go('/cloud-backup');
+    await settle(tester);
+    expect(find.byKey(const ValueKey('cloud-android-note')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-status-button')), findsNothing);
 
+    expect(http.clients, 0);
+    expect(cloudChannels(), isEmpty);
+    expect(debugCloudControllersCreated, 0);
+    await done(tester);
+  });
+
+  testWidgets(
+      'offline build: no Cloud backup anywhere (no row, item or route), '
+      'zero requests', (tester) async {
+    debugCloudBuildOverride = false;
+    debugCloudPlatform = 'ios';
+    expect(cloudBackupAvailable, isFalse);
+    await seedShop(tester, cloudOn: true);
+    final state = await bootAndUse(tester);
+    final router = state.containerForTest.read(routerProvider);
+    router.go('/features');
+    await settle(tester);
+    expect(find.byKey(const ValueKey('feature-cloudBackup')), findsNothing);
+    router.go('/pos');
+    await settle(tester);
+    tester
+        .stateList<ScaffoldState>(find.byType(Scaffold))
+        .lastWhere((s) => s.hasDrawer)
+        .openDrawer();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-cloud-backup')), findsNothing);
+    expect(
+        router.configuration.routes
+            .whereType<GoRoute>()
+            .any((r) => r.path == '/cloud-backup'),
+        isFalse);
     expect(http.clients, 0);
     expect(cloudChannels(), isEmpty);
     expect(debugCloudControllersCreated, 0);

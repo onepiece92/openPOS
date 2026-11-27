@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
 /// Settings-box key: when the device last sent its subscription to
 /// verify-purchase on its own (app start).
@@ -29,6 +30,7 @@ class CloudPurchaseSync {
     required this.billingFactory,
     required this.lastVerifiedAt,
     required this.markVerified,
+    this.status,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -36,6 +38,7 @@ class CloudPurchaseSync {
   final BillingService Function() billingFactory;
   final DateTime? Function() lastVerifiedAt;
   final Future<void> Function(DateTime at) markVerified;
+  final CloudStatusCache? status;
   final DateTime Function() _now;
 
   BillingService? _billing;
@@ -98,12 +101,13 @@ class CloudPurchaseSync {
   /// One verify-purchase call. Reports the outcome on [results].
   Future<void> verify(PurchaseEvent e) async {
     try {
-      await api.invoke('verify-purchase', {
+      final r = await api.invoke('verify-purchase', {
         'platform': 'apple',
         'product_id': e.productId,
         'receipt': e.receipt,
         if (e.renewal != null) 'renewal': e.renewal,
       });
+      if (r['access'] case final String a) await status?.setAccess(a);
       await markVerified(_now());
       _results.add((ok: true, message: null));
     } on CloudApiException catch (x) {

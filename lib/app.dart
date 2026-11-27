@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
-    show cloudBackupHost;
+    show cloudBackupHost, cloudBackupRoutes;
 import 'package:pos_app/features/backup/presentation/backup_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -290,6 +290,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/audit',
         pageBuilder: (_, state) => _slide(state, const AuditLogScreen()),
       ),
+      // Cloud backup's screen: cloud builds only, else nothing.
+      ...cloudBackupRoutes(),
       GoRoute(
         path: '/features',
         pageBuilder: (_, state) => _slide(state, const FeaturesScreen()),
