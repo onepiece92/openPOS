@@ -50,26 +50,42 @@ const kNavPinned = 'POS';
 /// Hive settings key: names of the collapsed groups (default none).
 const kNavGroupsCollapsed = 'nav_groups_collapsed';
 
-/// Collapsed group names, remembered in the settings box.
+/// Collapsed group names. The user's toggles are remembered in the settings
+/// box; opening the current page's group ([expand]) only changes what is
+/// shown, never what is remembered.
 class NavCollapsedNotifier extends Notifier<Set<String>> {
+  /// What the box holds (the user's own choices).
+  Set<String> _stored = <String>{};
+
   @override
   Set<String> build() {
-    final v = ref.read(settingsBoxProvider).get(kNavGroupsCollapsed);
-    return v is List ? {for (final x in v) x.toString()} : <String>{};
+    try {
+      final v = ref.read(settingsBoxProvider).get(kNavGroupsCollapsed);
+      _stored = v is List ? {for (final x in v) x.toString()} : <String>{};
+    } catch (_) {
+      _stored = <String>{};
+    }
+    return {..._stored};
   }
 
-  void _set(Set<String> next) {
-    state = next;
-    ref
-        .read(settingsBoxProvider)
-        .put(kNavGroupsCollapsed, next.toList()..sort());
+  /// A user toggle: shown now, and remembered. A failed write leaves the
+  /// in-memory state as toggled.
+  void toggle(String group) {
+    final collapse = !state.contains(group);
+    state = collapse ? {...state, group} : ({...state}..remove(group));
+    _stored = collapse ? {..._stored, group} : ({..._stored}..remove(group));
+    try {
+      ref
+          .read(settingsBoxProvider)
+          .put(kNavGroupsCollapsed, _stored.toList()..sort())
+          // put is async: a rejected write must not escape either.
+          .catchError((Object _) {});
+    } catch (_) {/* in-memory state stays updated */}
   }
 
-  void toggle(String group) => _set(
-      state.contains(group) ? ({...state}..remove(group)) : {...state, group});
-
+  /// Opens [group] for display only; not remembered.
   void expand(String group) {
-    if (state.contains(group)) _set({...state}..remove(group));
+    if (state.contains(group)) state = {...state}..remove(group);
   }
 }
 
