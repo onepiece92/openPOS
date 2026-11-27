@@ -35,6 +35,7 @@ class CartSummary {
     required this.loyaltyDiscount,
     required this.taxLines,
     this.lineTaxes = const [],
+    this.taxNotices = const [],
     required this.taxAmount,
     required this.total,
     required this.taxEnabled,
@@ -51,6 +52,10 @@ class CartSummary {
   /// Each cart line's share of [taxAmount] (same order as the cart; zeros
   /// when tax is off). They sum to [taxAmount] exactly.
   final List<double> lineTaxes;
+
+  /// One line per rate that could not be charged ("Not charged: VAT can't
+  /// go with Service"), shown on the cart. Empty normally.
+  final List<String> taxNotices;
   final double taxAmount;
   final double total;
   final bool taxEnabled;

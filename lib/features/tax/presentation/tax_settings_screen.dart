@@ -143,9 +143,31 @@ class TaxSettingsScreen extends ConsumerWidget {
   Future<void> _deactivate(
       BuildContext context, WidgetRef ref, TaxRate t) async {
     final messenger = ScaffoldMessenger.of(context);
-    final products =
-        await ref.read(databaseProvider).taxDao.setRateActive(t.id, false);
-    await ref.read(settingsProvider.notifier).setDefaultTax(t.id, false);
+    final db = ref.read(databaseProvider);
+    final using = await db.taxDao.countProductsWithRate(t.id);
+    final isDefault = ref.read(defaultTaxIdsProvider).contains(t.id);
+    if (using > 0 || isDefault) {
+      if (!context.mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Turn off ${t.name}?'),
+          content: Text(deactivateRateQuestion(using, isDefault)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Turn off')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final settings = ref.read(settingsProvider.notifier);
+    final products = await db.taxDao.setRateActive(t.id, false,
+        alsoInside: () => settings.setDefaultTax(t.id, false));
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -159,6 +181,38 @@ class TaxSettingsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Why [edited] (an existing rate with its new values) cannot be saved, or
+/// null: it would form an invalid mix with the default taxes it is among
+/// ([defaultIds]), or with the own rates of a product that has it.
+Future<String?> editedRateMixProblem(
+    AppDatabase db, TaxRate edited, List<int> defaultIds) async {
+  final active = {for (final r in await db.taxDao.getActive()) r.id: r};
+  active[edited.id] = edited;
+  List<TaxRate> pick(Iterable<int> ids) => [
+        for (final id in ids.toSet())
+          if (active[id] != null) active[id]!
+      ];
+  if (defaultIds.contains(edited.id)) {
+    final problem = taxMixProblem(pick(defaultIds));
+    if (problem != null) return problem;
+  }
+  final own = await db.taxDao.getAllProductTaxes();
+  for (final ids in own.values) {
+    if (!ids.contains(edited.id)) continue;
+    final problem = taxMixProblem(pick(ids));
+    if (problem != null) return '$problem (on a product\'s own rates)';
+  }
+  return null;
+}
+
+/// The confirm text before turning off a rate that is in use.
+String deactivateRateQuestion(int products, bool isDefault) => [
+      if (products > 0)
+        '${products == 1 ? '1 product' : '$products products'} will stop '
+            'using it.',
+      if (isDefault) 'It will no longer be added to new sales.',
+    ].join(' ');
 
 /// The snack bar after a rate is deactivated.
 String deactivatedRateMessage(String name, int products) => products == 0
@@ -192,6 +246,7 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
   late String _roundingMode =
       widget.existing?.roundingMode ?? 'half_up';
   late bool _compound = widget.existing?.isCompound ?? false;
+  String? _refusal;
 
   @override
   void dispose() {
@@ -204,6 +259,23 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
     if (!_formKey.currentState!.validate()) return;
     final rate = double.parse(_rateCtrl.text) / 100.0;
     final db = ref.read(databaseProvider);
+    final existing = widget.existing;
+    if (existing != null) {
+      final problem = await editedRateMixProblem(
+        db,
+        existing.copyWith(
+          name: _nameCtrl.text.trim(),
+          rate: rate,
+          inclusionType: _inclusionType,
+          isCompound: _compound,
+        ),
+        ref.read(defaultTaxIdsProvider),
+      );
+      if (problem != null) {
+        if (mounted) setState(() => _refusal = problem);
+        return;
+      }
+    }
     await db.taxDao.upsertRate(
       TaxRatesCompanion.insert(
         name: _nameCtrl.text.trim(),
@@ -304,6 +376,14 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
                   'service charge'),
               onChanged: (v) => setState(() => _compound = v),
             ),
+            if (_refusal != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(_refusal!,
+                    key: const ValueKey('tax-edit-refusal'),
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.error)),
+              ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _save,

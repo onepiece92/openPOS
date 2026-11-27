@@ -18,6 +18,7 @@ import 'package:pos_app/core/database/tables/orders_table.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/backup/data/csv_text.dart';
 import 'package:pos_app/features/backup/data/share_files.dart';
+import 'package:pos_app/features/tax/domain/tax_mix.dart';
 
 final backupRepositoryProvider = Provider((ref) {
   final db = ref.watch(databaseProvider);
@@ -58,6 +59,7 @@ class CsvImportReport {
     this.skipped = 0,
     this.unmatchedLines = 0,
     this.unknownTaxNames = const [],
+    this.invalidTaxMixProducts = const [],
   });
 
   /// Rows that became new records.
@@ -75,6 +77,10 @@ class CsvImportReport {
   /// Names in a products file's "Tax Rates" column that match no active
   /// rate here; they were left off the product.
   final List<String> unknownTaxNames;
+
+  /// Products whose "Tax Rates" cannot be charged together (an inclusive
+  /// on-top rate with an exclusive one); their rates were not applied.
+  final List<String> invalidTaxMixProducts;
 
   /// Records written to the database.
   int get written => added + updated;
@@ -94,9 +100,13 @@ class CsvImportReport {
     final taxNote = unknownTaxNames.isEmpty
         ? ''
         : '. Tax rates not found (skipped): ${unknownTaxNames.join(', ')}';
+    final mixNote = invalidTaxMixProducts.isEmpty
+        ? ''
+        : '. Invalid tax mix, rates not applied: '
+            '${invalidTaxMixProducts.join(', ')}';
     return '$title: ${parts.join(', ')}'
         '${unmatchedLines > 0 ? '. $lines left out: product not found (see order notes)' : ''}'
-        '$taxNote';
+        '$taxNote$mixNote';
   }
 }
 
@@ -195,6 +205,7 @@ class BackupRepository {
 
     var added = 0, updated = 0, skipped = 0;
     final unknownTaxNames = <String>[];
+    final invalidTaxMixProducts = <String>[];
     await _db.transaction(() async {
       final activeRates = await _db.taxDao.getActive();
       for (final row in table.rows) {
@@ -279,8 +290,7 @@ class BackupRepository {
         // separates them ("|" in files from 1.2.0). Unknown names are left
         // off and listed in the summary; a blank cell leaves them alone.
         final taxIds = <int>[];
-        for (final tName in row.text('tax rates').split(RegExp(r'[;|]'))) {
-          final wanted = tName.trim();
+        for (final wanted in splitProductTaxCsvNames(row.text('tax rates'))) {
           if (wanted.isEmpty) continue;
           final match = matchProductTaxCsvName(wanted, activeRates);
           if (match == null) {
@@ -289,7 +299,14 @@ class BackupRepository {
             taxIds.add(match.id);
           }
         }
-        if (taxIds.isNotEmpty) {
+        // A set that cannot be charged together is not saved: the
+        // product keeps what it had, and the summary says so.
+        final picked = [
+          for (final id in taxIds) activeRates.firstWhere((r) => r.id == id)
+        ];
+        if (taxIds.isNotEmpty && taxMixProblem(picked) != null) {
+          invalidTaxMixProducts.add(name.isNotEmpty ? name : sku);
+        } else if (taxIds.isNotEmpty) {
           await _db.taxDao.setProductTaxes(productId, taxIds);
         }
       }
@@ -299,7 +316,8 @@ class BackupRepository {
         added: added,
         updated: updated,
         skipped: skipped,
-        unknownTaxNames: unknownTaxNames);
+        unknownTaxNames: unknownTaxNames,
+        invalidTaxMixProducts: invalidTaxMixProducts);
   }
 
   /// The product a products-CSV row refers to, if it exists already.
@@ -930,10 +948,48 @@ class BackupRepository {
 }
 
 /// How the products CSV names [rate]: its name, or "Name 7%" when another of
-/// the [active] rates has the same name.
+/// the [active] rates has the same name. Names are joined with "; " (1.2.0
+/// used "|" and cannot read "; " lists; it would see one unknown name). A
+/// name holding ";", "|" or a double quote is put in double quotes, with
+/// its quotes doubled.
 String productTaxCsvName(TaxRate rate, List<TaxRate> active) {
   final shared = active.where((t) => t.id != rate.id && t.name == rate.name);
-  return shared.isEmpty ? rate.name : '${rate.name} ${formatRatePercent(rate.rate)}';
+  final name =
+      shared.isEmpty ? rate.name : '${rate.name} ${formatRatePercent(rate.rate)}';
+  return name.contains(RegExp(r'[;|"]'))
+      ? '"${name.replaceAll('"', '""')}"'
+      : name;
+}
+
+/// The names in a products-CSV "Tax Rates" cell: split on ";" or "|"
+/// outside double quotes, trimmed, blanks dropped.
+List<String> splitProductTaxCsvNames(String cell) {
+  final out = <String>[];
+  final buf = StringBuffer();
+  var quoted = false;
+  void flush() {
+    final v = buf.toString().trim();
+    if (v.isNotEmpty) out.add(v);
+    buf.clear();
+  }
+
+  for (var i = 0; i < cell.length; i++) {
+    final ch = cell[i];
+    if (ch == '"') {
+      if (quoted && i + 1 < cell.length && cell[i + 1] == '"') {
+        buf.write('"');
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (!quoted && (ch == ';' || ch == '|')) {
+      flush();
+    } else {
+      buf.write(ch);
+    }
+  }
+  flush();
+  return out;
 }
 
 /// The active rate a products-CSV tax name refers to: one rate with that

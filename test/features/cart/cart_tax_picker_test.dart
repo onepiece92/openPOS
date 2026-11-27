@@ -105,4 +105,15 @@ void main() {
     expect(find.byKey(const ValueKey('tax-mix-refusal')), findsOneWidget);
     expect(c.read(selectedTaxRatesProvider), [sc]);
   });
+
+  testWidgets('a held or old invalid mix shows "Not charged" on the cart',
+      (tester) async {
+    final sc = await rate('Service', 0.10);
+    final vat = await rate('VAT', 0.13, inclusive: true, compound: true);
+    // As a held ticket or an old box could carry it, past the toggles.
+    await settings.put('default_tax_ids', [sc, vat]);
+    final c = await pump(tester);
+    expect(find.text("Not charged: VAT can't go with Service"), findsOneWidget);
+    expect(c.read(cartSummaryProvider).total, 110);
+  });
 }

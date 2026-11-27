@@ -49,14 +49,34 @@ class TaxDao extends DatabaseAccessor<AppDatabase> with _$TaxDaoMixin {
   /// Switches a rate on or off. Switching it off also takes it off every
   /// product that had it as its own rate (a product left with none goes
   /// back to the default taxes). Returns how many products lost it.
-  Future<int> setRateActive(int id, bool active) => transaction(() async {
+  ///
+  /// [alsoInside] runs inside the same transaction, after the writes (the
+  /// Tax Rates screen takes the rate off the default taxes there): if it
+  /// throws, nothing here is kept.
+  Future<int> setRateActive(int id, bool active,
+          {Future<void> Function()? alsoInside}) =>
+      transaction(() async {
         await (update(taxRates)..where((t) => t.id.equals(id))).write(
             TaxRatesCompanion(
                 isActive: Value(active), updatedAt: Value(DateTime.now())));
-        if (active) return 0;
-        return (delete(productTaxes)..where((pt) => pt.taxRateId.equals(id)))
-            .go();
+        final removed = active
+            ? 0
+            : await (delete(productTaxes)
+                  ..where((pt) => pt.taxRateId.equals(id)))
+                .go();
+        if (alsoInside != null) await alsoInside();
+        return removed;
       });
+
+  /// How many products have rate [id] among their own rates.
+  Future<int> countProductsWithRate(int id) async {
+    final n = productTaxes.productId.count();
+    final row = await (selectOnly(productTaxes)
+          ..addColumns([n])
+          ..where(productTaxes.taxRateId.equals(id)))
+        .getSingle();
+    return row.read(n) ?? 0;
+  }
 
   Future<TaxRate?> getById(int id) =>
       (select(taxRates)..where((t) => t.id.equals(id))).getSingleOrNull();

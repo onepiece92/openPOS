@@ -191,7 +191,30 @@ void main() {
     ]);
     expect(s.taxLines.map((l) => l.name), ['Service']);
     expect(s.total, 110);
+    expect(s.taxNotices, ["Not charged: VAT can't go with Service"],
+        reason: 'never dropped silently');
     reconciles(s);
+  });
+
+  test('a product\'s own invalid mix is reported too; valid carts say nothing',
+      () {
+    final s = CartCalculator.compute(
+      items: [it(1, 100), it(2, 100)],
+      session: sess(),
+      selectedRates: [cgst],
+      productRates: {
+        2: [
+          rate(3, 'Service', 0.10),
+          rate(4, 'VAT', 0.13, inclusive: true, compound: true),
+        ]
+      },
+    );
+    expect(s.taxNotices, ["Not charged: VAT can't go with Service"]);
+    expect(
+        CartCalculator.compute(
+                items: [it(1, 100)], session: sess(), selectedRates: [cgst, sgst])
+            .taxNotices,
+        isEmpty);
   });
 
   test('a compound rate with no side-by-side rate acts side by side', () {

@@ -130,6 +130,24 @@ class CartCalculator {
         ),
     ];
 
+    // A rate the engine had to leave out (an inclusive on-top rate next to
+    // an exclusive side-by-side one: old data, a CSV, a held ticket) is
+    // never dropped silently — the cart shows it.
+    final taxNotices = <String>[];
+    for (var g = 0; g < groupKeys.length; g++) {
+      if (g != 0 && !lineGroup.contains(g)) continue;
+      final applied = {for (final r in computation.groupRates[g]) r.id};
+      for (final spec in groupSpecs[g]) {
+        if (applied.contains(spec.id)) continue;
+        final other = groupSpecs[g]
+            .where((r) => !r.isCompound && !r.isInclusive)
+            .firstOrNull;
+        final notice = 'Not charged: ${rateById[spec.id]!.name} can\'t go '
+            'with ${other == null ? 'the other taxes' : rateById[other.id]!.name}';
+        if (!taxNotices.contains(notice)) taxNotices.add(notice);
+      }
+    }
+
     // Each taxable line's share of its group's tax (the shares sum to the
     // tax total). With one set of rates this is the whole tax prorated over
     // the taxable lines, as it always was.
@@ -189,6 +207,7 @@ class CartCalculator {
       loyaltyDiscount: loyaltyDiscount,
       taxLines: taxLines,
       lineTaxes: lineTaxes,
+      taxNotices: taxNotices,
       taxAmount: taxAmount,
       total: total,
       taxEnabled: session.taxEnabled,

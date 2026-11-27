@@ -132,6 +132,17 @@ class OrderSummary extends ConsumerWidget {
               ),
             );
           }),
+          // A rate left out by the engine is never silent.
+          for (final notice in summary.taxNotices)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(notice,
+                    key: const ValueKey('tax-not-charged'),
+                    style: tt.bodySmall?.copyWith(color: cs.error)),
+              ),
+            ),
           // ── Add Tax button ────────────────────────────────────────────
           if (taxes)
             _TappableRow(

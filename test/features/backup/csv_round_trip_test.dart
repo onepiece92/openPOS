@@ -247,6 +247,51 @@ void main() {
     ], reason: '1.2.0 files used "|"; still read');
   });
 
+  test('products: an invalid tax mix is not saved, and is reported',
+      () async {
+    await target.taxDao
+        .upsertRate(TaxRatesCompanion.insert(name: 'Service', rate: 0.1));
+    await target.taxDao.upsertRate(TaxRatesCompanion.insert(
+        name: 'VAT',
+        rate: 0.13,
+        inclusionType: const Value('inclusive'),
+        isCompound: const Value(true)));
+    const csv = 'SKU,Name,Price,Tax Rates\r\n'
+        'A,Tea,1,Service; VAT\r\n'
+        'B,Bun,1,VAT';
+    final report = await BackupRepository(target).importProductsReport(csv);
+    expect(report.invalidTaxMixProducts, ['Tea']);
+    expect(report.summary('products'),
+        'Products: 2 added. Invalid tax mix, rates not applied: Tea');
+    final own = await target.taxDao.getAllProductTaxes();
+    final tea = (await target.productsDao.getBySku('A'))!.id;
+    expect(own.containsKey(tea), isFalse);
+    expect(own.length, 1, reason: 'Bun\'s VAT alone is fine');
+  });
+
+  test('products: rate names holding ; | or quotes survive the round trip',
+      () async {
+    Future<List<int>> rates(AppDatabase db) async => [
+          await db.taxDao
+              .upsertRate(TaxRatesCompanion.insert(name: 'A;B', rate: 0.01)),
+          await db.taxDao
+              .upsertRate(TaxRatesCompanion.insert(name: 'C|"D"', rate: 0.02)),
+        ];
+    final src = await rates(source);
+    final p = await source.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'A', name: 'Tea', price: 1));
+    await source.taxDao.setProductTaxes(p, src);
+    final csv = await viaFile(await BackupRepository(source).productsCsv());
+    expect(CsvTable.parse(csv).rows.single.text('tax rates'),
+        '"A;B"; "C|""D"""');
+    expect(splitProductTaxCsvNames('"A;B"; "C|""D"""'), ['A;B', 'C|"D"']);
+
+    final tgt = await rates(target);
+    final report = await BackupRepository(target).importProductsReport(csv);
+    expect(report.unknownTaxNames, isEmpty);
+    expect((await target.taxDao.getAllProductTaxes()).values.single, tgt);
+  });
+
   test('products: a 1.2.0 file without the Tax Rates column changes nothing',
       () async {
     final vat = await target.taxDao
