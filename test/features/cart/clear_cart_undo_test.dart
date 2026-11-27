@@ -89,6 +89,14 @@ void main() {
     }
   }
 
+  /// fillCart binds the cart to a held ticket, so Clear asks first: these
+  /// tests take "Close, keep ticket" (the default).
+  Future<void> keepTicket(WidgetTester tester) async {
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('clear-keep-ticket')));
+    await settle(tester);
+  }
+
   Future<void> expectClearedThenUndone(
       WidgetTester tester, Future<void> Function() clear) async {
     fillCart();
@@ -98,7 +106,7 @@ void main() {
     final rates = c.read(selectedTaxRatesProvider);
 
     await clear();
-    await settle(tester); // the SnackBar slides in
+    await keepTicket(tester); // then the SnackBar slides in
     expect(c.read(cartProvider), isEmpty);
     expect(c.read(cartSessionProvider).ticketNumber,
         isNot(session.ticketNumber));
@@ -163,7 +171,7 @@ void main() {
 
   Future<void> clearFromIcon(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Clear cart'));
-    await settle(tester);
+    await keepTicket(tester);
   }
 
   testWidgets('Undo with a non-empty cart replaces nothing and says so',
@@ -226,7 +234,7 @@ void main() {
     fillCart();
     await tester.pump();
     await tester.tap(find.byTooltip('Clear cart'));
-    await settle(tester);
+    await keepTicket(tester);
     expect(find.text(kCartClearedUndo), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     expect(find.text(kCartClearedUndo), findsOneWidget, reason: 'still up');

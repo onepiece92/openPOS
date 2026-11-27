@@ -45,11 +45,12 @@ class HeldOrder {
 
   bool get isArchived => archivedAt != null;
 
-  HeldOrder copyWith({DateTime? archivedAt, bool clearArchived = false}) =>
+  HeldOrder copyWith(
+          {DateTime? archivedAt, bool clearArchived = false, String? label}) =>
       HeldOrder(
         id: id,
         ticketNumber: ticketNumber,
-        label: label,
+        label: label ?? this.label,
         createdAt: createdAt,
         items: items,
         customerName: customerName,

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
-import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
+import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
 
 // ─── Checkout bar (bottomNavigationBar slot) ──────────────────────────────────
 
@@ -43,9 +43,10 @@ class CheckoutBar extends ConsumerWidget {
               key: const ValueKey('checkout-save'),
               height: 56,
               child: OutlinedButton.icon(
-                onPressed: () {
-                  ref.read(heldOrdersProvider.notifier).holdCurrentCart();
-                  ref.read(cartProvider.notifier).clear();
+                onPressed: () async {
+                  if (await holdCartWithName(context, ref)) {
+                    ref.read(cartProvider.notifier).clear();
+                  }
                 },
                 icon: const Icon(Icons.pause_circle_outline_rounded, size: 18),
                 label: const Text('Save'),

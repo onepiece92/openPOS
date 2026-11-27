@@ -16,6 +16,8 @@ import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/customers/domain/customers_provider.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
+import 'package:pos_app/features/tables/domain/tables_provider.dart';
+import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
 
 enum _ResumeAction { cancel, save, discard }
 
@@ -248,16 +250,27 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
             fallbackIcon: Icons.pause_rounded,
           ),
           title: Text(ticket.label),
-          subtitle: Text(
-            '${ticket.itemCount} items · '
-            '${fmt.format(ticket.subtotal)} · '
-            '${dateFmt.format(ticket.createdAt)}',
+          subtitle: _TicketSubtitle(
+            ticket: ticket,
+            text: '${ticket.itemCount} items · '
+                '${fmt.format(ticket.subtotal)} · '
+                '${dateFmt.format(ticket.createdAt)}',
           ),
-          trailing: IconButton(
-            icon: Icon(Icons.archive_outlined, color: cs.onSurfaceVariant),
-            tooltip: 'Archive',
-            onPressed: () =>
-                ref.read(heldOrdersProvider.notifier).archive(ticket.id),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
+                tooltip: 'Rename ticket',
+                onPressed: () => _rename(ctx, ticket),
+              ),
+              IconButton(
+                icon: Icon(Icons.archive_outlined, color: cs.onSurfaceVariant),
+                tooltip: 'Archive',
+                onPressed: () =>
+                    ref.read(heldOrdersProvider.notifier).archive(ticket.id),
+              ),
+            ],
           ),
           onTap: () => _resume(ctx, ref, ticket),
         );
@@ -320,10 +333,11 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
             fallbackIcon: Icons.archive_rounded,
           ),
           title: Text(ticket.label),
-          subtitle: Text(
-            '${ticket.itemCount} items · '
-            '${fmt.format(ticket.subtotal)} · '
-            '${dateFmt.format(ticket.createdAt)}',
+          subtitle: _TicketSubtitle(
+            ticket: ticket,
+            text: '${ticket.itemCount} items · '
+                '${fmt.format(ticket.subtotal)} · '
+                '${dateFmt.format(ticket.createdAt)}',
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -373,6 +387,19 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
         );
       },
     );
+  }
+
+  Future<void> _rename(BuildContext context, HeldOrder ticket) async {
+    final notifier = ref.read(heldOrdersProvider.notifier);
+    final name = await showTicketNameDialog(
+      context,
+      title: 'Rename ticket',
+      confirmLabel: 'Save',
+      suggestion: HeldOrdersNotifier.autoLabelOf(ticket),
+      initial: ticket.label,
+    );
+    if (name == null) return;
+    notifier.rename(ticket.id, name);
   }
 
   void _resume(
@@ -496,5 +523,25 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
     if (removed != null) {
       messenger?.showSnackBar(SnackBar(content: Text(removed)));
     }
+  }
+}
+
+/// A ticket's detail line, led by its table's name when it has one, so a
+/// custom ticket name never hides the table.
+class _TicketSubtitle extends ConsumerWidget {
+  const _TicketSubtitle({required this.ticket, required this.text});
+  final HeldOrder ticket;
+  final String text;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = ticket.tableId;
+    // The table list is read only for a ticket that has a table.
+    final table = id == null
+        ? null
+        : (ref.watch(tablesStreamProvider).valueOrNull ?? const [])
+            .where((t) => t.id == id)
+            .firstOrNull;
+    return Text(table == null ? text : '${table.name} · $text');
   }
 }
