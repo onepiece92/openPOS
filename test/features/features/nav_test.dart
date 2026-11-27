@@ -112,6 +112,9 @@ void main() {
     // Loyalty needs Customers.
     expect(routes(all.withStored(Feature.customers, false)),
         isNot(contains('/loyalty')));
+    // Customers off but Loyalty stored on: still no route.
+    final stale = FeatureFlags.only(const {Feature.loyalty});
+    expect(featureRedirect(stale, '/loyalty'), '/pos');
     final none = routes(FeatureFlags.only(const {}));
     expect(none, isNot(contains('/tips')));
     expect(none, isNot(contains('/loyalty')));
