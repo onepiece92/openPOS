@@ -95,7 +95,6 @@ final _articles = <_Article>[
           'Open "Tax" from the sidebar to see your tax rates. Tap "+" to add one, or a rate\'s ⋮ menu to edit it or set it as the default.',
           'Choose the "Inclusion type" from the dropdown: Exclusive (added on top) or Inclusive (embedded in price).',
           'You can keep several rates, but a sale uses one rate for the whole cart. Pick it on the Cart screen with "+ Add Tax" or "Change Tax".',
-          'You can also choose the default rate in Settings → Tax → "Default Tax Rate".',
         ],
         tip:
             'Only products with "Apply tax" switched on are taxed at checkout.',
@@ -193,7 +192,7 @@ final _articles = <_Article>[
           'Tap "Checkout • <total>" at the bottom.',
           'Select a payment method: Cash or Card.',
           'For cash payments, enter the amount received — the change is calculated automatically.',
-          'To add a tip, pick a percentage or enter an amount; it is kept apart from the sale in reports (turn on Tips in Features).',
+          'To add a tip, pick a percentage or enter an amount; it is kept apart from the sale in reports (turn on Tips in Features, then set the percentages in Tips in the sidebar).',
           'Tap "Confirm & Charge <total>" to complete the sale.',
         ],
       ),

@@ -77,6 +77,7 @@ class TaxSettingsScreen extends ConsumerWidget {
                       onSelected: (v) {
                         if (v == 'edit') _showForm(context, ref, t);
                         if (v == 'default') _setDefault(ref, t.id);
+                        if (v == 'remove_default') _setDefault(ref, null);
                         if (v == 'deactivate') _toggleActive(ref, t);
                       },
                       itemBuilder: (_) => [
@@ -86,6 +87,15 @@ class TaxSettingsScreen extends ConsumerWidget {
                             child: ListTile(
                               leading: Icon(Icons.star_rounded),
                               title: Text('Set as default'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        if (isDefault)
+                          const PopupMenuItem(
+                            value: 'remove_default',
+                            child: ListTile(
+                              leading: Icon(Icons.star_outline_rounded),
+                              title: Text('Remove default'),
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
@@ -120,7 +130,7 @@ class TaxSettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _setDefault(WidgetRef ref, int taxId) =>
+  Future<void> _setDefault(WidgetRef ref, int? taxId) =>
       ref.read(settingsProvider.notifier).setDefaultTaxId(taxId);
 
   void _toggleActive(WidgetRef ref, TaxRate t) async {

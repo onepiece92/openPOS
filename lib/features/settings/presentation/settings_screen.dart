@@ -8,16 +8,15 @@ import 'package:pos_app/features/settings/presentation/widgets/backup_section.da
 import 'package:pos_app/features/settings/presentation/widgets/currency_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/danger_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/inventory_section.dart';
-import 'package:pos_app/features/settings/presentation/widgets/loyalty_section.dart';
+import 'package:pos_app/features/settings/presentation/widgets/invoice_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/printer_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/settings_section_header.dart';
 import 'package:pos_app/features/settings/presentation/widgets/store_profile_section.dart';
-import 'package:pos_app/features/settings/presentation/widgets/tax_section.dart';
-import 'package:pos_app/features/tips/tips_section.dart';
-import 'package:pos_app/features/tips/tips_settings.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 
-/// Settings hub. Each section (and the sheet it opens) lives in
+/// Settings hub: shop-wide items only. A feature's own settings live on its
+/// side-nav screen (Tax, Tips, Loyalty).
+/// Each section (and the sheet it opens) lives in
 /// `widgets/<name>_section.dart`; this file only lays them out.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -26,9 +25,6 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Sections of switched-off features are not built.
     final stock = ref.watch(featureOnProvider(Feature.stockTracking));
-    final customers = ref.watch(featureOnProvider(Feature.customers));
-    final taxes = ref.watch(featureOnProvider(Feature.taxes));
-    final tips = ref.watch(tipsEnabledProvider);
     return Scaffold(
       drawer: const PosDrawer(),
       appBar: AppBar(title: const Text('Settings')),
@@ -38,22 +34,12 @@ class SettingsScreen extends ConsumerWidget {
           const StoreProfileSection(),
           const SettingsSectionHeader('Currency'),
           const CurrencySection(),
-          if (taxes) ...const [
-            SettingsSectionHeader('Tax'),
-            TaxSection(),
-          ],
           const SettingsSectionHeader('Invoices'),
           const InvoiceSection(),
           if (stock) ...const [
             SettingsSectionHeader('Inventory'),
             InventorySection(),
           ],
-          // Its switch is the Loyalty points feature, which needs Customers.
-          if (customers) ...const [
-            SettingsSectionHeader('Loyalty'),
-            LoyaltySection(),
-          ],
-          if (tips) ...const [SettingsSectionHeader('Tips'), TipsSection()],
           const SettingsSectionHeader('Appearance'),
           const AppearanceSection(),
           const SettingsSectionHeader('Hardware'),

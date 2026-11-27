@@ -2,69 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 
-// ── Loyalty ───────────────────────────────────────────────────────────────────
-
-class LoyaltySection extends ConsumerWidget {
-  const LoyaltySection({super.key});
+/// Customers > Loyalty: earn rate and point value. Reachable only while
+/// the Loyalty points feature is on (it is switched in Features).
+class LoyaltyScreen extends ConsumerWidget {
+  const LoyaltyScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(loyaltyEnabledProvider);
     final earnRate = ref.watch(loyaltyEarnRateProvider);
     final pointValue = ref.watch(loyaltyPointValueProvider);
-    final cs = Theme.of(context).colorScheme;
+    void edit() => showAppSheet(
+          context: context,
+          builder: (_) =>
+              _LoyaltyRateSheet(earnRate: earnRate, pointValue: pointValue),
+        );
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(
+    return Scaffold(
+      drawer: const PosDrawer(),
+      appBar: AppBar(title: const Text('Loyalty')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          SwitchListTile(
-            secondary: Icon(Icons.stars_rounded,
-                color: enabled ? cs.primary : cs.onSurfaceVariant),
-            title: const Text('Enable Loyalty Points'),
-            subtitle: const Text('Customers earn and redeem points on purchases'),
-            value: enabled,
-            onChanged: (v) =>
-                ref.read(settingsProvider.notifier).setLoyaltyEnabled(v),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.add_circle_outline_rounded),
+                  title: const Text('Earn Rate'),
+                  subtitle: Text(
+                      '${earnRate.toStringAsFixed(earnRate % 1 == 0 ? 0 : 2)} pt per 1 currency unit spent'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: edit,
+                ),
+                const Divider(height: 1, indent: 16),
+                ListTile(
+                  leading: const Icon(Icons.redeem_rounded),
+                  title: const Text('Point Value'),
+                  subtitle: Text(
+                      '1 pt = ${pointValue.toStringAsFixed(pointValue % 1 == 0 ? 0 : 2)} currency unit'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: edit,
+                ),
+              ],
+            ),
           ),
-          if (enabled) ...[
-            const Divider(height: 1, indent: 16),
-            ListTile(
-              leading: const Icon(Icons.add_circle_outline_rounded),
-              title: const Text('Earn Rate'),
-              subtitle: Text(
-                  '${earnRate.toStringAsFixed(earnRate % 1 == 0 ? 0 : 2)} pt per 1 currency unit spent'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _showRateSheet(context, ref, earnRate, pointValue),
-            ),
-            const Divider(height: 1, indent: 16),
-            ListTile(
-              leading: const Icon(Icons.redeem_rounded),
-              title: const Text('Point Value'),
-              subtitle: Text(
-                  '1 pt = ${pointValue.toStringAsFixed(pointValue % 1 == 0 ? 0 : 2)} currency unit'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _showRateSheet(context, ref, earnRate, pointValue),
-            ),
-          ],
         ],
-      ),
-    );
-  }
-
-  void _showRateSheet(
-    BuildContext context,
-    WidgetRef ref,
-    double earnRate,
-    double pointValue,
-  ) {
-    showAppSheet(
-      context: context,
-      builder: (_) => _LoyaltyRateSheet(
-        earnRate: earnRate,
-        pointValue: pointValue,
       ),
     );
   }
