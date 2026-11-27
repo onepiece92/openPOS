@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:hive_flutter/hive_flutter.dart';
+
 import 'package:pos_app/app_root.dart';
+import 'package:pos_app/core/database/product_taxes_live.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/utils/bundled_fonts.dart';
 import 'package:pos_app/features/settings/data/factory_reset.dart';
@@ -23,7 +26,9 @@ void main() {
   final startup = startUp(
     checkDatabase: () async {
       await checkDatabaseFileBeforeOpen();
-      await container.read(databaseProvider).customSelect('SELECT 1').get();
+      final db = container.read(databaseProvider);
+      await db.customSelect('SELECT 1').get();
+      await clearDeadProductTaxesOnce(db, Hive.box<dynamic>('settings'));
     },
     finishFactoryReset: () => finishPendingFactoryResetOnLaunch(
         () => container.read(databaseProvider)),
