@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:pos_app/shared/widgets/suggest_field.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -38,7 +39,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _skuCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
   final _purchasePriceCtrl = TextEditingController(); // empty = 0
-  final _unitCtrl = TextEditingController(text: 'pcs');
+  final _unitCtrl = TextEditingController();
   final _secondaryUnitCtrl = TextEditingController(); // empty = none
   final _conversionCtrl = TextEditingController(); // main units per secondary
   final _stockCtrl = TextEditingController(); // empty = unlimited (saves as 0)
@@ -485,18 +486,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextFormField(
+                    // Empty means 'pcs': it is the suggestion (Tab or "Use"
+                    // fills it) and what save falls back to.
+                    SuggestField(
                       controller: _unitCtrl,
+                      suggestion: 'pcs',
                       textCapitalization: TextCapitalization.none,
                       decoration: const InputDecoration(
-                        labelText: 'Main unit *',
-                        hintText: 'pcs, kg, ltr, m…',
+                        labelText: 'Main unit',
                         prefixIcon: Icon(Icons.straighten_rounded),
                         border: OutlineInputBorder(),
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Main unit is required'
-                          : null,
                       onChanged: (_) => setState(() {}),
                     ),
                     if (flags.units) ...[
