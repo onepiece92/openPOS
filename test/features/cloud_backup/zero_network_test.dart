@@ -142,7 +142,7 @@ void main() {
   Future<AppRootState> bootAndUse(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
     // Tall enough that every row of Features and Backup & Restore is built.
-    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.physicalSize = const Size(1000, 4000);
     addTearDown(tester.view.reset);
     // Started exactly as main() starts the app.
     final container = ProviderContainer();
