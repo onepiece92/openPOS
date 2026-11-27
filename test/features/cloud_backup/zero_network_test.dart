@@ -132,6 +132,11 @@ void main() {
     });
   }
 
+  /// Pumps (real clock between frames) until [f] finds something: route
+  /// transitions run slower when the whole suite shares the machine.
+  Future<void> waitFor(WidgetTester tester, Finder f) =>
+      pumpUntil(tester, () => f.evaluate().isNotEmpty);
+
   Future<void> settle(WidgetTester tester, [int frames = 6]) async {
     for (var i = 0; i < frames; i++) {
       await tester.runAsync(
@@ -248,6 +253,7 @@ void main() {
     router.go('/settings/backup');
     await settle(tester);
     expect(find.byKey(const ValueKey('cloud-backup-section')), findsNothing);
+    await waitFor(tester, find.byKey(const ValueKey('backup-cloud-off')));
     expect(find.byKey(const ValueKey('backup-cloud-off')), findsOneWidget);
     router.go('/settings');
     await settle(tester);
@@ -262,9 +268,11 @@ void main() {
         .lastWhere((s) => s.hasDrawer)
         .openDrawer();
     await settle(tester);
+    await waitFor(tester, find.byKey(const ValueKey('nav-cloud-backup')));
     expect(find.byKey(const ValueKey('nav-cloud-backup')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-cloud-backup')));
     await settle(tester);
+    await waitFor(tester, find.byKey(const ValueKey('cloud-turn-on')));
     expect(find.byKey(const ValueKey('cloud-turn-on')), findsOneWidget);
 
     expect(http.clients, 0, reason: 'no HTTP client was ever created');
@@ -297,6 +305,7 @@ void main() {
     expect(find.byKey(const ValueKey('settings-cloud-backup')), findsNothing);
     router.go('/cloud-backup');
     await settle(tester);
+    await waitFor(tester, find.byKey(const ValueKey('cloud-android-note')));
     expect(find.byKey(const ValueKey('cloud-android-note')), findsOneWidget);
     expect(find.byKey(const ValueKey('cloud-status-button')), findsNothing);
 
@@ -351,7 +360,9 @@ void main() {
     state.containerForTest.read(routerProvider).go('/settings/backup');
     await settle(tester);
     final section = find.byKey(const ValueKey('cloud-backup-section'));
+    await waitFor(tester, section);
     expect(section, findsOneWidget);
+    await waitFor(tester, find.byKey(const ValueKey('cloud-send-code')));
     expect(find.byKey(const ValueKey('cloud-send-code')), findsOneWidget);
     expect(debugCloudControllersCreated, greaterThan(0));
     expect(cloudChannels(), isNotEmpty, reason: 'the Keychain was read');
