@@ -66,8 +66,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Getting Started',
     title: 'Setting up your store',
-    description:
-        'Set your store name, currency, and tax.',
+    description: 'Set your store name, currency, and tax.',
     readTime: '2 min',
     icon: Icons.store_outlined,
     sections: [
@@ -86,8 +85,7 @@ final _articles = <_Article>[
           'Optionally add a tagline, tax registration number, phone and address, then tap "Save Profile".',
           'Back in Settings, tap "Currency" in the Currency section and pick your currency. All prices and totals show in your currency.',
         ],
-        tip:
-            'You can change these details any time from Settings.',
+        tip: 'You can change these details any time from Settings.',
       ),
       ArticleSection(
         heading: 'Set Your Tax Rates',
@@ -106,8 +104,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Getting Started',
     title: 'Turning features on or off',
-    description:
-        'Switch off the parts of the app your shop doesn\'t use.',
+    description: 'Switch off the parts of the app your shop doesn\'t use.',
     readTime: '1 min',
     icon: Icons.toggle_on_outlined,
     sections: [
@@ -214,8 +211,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Sales',
     title: 'Held tickets',
-    description:
-        'Park a sale and come back to it later without losing items.',
+    description: 'Park a sale and come back to it later without losing items.',
     readTime: '2 min',
     icon: Icons.bookmark_border_rounded,
     sections: [
@@ -252,8 +248,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Sales',
     title: 'Closing the day',
-    description:
-        'Count the cash drawer and save a summary of the day.',
+    description: 'Count the cash drawer and save a summary of the day.',
     readTime: '2 min',
     icon: Icons.lock_clock_outlined,
     sections: [
@@ -290,8 +285,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Inventory',
     title: 'Stock tracking',
-    description:
-        'Set stock levels, adjust them, and spot low stock.',
+    description: 'Set stock levels, adjust them, and spot low stock.',
     readTime: '3 min',
     icon: Icons.warehouse_outlined,
     sections: [
@@ -371,8 +365,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Reports',
     title: 'Understanding your reports',
-    description:
-        'Revenue, tax, profit, and top-selling products at a glance.',
+    description: 'Revenue, tax, profit, and top-selling products at a glance.',
     readTime: '2 min',
     icon: Icons.bar_chart_rounded,
     sections: [
@@ -481,8 +474,8 @@ class _ArticleCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         description,
-                        style: tt.bodySmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                        style:
+                            tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                       ),
                       const SizedBox(height: 8),
                       Row(

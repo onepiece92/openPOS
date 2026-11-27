@@ -214,8 +214,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               value: _selection.businessType,
-              onChanged: (v) => setState(() =>
-                  _selection = _selection.withBusinessType(v ?? false)),
+              onChanged: (v) => setState(
+                  () => _selection = _selection.withBusinessType(v ?? false)),
               title: const Text('Business type'),
             ),
           header(kUsagePreviewHeading),
@@ -233,38 +233,39 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                     fontFamilyFallback: AppFonts.monoFallback)),
           ),
           const SizedBox(height: 12),
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Builder(
-                  builder: (bctx) => FilledButton.icon(
-                    key: const ValueKey('send-whatsapp'),
-                    icon: const Icon(Icons.chat_rounded),
-                    label: const Text('Send via WhatsApp'),
-                    onPressed: !canSend
-                        ? null
-                        : () {
-                            final origin = shareOriginFor(bctx);
-                            final messenger = ScaffoldMessenger.of(context);
-                            _send(
-                                text,
-                                () => sendUsageViaWhatsApp(text,
-                                    launch: ref.read(linkLauncherProvider),
-                                    share: ref.read(shareFilesProvider),
-                                    shareOrigin: origin,
-                                    tempDir: ref.read(usageTempDirProvider)),
-                                messenger,
-                                unavailable: kUsageWhatsAppUnavailable);
-                          },
-                  ),
+              Builder(
+                builder: (bctx) => FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56)),
+                  key: const ValueKey('send-whatsapp'),
+                  icon: const Icon(Icons.chat_rounded),
+                  label: const Text('Chat on WhatsApp'),
+                  onPressed: !canSend
+                      ? null
+                      : () {
+                          final origin = shareOriginFor(bctx);
+                          final messenger = ScaffoldMessenger.of(context);
+                          _send(
+                              text,
+                              () => sendUsageViaWhatsApp(text,
+                                  launch: ref.read(linkLauncherProvider),
+                                  share: ref.read(shareFilesProvider),
+                                  shareOrigin: origin,
+                                  tempDir: ref.read(usageTempDirProvider)),
+                              messenger,
+                              unavailable: kUsageWhatsAppUnavailable);
+                        },
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
+              const SizedBox(height: 4),
+              Align(
+                child: TextButton.icon(
                   key: const ValueKey('send-email'),
                   icon: const Icon(Icons.email_outlined),
-                  label: const Text('Send via email'),
+                  label: const Text('Or send by email'),
                   onPressed: !canSend
                       ? null
                       : () => _send(

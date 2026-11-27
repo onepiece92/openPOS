@@ -27,21 +27,35 @@ class SupportScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _SectionHeader('Contact', tt, cs),
-          _SupportTile(
-            icon: Icons.chat_rounded,
-            title: 'WhatsApp Chat',
-            subtitle: kSupportWhatsAppDisplay,
-            cs: cs,
-            tt: tt,
-            onTap: () => openSupportWhatsAppOrExplain(context),
+          FilledButton.icon(
+            key: const ValueKey('support-whatsapp'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+            icon: const Icon(Icons.chat_rounded),
+            label: const Text('Chat on WhatsApp'),
+            onPressed: () => openSupportWhatsAppOrExplain(context),
           ),
-          _SupportTile(
-            icon: Icons.email_outlined,
-            title: 'Email Support',
-            subtitle: 'support@rebuzzpos.com',
-            cs: cs,
-            tt: tt,
-            onTap: () => openSupportMailOrExplain(context),
+          const SizedBox(height: 6),
+          Text(
+            kSupportWhatsAppDisplay,
+            textAlign: TextAlign.center,
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            kOfflineFirstLine,
+            key: const ValueKey('support-offline-first-line'),
+            textAlign: TextAlign.center,
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          Align(
+            child: TextButton.icon(
+              key: const ValueKey('support-email'),
+              icon: const Icon(Icons.email_outlined, size: 18),
+              label: const Text('Or email $kSupportEmail'),
+              onPressed: () => openSupportMailOrExplain(context),
+            ),
           ),
           const SizedBox(height: 20),
           _SectionHeader('Resources', tt, cs),
