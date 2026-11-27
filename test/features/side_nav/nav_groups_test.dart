@@ -21,13 +21,12 @@ void main() {
     FeatureFlags? flags,
     String start = '/pos',
     bool reduced = false,
-    Box<dynamic>? settings,
   }) async {
     await box.put(kFeaturesKey,
         (flags ?? FeatureFlags.only(Feature.values.toSet())).toStored());
     await box.put(kFeaturesIntroSeen, true);
     final container = ProviderContainer(
-        overrides: [settingsBoxProvider.overrideWithValue(settings ?? box)]);
+        overrides: [settingsBoxProvider.overrideWithValue(box)]);
     addTearDown(container.dispose);
     final router = GoRouter(
       initialLocation: start,
@@ -74,6 +73,11 @@ void main() {
   Finder header(String g) => find.byKey(ValueKey('nav-group-header-$g'));
   Finder item(String route) => find.byKey(ValueKey('nav-$route'));
 
+  Future<void> tapHeader(WidgetTester tester, String g) async {
+    await tester.tap(header(g));
+    await tester.pumpAndSettle();
+  }
+
   test('grouping order', () {
     final all = FeatureFlags.only(Feature.values.toSet());
     final groups = navGroups(visibleNavEntries(all));
@@ -100,107 +104,15 @@ void main() {
     expect(names, contains('Sales')); // Orders is ungated
   });
 
-  testWidgets('POS is pinned above the groups; all start expanded',
-      (tester) async {
-    await pump(tester);
-    await openDrawer(tester);
-    expect(item('/pos'), findsOneWidget);
-    expect(tester.getTopLeft(item('/pos')).dy,
-        lessThan(tester.getTopLeft(header('Sales')).dy));
-    expect(item('/orders'), findsOneWidget);
-    expect(item('/settings'), findsOneWidget);
-  });
-
   testWidgets('empty group header is hidden; switched-off entries hidden',
       (tester) async {
     await pump(tester, flags: FeatureFlags.only(const {}));
     await openDrawer(tester);
+    await tapHeader(tester, 'Sales');
     expect(header('Customers'), findsNothing);
     expect(item('/customers'), findsNothing);
     expect(item('/tables'), findsNothing);
     expect(item('/orders'), findsOneWidget);
-  });
-
-  testWidgets('tap collapses and expands; state persists across rebuild',
-      (tester) async {
-    await pump(tester);
-    await openDrawer(tester);
-    await tester.tap(header('Catalogue'));
-    await tester.pumpAndSettle();
-    expect(item('/products'), findsNothing);
-    expect(item('/orders'), findsOneWidget);
-    expect(box.get(kNavGroupsCollapsed), ['Catalogue']);
-
-    // A fresh app over the same box keeps it collapsed.
-    await pump(tester);
-    await openDrawer(tester);
-    expect(item('/products'), findsNothing);
-    await tester.tap(header('Catalogue'));
-    await tester.pumpAndSettle();
-    expect(item('/products'), findsOneWidget);
-    expect(box.get(kNavGroupsCollapsed), isEmpty);
-  });
-
-  testWidgets("the current route's group auto-opens", (tester) async {
-    await box.put(kNavGroupsCollapsed, ['Catalogue', 'Money']);
-    await pump(tester, start: '/products');
-    await openDrawer(tester);
-    expect(item('/products'), findsOneWidget);
-    expect(item('/reports'), findsNothing); // Money stays collapsed
-  });
-
-  testWidgets('keyboard: Enter toggles a focused header', (tester) async {
-    await pump(tester);
-    await openDrawer(tester);
-    await tester.tap(header('Money'));
-    await tester.pumpAndSettle();
-    expect(item('/reports'), findsNothing);
-    Focus.of(tester.element(find
-            .descendant(of: header('Money'), matching: find.byType(Padding))
-            .first))
-        .requestFocus();
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(item('/reports'), findsOneWidget);
-  });
-
-  testWidgets('semantics: button with expanded state, 48dp tall',
-      (tester) async {
-    final h = tester.ensureSemantics();
-    await pump(tester);
-    await openDrawer(tester);
-    expect(tester.getSize(header('Sales')).height, greaterThanOrEqualTo(48));
-    var data = tester.getSemantics(header('Sales'));
-    expect(data.flagsCollection.isButton, isTrue);
-    expect(data.flagsCollection.isExpanded, Tristate.isTrue);
-    await tester.tap(header('Sales'));
-    await tester.pumpAndSettle();
-    data = tester.getSemantics(header('Sales'));
-    expect(data.flagsCollection.isExpanded, Tristate.isFalse);
-    h.dispose();
-  });
-
-  testWidgets('reduced motion: collapse is instant', (tester) async {
-    await pump(tester, reduced: true);
-    await openDrawer(tester);
-    await tester.tap(header('Sales'));
-    await tester.pump();
-    expect(item('/orders'), findsNothing);
-  });
-
-  testWidgets('with motion, collapse animates', (tester) async {
-    await pump(tester);
-    await openDrawer(tester);
-    final before =
-        tester.getSize(find.byKey(const ValueKey('nav-group-Sales')));
-    await tester.tap(header('Sales'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    final mid = tester.getSize(find.byKey(const ValueKey('nav-group-Sales')));
-    expect(mid.height, lessThan(before.height));
-    expect(mid.height, greaterThan(48));
-    await tester.pumpAndSettle();
   });
 
   Future<void> focusHeader(WidgetTester tester, String g) async {
@@ -211,10 +123,89 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('keyboard: Space toggles a focused header', (tester) async {
+  testWidgets('every group starts collapsed; POS is pinned above them',
+      (tester) async {
+    await pump(tester);
+    await openDrawer(tester);
+    expect(item('/pos'), findsOneWidget);
+    expect(tester.getTopLeft(item('/pos')).dy,
+        lessThan(tester.getTopLeft(header('Sales')).dy));
+    for (final r in [
+      '/orders',
+      '/customers',
+      '/products',
+      '/reports',
+      '/settings',
+      '/help/support'
+    ]) {
+      expect(item(r), findsNothing);
+    }
+    for (final g in [
+      'Sales',
+      'Customers',
+      'Catalogue',
+      'Money',
+      'Shop',
+      'Help'
+    ]) {
+      expect(header(g), findsOneWidget);
+    }
+  });
+
+  testWidgets('collapsed again when the menu is reopened; nothing is stored',
+      (tester) async {
+    await box.put('nav_groups_collapsed', ['Money']); // old test build value
+    await pump(tester);
+    await openDrawer(tester);
+    await tapHeader(tester, 'Catalogue');
+    expect(item('/products'), findsOneWidget);
+    tester.firstState<ScaffoldState>(find.byType(Scaffold).last).closeDrawer();
+    await tester.pumpAndSettle();
+    await openDrawer(tester);
+    expect(item('/products'), findsNothing);
+    expect(item('/reports'), findsNothing);
+    expect(box.get('nav_groups_collapsed'), ['Money']); // untouched, ignored
+  });
+
+  testWidgets('accordion: opening B closes A; tapping the open one closes it',
+      (tester) async {
+    await pump(tester);
+    await openDrawer(tester);
+    await tapHeader(tester, 'Sales');
+    expect(item('/orders'), findsOneWidget);
+    await tapHeader(tester, 'Money');
+    expect(item('/reports'), findsOneWidget);
+    expect(item('/orders'), findsNothing);
+    await tapHeader(tester, 'Money');
+    expect(item('/reports'), findsNothing);
+  });
+
+  testWidgets('current group is marked while collapsed, not when open',
+      (tester) async {
+    final h = tester.ensureSemantics();
+    await pump(tester, start: '/reports');
+    await openDrawer(tester);
+    final dot = find.byKey(const ValueKey('nav-group-current-Money'));
+    expect(dot, findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-group-current-Sales')), findsNothing);
+    expect(
+        tester.getSemantics(header('Money')).label, 'Money, current section');
+    expect(tester.getSemantics(header('Sales')).label, 'Sales');
+    await tapHeader(tester, 'Money');
+    expect(dot, findsNothing);
+    expect(tester.getSemantics(header('Money')).label, 'Money');
+    expect(item('/reports'), findsOneWidget);
+    h.dispose();
+  });
+
+  testWidgets('keyboard: Enter and Space toggle a focused header',
+      (tester) async {
     await pump(tester);
     await openDrawer(tester);
     await focusHeader(tester, 'Money');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(item('/reports'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
     expect(item('/reports'), findsNothing);
@@ -223,76 +214,43 @@ void main() {
     expect(item('/reports'), findsOneWidget);
   });
 
-  testWidgets('semantics: label is the group name, hint says what a tap does',
+  testWidgets('semantics: button, expanded state, hint, 48dp tall',
       (tester) async {
     final h = tester.ensureSemantics();
     await pump(tester);
     await openDrawer(tester);
-    var data = tester.getSemantics(header('Money'));
-    expect(data.label, 'Money');
-    expect(data.hint, 'Collapse');
-    await tester.tap(header('Money'));
-    await tester.pumpAndSettle();
-    data = tester.getSemantics(header('Money'));
-    expect(data.label, 'Money');
-    expect(data.hint, 'Expand');
+    expect(tester.getSize(header('Sales')).height, greaterThanOrEqualTo(48));
+    var d = tester.getSemantics(header('Sales'));
+    expect(d.flagsCollection.isButton, isTrue);
+    expect(d.flagsCollection.isExpanded, Tristate.isFalse);
+    expect(d.hint, 'Expand');
+    await tapHeader(tester, 'Sales');
+    d = tester.getSemantics(header('Sales'));
+    expect(d.flagsCollection.isExpanded, Tristate.isTrue);
+    expect(d.hint, 'Collapse');
     h.dispose();
   });
 
-  for (final bad in <Object>[
-    'oops',
-    7,
-    {'a': 1},
-    true
-  ]) {
-    testWidgets('a non-list stored value ($bad) falls back to all expanded',
-        (tester) async {
-      await box.put(kNavGroupsCollapsed, bad);
-      await pump(tester);
-      await openDrawer(tester);
-      expect(item('/orders'), findsOneWidget);
-      expect(item('/products'), findsOneWidget);
-      // And a toggle still works and replaces the bad value with a list.
-      await tester.tap(header('Catalogue'));
-      await tester.pumpAndSettle();
-      expect(item('/products'), findsNothing);
-      expect(box.get(kNavGroupsCollapsed), ['Catalogue']);
-    });
-  }
-
-  testWidgets('a list with odd entries is read without throwing',
-      (tester) async {
-    await box.put(kNavGroupsCollapsed, [5, null, 'Money']);
-    await pump(tester);
+  testWidgets('reduced motion: open is instant', (tester) async {
+    await pump(tester, reduced: true);
     await openDrawer(tester);
-    expect(item('/reports'), findsNothing);
+    await tester.tap(header('Sales'));
+    await tester.pump();
     expect(item('/orders'), findsOneWidget);
   });
 
-  testWidgets('a failing Hive write keeps the in-memory toggle',
-      (tester) async {
-    await pump(tester, settings: _FailingPutBox(box));
+  testWidgets('with motion, opening animates', (tester) async {
+    await pump(tester);
     await openDrawer(tester);
-    await tester.tap(header('Catalogue'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(item('/products'), findsNothing);
-    await tester.tap(header('Catalogue'));
-    await tester.pumpAndSettle();
-    expect(item('/products'), findsOneWidget);
-  });
-
-  testWidgets("auto-opening the current page's group is not saved",
-      (tester) async {
-    await box.put(kNavGroupsCollapsed, ['Catalogue', 'Money']);
-    await pump(tester, start: '/products');
-    await openDrawer(tester);
-    expect(item('/products'), findsOneWidget); // shown open
-    expect(box.get(kNavGroupsCollapsed), ['Catalogue', 'Money']); // unchanged
-    // A user toggle saves the user's choices, not the auto-open.
+    final g = find.byKey(const ValueKey('nav-group-Sales'));
+    final before = tester.getSize(g);
     await tester.tap(header('Sales'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = tester.getSize(g);
+    expect(mid.height, greaterThan(before.height));
     await tester.pumpAndSettle();
-    expect(box.get(kNavGroupsCollapsed), ['Catalogue', 'Money', 'Sales']);
+    expect(tester.getSize(g).height, greaterThan(mid.height));
   });
 
   testWidgets('a sub-route (/orders/3) highlights its destination',
@@ -300,26 +258,14 @@ void main() {
     final h = tester.ensureSemantics();
     await pump(tester, start: '/orders/3');
     await openDrawer(tester);
+    await tapHeader(tester, 'Sales');
     bool selected(String route) =>
         tester.getSemantics(item(route)).flagsCollection.isSelected ==
         Tristate.isTrue;
     expect(selected('/orders'), isTrue);
     expect(selected('/pos'), isFalse);
+    await tapHeader(tester, 'Catalogue');
     expect(selected('/products'), isFalse);
     h.dispose();
   });
-}
-
-/// A settings box whose writes fail.
-class _FailingPutBox extends Fake implements Box<dynamic> {
-  _FailingPutBox(this._inner);
-  final Box<dynamic> _inner;
-
-  @override
-  dynamic get(dynamic key, {dynamic defaultValue}) =>
-      _inner.get(key, defaultValue: defaultValue);
-
-  @override
-  Future<void> put(dynamic key, dynamic value) =>
-      Future.error(HiveError('disk full'));
 }

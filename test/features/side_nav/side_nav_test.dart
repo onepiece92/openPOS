@@ -91,6 +91,8 @@ void main() {
   testWidgets('feature on: Close day opens /close-day', (tester) async {
     await pump(tester, eod: true);
     await openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('nav-group-header-Sales')));
+    await tester.pumpAndSettle();
     final item = find.byKey(const ValueKey('nav-$kCloseDayRoute'));
     await tester.ensureVisible(item);
     await tester.tap(item);
@@ -101,6 +103,8 @@ void main() {
   testWidgets('feature off: the item is hidden', (tester) async {
     await pump(tester, eod: false);
     await openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('nav-group-header-Sales')));
+    await tester.pumpAndSettle();
     expect(find.text('Close day'), findsNothing);
   });
 
