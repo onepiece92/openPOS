@@ -13,7 +13,8 @@ import 'package:pos_app/features/cart/domain/cart_summary.dart';
 ///   1. subtotal        = Σ line subtotals (unit × qty − line discount)
 ///   2. order discount  = % or flat, clamped to [0, subtotal]
 ///   3. each line's net = line subtotal × (1 − discount ratio)   ← prorated
-///   4. tax per rate    = rate × Σ taxable lines' net, rounded once per invoice
+///   4. tax per rate    = rate × Σ net of the taxable lines carrying it,
+///                        rounded once per invoice (see [TaxCalculator])
 ///   5. total           = discounted subtotal + exclusive tax − loyalty
 ///      (loyalty needs a customer, and never takes more points than the
 ///      customer has or than the amount due can use)
@@ -23,10 +24,14 @@ import 'package:pos_app/features/cart/domain/cart_summary.dart';
 class CartCalculator {
   const CartCalculator._();
 
+  /// [productRates]: product id → that product's own rates (active ones
+  /// only; a product with none is left out). Its lines carry those instead
+  /// of [selectedRates]. Exempt lines carry no rate either way.
   static CartSummary compute({
     required List<CartItem> items,
     required CartSession session,
     required List<TaxRate> selectedRates,
+    Map<int, List<TaxRate>> productRates = const {},
     bool loyaltyEnabled = false,
     double loyaltyEarnRate = 0,
     double loyaltyPointValue = 0,
@@ -57,43 +62,91 @@ class CartCalculator {
     ];
 
     // 4. Tax is an invoice-level figure: per rate, applied once to the
-    //    order's whole taxable base and rounded once — never per line, which
-    //    drifts by a cent per few lines (3 × 0.50 at 13 % is 0.20, not
-    //    3 × 0.07). The base is rounded first so that the printed base times
-    //    the rate reproduces the printed tax.
-    //    One TaxLine per selected rate (always computed, even if taxEnabled
-    //    is off — the UI shows the would-be amount greyed out).
-    double taxableSum = 0;
+    //    summed base of the lines that carry it and rounded once — never
+    //    per line, which drifts by a cent per few lines (3 × 0.50 at 13 %
+    //    is 0.20, not 3 × 0.07). See [TaxCalculator] for the rules on
+    //    several rates (side by side, on top, inclusive together).
+    //    Lines carry the sale's rates unless their product has its own
+    //    ([productRates]); exempt lines carry none. Lines with the same set
+    //    are summed, and the sum is rounded to cents first so that the
+    //    printed base times the rate reproduces the printed tax.
+    //    TaxLines are always computed, even if taxEnabled is off — the UI
+    //    shows the would-be amount greyed out.
+    final saleSpecs = [for (final r in selectedRates) _spec(r)];
+    final groupKeys = <String>[_key(saleSpecs)];
+    final groupSpecs = <List<TaxRateSpec>>[saleSpecs];
+    final groupSums = <double>[0];
+    final lineGroup = List<int>.filled(items.length, -1);
     for (var i = 0; i < items.length; i++) {
-      if (items[i].isTaxable) taxableSum += netByLine[i];
-    }
-    final taxableGross = roundMoney(taxableSum);
-    final taxLines = <TaxLine>[];
-    for (final rate in selectedRates) {
-      final isInclusive = rate.inclusionType == 'inclusive';
-      final mode = _roundingModeFor(rate.roundingMode);
-      double amount = 0;
-      double taxable = 0;
-      if (rate.rate > 0 && taxableGross > 0) {
-        amount = TaxCalculator.invoiceTax(
-          amount: taxableGross,
-          rate: rate.rate,
-          isInclusive: isInclusive,
-          roundingMode: mode,
-        );
-        // Inclusive: the summed amount already holds the tax, so the base
-        // is what is left once it is taken out (base + tax = amount).
-        taxable =
-            isInclusive ? roundMoney(taxableGross - amount) : taxableGross;
+      final item = items[i];
+      if (!item.isTaxable) continue;
+      final own = productRates[item.productId];
+      var g = 0;
+      if (own != null && own.isNotEmpty) {
+        final specs = [for (final r in own) _spec(r)];
+        final key = _key(specs);
+        g = groupKeys.indexOf(key);
+        if (g < 0) {
+          g = groupKeys.length;
+          groupKeys.add(key);
+          groupSpecs.add(specs);
+          groupSums.add(0);
+        }
       }
-      taxLines.add(TaxLine(
-        taxRateId: rate.id,
-        name: rate.name,
-        rate: rate.rate,
-        amount: amount,
-        isInclusive: isInclusive,
-        taxableAmount: taxable,
-      ));
+      lineGroup[i] = g;
+      groupSums[g] += netByLine[i];
+    }
+    final computation = TaxCalculator.compute([
+      for (var g = 0; g < groupKeys.length; g++)
+        TaxGroupInput(
+          grossCents: toMinorUnits(groupSums[g]),
+          rates: groupSpecs[g],
+        ),
+    ]);
+    // The sale's own rates always show (as a single rate always has);
+    // a product's rates show once a line carries them.
+    final shownIds = <int>{
+      for (var g = 0; g < groupKeys.length; g++)
+        if (g == 0 || lineGroup.contains(g))
+          for (final r in computation.groupRates[g]) r.id,
+    };
+    final rateById = <int, TaxRate>{
+      for (final r in selectedRates) r.id: r,
+      for (final list in productRates.values)
+        for (final r in list) r.id: r,
+    };
+    final taxLines = <TaxLine>[
+      for (final spec in TaxCalculator.ordered([
+        for (final id in shownIds) _spec(rateById[id]!),
+      ]))
+        TaxLine(
+          taxRateId: spec.id,
+          name: rateById[spec.id]!.name,
+          rate: rateById[spec.id]!.rate,
+          amount: (computation.amountCents[spec.id] ?? 0) / 100,
+          isInclusive: spec.isInclusive,
+          isCompound: spec.isCompound,
+          taxableAmount: (computation.taxableCents[spec.id] ?? 0) / 100,
+        ),
+    ];
+
+    // Each taxable line's share of its group's tax (the shares sum to the
+    // tax total). With one set of rates this is the whole tax prorated over
+    // the taxable lines, as it always was.
+    final lineTaxes = List<double>.filled(items.length, 0.0);
+    if (session.taxEnabled) {
+      for (var g = 0; g < groupKeys.length; g++) {
+        final idx = [
+          for (var i = 0; i < items.length; i++)
+            if (lineGroup[i] == g) i
+        ];
+        if (idx.isEmpty) continue;
+        final parts = prorateMoney(computation.groupTotal(g) / 100,
+            [for (final i in idx) items[i].lineSubtotal]);
+        for (var j = 0; j < idx.length; j++) {
+          lineTaxes[idx[j]] = parts[j];
+        }
+      }
     }
 
     final taxAmount = session.taxEnabled
@@ -135,6 +188,7 @@ class CartCalculator {
       orderDiscount: orderDiscount,
       loyaltyDiscount: loyaltyDiscount,
       taxLines: taxLines,
+      lineTaxes: lineTaxes,
       taxAmount: taxAmount,
       total: total,
       taxEnabled: session.taxEnabled,
@@ -143,6 +197,18 @@ class CartCalculator {
       maxRedeemablePoints: maxRedeemablePoints,
     );
   }
+
+  static TaxRateSpec _spec(TaxRate r) => TaxRateSpec(
+        id: r.id,
+        rate: r.rate,
+        isInclusive: r.inclusionType == 'inclusive',
+        isCompound: r.isCompound,
+        roundingMode: _roundingModeFor(r.roundingMode),
+      );
+
+  /// One key per set of rates, whatever order they come in.
+  static String _key(List<TaxRateSpec> specs) =>
+      ({for (final s in specs) s.id}.toList()..sort()).join(',');
 
   /// Maps the `tax_rates.rounding_mode` column onto [RoundingMode].
   static RoundingMode _roundingModeFor(String raw) => switch (raw) {
