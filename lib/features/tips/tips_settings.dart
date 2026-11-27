@@ -102,3 +102,22 @@ String? parseTipPresets(String raw, List<double> out) {
 /// "15%" or "12.5%".
 String tipPercentLabel(double p) =>
     '${p == p.roundToDouble() ? p.toInt() : p}%';
+
+/// Checks one typed percentage against the [others] already in the list.
+/// Returns the value (rounded to one decimal, like [parseTipPresets]) or an
+/// error message.
+({double? value, String? error}) checkTipPreset(
+    String raw, List<double> others) {
+  final parsed = double.tryParse(raw.trim().replaceAll('%', ''));
+  if (parsed == null || !parsed.isFinite) {
+    return (value: null, error: 'Enter a number');
+  }
+  final v = (parsed * 10).round() / 10;
+  if (v <= 0 || v > 100) {
+    return (value: null, error: 'Must be above 0 and at most 100');
+  }
+  if (others.contains(v)) {
+    return (value: null, error: '${tipPercentLabel(v)} is already in the list');
+  }
+  return (value: v, error: null);
+}
