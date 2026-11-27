@@ -1,0 +1,129 @@
+/// The signed-in user's tokens, as GoTrue returns them. Kept only in the
+/// Keychain.
+class CloudSession {
+  const CloudSession({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresAt,
+    required this.userId,
+    this.email,
+  });
+
+  final String accessToken;
+  final String refreshToken;
+  final DateTime expiresAt;
+  final String userId;
+  final String? email;
+
+  /// From a `/auth/v1/verify` or `/auth/v1/token` response.
+  factory CloudSession.fromGoTrue(Map<String, dynamic> j, DateTime now) {
+    final user = Map<String, dynamic>.from((j['user'] as Map?) ?? const {});
+    final at = j['expires_at'];
+    final expires = at is num
+        ? DateTime.fromMillisecondsSinceEpoch(at.toInt() * 1000, isUtc: true)
+        : now.add(Duration(seconds: (j['expires_in'] as num? ?? 3600).toInt()));
+    return CloudSession(
+      accessToken: j['access_token'] as String,
+      refreshToken: j['refresh_token'] as String,
+      expiresAt: expires,
+      userId: user['id'] as String,
+      email: user['email'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'access_token': accessToken,
+        'refresh_token': refreshToken,
+        'expires_at': expiresAt.toUtc().toIso8601String(),
+        'user_id': userId,
+        'email': email,
+      };
+
+  factory CloudSession.fromJson(Map<String, dynamic> j) => CloudSession(
+        accessToken: j['access_token'] as String,
+        refreshToken: j['refresh_token'] as String,
+        expiresAt: DateTime.parse(j['expires_at'] as String),
+        userId: j['user_id'] as String,
+        email: j['email'] as String?,
+      );
+}
+
+/// What `my_access()` says the user may do: upload (subscribed), read
+/// (lapsed: restore only, for a while) or none.
+enum CloudAccess {
+  upload,
+  read,
+  none;
+
+  static CloudAccess parse(Object? v) => switch (v) {
+        'upload' => CloudAccess.upload,
+        'read' => CloudAccess.read,
+        _ => CloudAccess.none,
+      };
+
+  bool get canUpload => this == CloudAccess.upload;
+  bool get canRestore => this != CloudAccess.none;
+}
+
+class RemoteBackup {
+  RemoteBackup({
+    required this.id,
+    required this.objectPath,
+    required this.sizeBytes,
+    required this.kind,
+    required this.createdAt,
+    this.deviceLabel,
+  });
+  final String id;
+  final String objectPath;
+  final int sizeBytes;
+  final String kind; // auto | manual
+  final DateTime createdAt;
+  final String? deviceLabel;
+
+  factory RemoteBackup.fromJson(Map<String, dynamic> j) => RemoteBackup(
+        id: j['id'] as String,
+        objectPath: j['object_path'] as String,
+        sizeBytes: (j['size_bytes'] as num).toInt(),
+        kind: (j['kind'] as String?) ?? 'manual',
+        createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
+        deviceLabel: j['device_label'] as String?,
+      );
+}
+
+class UploadTicket {
+  UploadTicket(this.backupId, this.objectPath);
+  final String backupId;
+  final String objectPath;
+}
+
+/// A subscription as the store reports it. [price] is the store's own
+/// localised string; the app never hard-codes a price.
+class Plan {
+  Plan(
+      {required this.productId,
+      required this.title,
+      required this.price,
+      required this.yearly,
+      this.handle});
+  final String productId;
+  final String title;
+  final String price;
+  final bool yearly;
+
+  /// The store's own object, used to buy.
+  final Object? handle;
+}
+
+/// A finished (or failed) store purchase. [receipt] is the StoreKit 2
+/// signed transaction (JWS) the server verifies.
+class PurchaseEvent {
+  PurchaseEvent(this.productId, this.receipt, {this.error, this.renewal});
+  final String productId;
+  final String receipt;
+  final String? error;
+
+  /// The subscription's signed renewal info (JWS), when the store gives
+  /// it; sent as the optional `renewal` field.
+  final String? renewal;
+}

@@ -62,6 +62,19 @@ dependencies:
   file_picker: ^8.0.0
   archive: ^4.0.9 # zip snapshots for full backup/restore (pure Dart, offline)
 
+  # ── Cloud backup (cloud build only) ──────────────────────────────────
+  # Imported ONLY by lib/features/cloud_backup/ (test/features/cloud_backup/
+  # boundary_test.dart checks it), and reachable only through its guarded
+  # entry point, so an offline build drops this code. No supabase_flutter:
+  # a thin client over `http`. Purchases go straight to the StoreKit
+  # implementation (not the `in_app_purchase` umbrella), so no Google Play
+  # Billing library reaches any Android build.
+  http: ^1.6.0
+  cryptography: 2.9.0 # XChaCha20-Poly1305 + Argon2id (pure Dart, for now)
+  bip39_mnemonic: 4.1.0 # the 24 recovery words
+  in_app_purchase_platform_interface: ^1.4.1
+  in_app_purchase_storekit: 0.4.17 # StoreKit 2 (iOS)
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

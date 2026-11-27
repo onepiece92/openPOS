@@ -1,0 +1,309 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/models.dart';
+import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
+import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
+import 'package:pos_app/features/cloud_backup/data/tus.dart';
+
+import 'fake_supabase.dart';
+
+void main() {
+  late FakeSupabase server;
+  late MemorySecureStore store;
+  late DateTime now;
+  SupabaseLite client() => SupabaseLite(
+      config: kFakeConfig,
+      client: server.client,
+      store: store,
+      now: () => now);
+
+  setUp(() {
+    server = FakeSupabase();
+    store = MemorySecureStore();
+    now = DateTime.utc(2026, 11, 27, 9);
+  });
+
+  group('auth', () {
+    test('email code: sends, verifies, saves the session in the store only',
+        () async {
+      final c = client();
+      await c.sendCode('shop@example.com');
+      expect(server.sentCodes, ['shop@example.com']);
+      expect(server.requests.single.url.toString(), '$kFakeUrl/auth/v1/otp');
+      expect(jsonDecode((server.requests.single as http.Request).body),
+          {'email': 'shop@example.com', 'create_user': true});
+
+      final s = await c.verifyCode('shop@example.com', '123456');
+      expect(s.userId, kFakeUserId);
+      expect(s.email, 'shop@example.com');
+      final saved = jsonDecode(store.items[CloudSecrets.session]!) as Map;
+      expect(saved['refresh_token'], s.refreshToken);
+      expect(s.expiresAt, now.add(const Duration(hours: 1)));
+
+      final again = SupabaseLite(
+          config: kFakeConfig, client: server.client, store: store);
+      expect((await again.loadSession())!.accessToken, s.accessToken);
+    });
+
+    test('a wrong code is refused with a plain message', () async {
+      final c = client();
+      await expectLater(
+          c.verifyCode('shop@example.com', '000000'),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.status, 'status', 403)
+              .having((e) => e.message, 'message',
+                  'Token has expired or is invalid')));
+      expect(store.items, isEmpty);
+    });
+
+    test('a token about to expire is refreshed before the call', () async {
+      final c = client();
+      await c.verifyCode('shop@example.com', '123456');
+      now = now.add(const Duration(minutes: 59, seconds: 30));
+      expect(await c.myAccess(), CloudAccess.upload);
+      expect(server.refreshes, 1);
+      expect(server.paths, [
+        'POST /auth/v1/verify',
+        'POST /auth/v1/token',
+        'POST /rest/v1/rpc/my_access',
+      ]);
+      expect(server.requests[1].url.queryParameters['grant_type'],
+          'refresh_token');
+    });
+
+    test('a 401 refreshes once and retries', () async {
+      final c = client();
+      await c.verifyCode('shop@example.com', '123456');
+      server.expireNextToken = true;
+      expect(await c.myAccess(), CloudAccess.upload);
+      expect(server.refreshes, 1);
+      expect(server.paths.where((p) => p.endsWith('my_access')).length, 2);
+    });
+
+    test('a revoked refresh token signs out', () async {
+      final c = client();
+      await c.verifyCode('shop@example.com', '123456');
+      server.serverSession(); // signed in elsewhere: this refresh token is dead
+      now = now.add(const Duration(hours: 2));
+      await expectLater(c.myAccess(), throwsA(isA<CloudApiException>()));
+      expect(store.items.containsKey(CloudSecrets.session), isFalse);
+      expect(c.session, isNull);
+    });
+
+    test('sign out revokes on the server and forgets locally', () async {
+      final c = client();
+      await c.verifyCode('shop@example.com', '123456');
+      await c.signOut();
+      expect(server.paths.last, 'POST /auth/v1/logout');
+      expect(store.items, isEmpty);
+      expect(c.session, isNull);
+    });
+
+    test('nothing signed in: no request at all', () async {
+      final c = client();
+      expect(await c.loadSession(), isNull);
+      await expectLater(c.myAccess(), throwsA(isA<CloudApiException>()));
+      expect(server.count, 0);
+    });
+  });
+
+  group('data', () {
+    late SupabaseLite c;
+    setUp(() async {
+      c = client();
+      await c.verifyCode('shop@example.com', '123456');
+    });
+
+    test('Edge Functions carry the JWT and the anon key', () async {
+      final t = await c.invoke('begin-upload',
+          {'size_bytes': 10, 'kind': 'manual', 'device_label': 'x'});
+      expect(t['object_path'], startsWith('$kFakeUserId/'));
+      final r = server.requests.last;
+      expect(r.url.toString(), '$kFakeUrl/functions/v1/begin-upload');
+      expect(r.headers['Authorization'], 'Bearer access-1');
+      expect(r.headers['apikey'], 'anon-key');
+    });
+
+    test('a function error becomes its code and plain message', () async {
+      server.access = 'read';
+      await expectLater(
+          c.invoke('begin-upload', {'size_bytes': 1, 'kind': 'manual'}),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', 'not_entitled')
+              .having((e) => e.status, 'status', 402)));
+    });
+
+    test('reauth_required is not retried with a refresh', () async {
+      await c.sendCode('shop@example.com'); // the sign-in is no longer fresh
+      await expectLater(
+          c.invoke('delete-account'),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', 'reauth_required')));
+      expect(server.refreshes, 0);
+      expect(server.deleted, isFalse);
+    });
+
+    test('my_access maps upload / read / none', () async {
+      for (final (v, want) in [
+        ('upload', CloudAccess.upload),
+        ('read', CloudAccess.read),
+        ('none', CloudAccess.none),
+        ('weird', CloudAccess.none),
+      ]) {
+        server.access = v;
+        expect(await c.myAccess(), want);
+      }
+    });
+
+    test('key envelope: upsert own row, read it back', () async {
+      expect(await c.fetchEnvelope(), isNull);
+      final keys = await const KeyManager()
+          .createKeys('a long passphrase', params: KdfParams.testing);
+      await c.saveEnvelope(keys.envelope);
+      final post = server.requests.last;
+      expect(post.url.queryParameters['on_conflict'], 'user_id');
+      expect(post.headers['Prefer'], contains('merge-duplicates'));
+      final back = await c.fetchEnvelope();
+      expect(back!.wrappedMkPass, keys.envelope.wrappedMkPass);
+      expect(server.requests.last.url.queryParameters['user_id'],
+          'eq.$kFakeUserId');
+    });
+
+    test('signed URL download streams the object to a file', () async {
+      final dir = Directory.systemTemp.createTempSync('cloud_dl');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      server.objects['$kFakeUserId/b.opcb'] = Uint8List.fromList([1, 2, 3]);
+      final url = await c.signedDownloadUrl('$kFakeUserId/b.opcb');
+      expect(url.toString(),
+          '$kFakeUrl/storage/v1/object/download/backups/$kFakeUserId/b.opcb?token=signed');
+      final f = File('${dir.path}/b.opcb');
+      await c.download(url, f);
+      expect(f.readAsBytesSync(), [1, 2, 3]);
+
+      final missing = File('${dir.path}/m.opcb');
+      await expectLater(
+          c.download(Uri.parse('$kFakeUrl/storage/v1/object/download/backups/nope?token=signed'), missing),
+          throwsA(isA<CloudApiException>()));
+      expect(missing.existsSync(), isFalse);
+    });
+  });
+
+  // Ported from the companion's test/tus_test.dart.
+  group('TUS', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('tus'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('chunk size is 6 MB and ranges cover the file', () {
+      expect(CloudConfig.uploadChunkBytes, 6 * 1024 * 1024);
+      expect(chunkRanges(10, 4), [(0, 4), (4, 8), (8, 10)]);
+      expect(chunkRanges(0, 4), isEmpty);
+      expect(kFakeConfig.tusEndpoint,
+          'https://ref.storage.supabase.co/storage/v1/upload/resumable');
+    });
+
+    test('uploads in fixed chunks with offsets and metadata', () async {
+      final f = File('${dir.path}/x.opcb')
+        ..writeAsBytesSync(
+            Uint8List.fromList(List.generate(2500, (i) => i % 251)));
+      final offsets = <String>[];
+      final sizes = <int>[];
+      final client = MockClient((req) async {
+        if (req.method == 'POST') {
+          expect(req.headers['Upload-Length'], '2500');
+          expect(req.headers['Authorization'], 'Bearer tok');
+          expect(req.headers['x-upsert'], 'false');
+          final meta = req.headers['Upload-Metadata']!;
+          expect(meta, contains('bucketName ${base64.encode(utf8.encode('backups'))}'));
+          expect(meta, contains('objectName ${base64.encode(utf8.encode('u/1.opcb'))}'));
+          return http.Response('', 201,
+              headers: {'location': 'https://x.storage.supabase.co/up/1'});
+        }
+        expect(req.method, 'PATCH');
+        expect(req.url.toString(), 'https://x.storage.supabase.co/up/1');
+        offsets.add(req.headers['Upload-Offset']!);
+        sizes.add(req.bodyBytes.length);
+        final next =
+            int.parse(req.headers['Upload-Offset']!) + req.bodyBytes.length;
+        return http.Response('', 204, headers: {'upload-offset': '$next'});
+      });
+      final up = TusUploader(
+          client: client,
+          accessToken: () async => 'tok',
+          anonKey: 'anon',
+          endpoint: 'https://x.storage.supabase.co/r',
+          chunkBytes: 1000);
+      final progress = <int>[];
+      await up.upload(f, 'u/1.opcb', onProgress: (s, t) => progress.add(s));
+      expect(offsets, ['0', '1000', '2000']);
+      expect(sizes, [1000, 1000, 500]);
+      expect(progress.last, 2500);
+    });
+
+    test('resumes from the server offset after a failed chunk', () async {
+      final f = File('${dir.path}/y.opcb')..writeAsBytesSync(Uint8List(2000));
+      var patchCount = 0;
+      final offsets = <String>[];
+      final client = MockClient((req) async {
+        if (req.method == 'POST') {
+          return http.Response('', 201, headers: {'location': 'https://h/u'});
+        }
+        if (req.method == 'HEAD') {
+          return http.Response('', 200, headers: {'upload-offset': '1000'});
+        }
+        patchCount++;
+        offsets.add(req.headers['Upload-Offset']!);
+        if (patchCount == 2) return http.Response('', 500);
+        final next =
+            int.parse(req.headers['Upload-Offset']!) + req.bodyBytes.length;
+        return http.Response('', 204, headers: {'upload-offset': '$next'});
+      });
+      final up = TusUploader(
+          client: client,
+          accessToken: () async => 't',
+          anonKey: 'a',
+          endpoint: 'https://h/r',
+          chunkBytes: 1000);
+      await up.upload(f, 'p');
+      expect(offsets, ['0', '1000', '1000']);
+    });
+
+    test('gives up after repeated failures', () async {
+      final f = File('${dir.path}/z.opcb')..writeAsBytesSync(Uint8List(10));
+      final client = MockClient((req) async => req.method == 'POST'
+          ? http.Response('', 201, headers: {'location': 'https://h/u'})
+          : http.Response('', 500));
+      final up = TusUploader(
+          client: client,
+          accessToken: () async => 't',
+          anonKey: 'a',
+          endpoint: 'https://h/r',
+          maxRetries: 1);
+      expect(() => up.upload(f, 'p'), throwsA(isA<UploadException>()));
+    });
+
+    test('against the fake project: the object lands at its path', () async {
+      final c = client();
+      await c.verifyCode('shop@example.com', '123456');
+      final bytes = Uint8List.fromList(List.generate(2500, (i) => i % 7));
+      final f = File('${dir.path}/w.opcb')..writeAsBytesSync(bytes);
+      await TusUploader(
+        client: server.client,
+        accessToken: c.accessToken,
+        anonKey: kFakeConfig.anonKey,
+        endpoint: kFakeConfig.tusEndpoint,
+        chunkBytes: 1000,
+      ).upload(f, '$kFakeUserId/w.opcb');
+      expect(server.objects['$kFakeUserId/w.opcb'], bytes);
+    });
+  });
+}

@@ -12,6 +12,7 @@ import 'package:pos_app/core/utils/share_origin.dart';
 import 'package:pos_app/features/backup/data/backup_repository.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
 
@@ -317,6 +318,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             onTap: _isSnapshotting ? null : (_) => _restoreFromFile(),
           ),
           _AutoBackupTile(onOpen: _showLocalSnapshots),
+          // Nothing unless a cloud build on iOS with Cloud backup on.
+          cloudBackupSection(restoreZip: _confirmAndRestore),
           if (autoBackupsKeptByStartFresh() != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

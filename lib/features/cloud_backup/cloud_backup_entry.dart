@@ -1,0 +1,105 @@
+/// The ONE file outside `lib/features/cloud_backup/` may import (checked by
+/// test/features/cloud_backup/boundary_test.dart).
+///
+/// Every function starts with `if (kCloudCodeCompiledOut || …) return`:
+/// in an offline release build that constant is true, so the compiler
+/// drops everything behind it, and with it the whole module and its
+/// packages (`http`, `cryptography`, StoreKit). In any build the rest runs
+/// only when [cloudBackupAvailable] (cloud build, iOS) and, for the UI,
+/// only while the user has the Cloud backup feature switched on. With the
+/// switch off nothing is created, nothing is read from the Keychain and no
+/// request is made.
+library;
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:pos_app/core/build_flags.dart';
+import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
+import 'package:pos_app/features/cloud_backup/presentation/cloud_settings_row.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
+
+/// Added to the factory reset's confirm text while Cloud backup is on.
+const kCloudResetNote = 'Cloud backup: this signs you out on this device. '
+    'Your cloud backups are not deleted; to delete them, use Delete account '
+    'in Backup & Restore first.';
+
+/// Wraps the whole app (POSApp's builder). While Cloud backup is on, keeps
+/// the subscription check alive: at app start (at most daily), on every
+/// store update and on Restore purchases, the device sends its newest
+/// verified transaction to the server, once someone is signed in.
+/// Otherwise it is just [child].
+Widget cloudBackupHost({required Widget child}) {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return child;
+  return _Host(child: child);
+}
+
+class _Host extends ConsumerWidget {
+  const _Host({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(featureOnProvider(Feature.cloudBackup))) {
+      ref.watch(cloudAppStartCheckProvider);
+    }
+    return child;
+  }
+}
+
+/// The "Cloud backup" section of Backup & Restore, or nothing.
+/// [restoreZip] is the app's own restore of a backup zip.
+Widget cloudBackupSection(
+    {required Future<void> Function(File zip) restoreZip}) {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) {
+    return const SizedBox.shrink();
+  }
+  return _WhenOn(builder: () => CloudBackupSection(restoreZip: restoreZip));
+}
+
+/// The Settings row under "Automatic backups", or nothing.
+Widget cloudBackupSettingsRow() {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) {
+    return const SizedBox.shrink();
+  }
+  return _WhenOn(
+    builder: () => const Column(mainAxisSize: MainAxisSize.min, children: [
+      Divider(height: 1, indent: 16, endIndent: 16),
+      CloudSettingsRow(),
+    ]),
+  );
+}
+
+/// [kCloudResetNote] while Cloud backup is on, else null.
+String? cloudBackupResetNote(WidgetRef ref) {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return null;
+  return ref.read(featureOnProvider(Feature.cloudBackup))
+      ? kCloudResetNote
+      : null;
+}
+
+/// Erases Cloud backup's sign-in, cached key and pending uploads on this
+/// device (factory reset and Start fresh). Server data is not touched.
+/// Runs whether the feature is on or off (something may be left from when
+/// it was on); deleting reads nothing. Throws if it could not be erased.
+Future<void> eraseCloudBackupLocalState() async {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
+  await eraseCloudLocalState(store: cloudSecureStore, workDir: cloudWorkDir);
+}
+
+/// Builds the cloud UI only while the feature is on; switched off, the
+/// controller is never created (or is dropped).
+class _WhenOn extends ConsumerWidget {
+  const _WhenOn({required this.builder});
+  final Widget Function() builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(featureOnProvider(Feature.cloudBackup))
+          ? builder()
+          : const SizedBox.shrink();
+}

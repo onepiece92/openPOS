@@ -157,7 +157,7 @@ class _FeaturesScreenState extends ConsumerState<FeaturesScreen> {
             child: Text(kFeaturesScreenIntro,
                 style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
           ),
-          for (final f in Feature.values) ...[
+          for (final f in Feature.shown) ...[
             _FeatureRow(feature: f, flags: flags, onChanged: _set),
             if (f == Feature.stockTracking && flags.stockTracking)
               const StockRecountLine(indent: 32),

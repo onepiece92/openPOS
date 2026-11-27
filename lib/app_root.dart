@@ -24,6 +24,8 @@ import 'package:pos_app/features/backup/data/open_failure_recovery.dart';
 import 'package:pos_app/features/backup/data/restore_merge_marker.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show eraseCloudBackupLocalState;
 import 'package:pos_app/features/help/support_contact.dart';
 import 'package:pos_app/features/review/data/review_state_store.dart';
 import 'package:pos_app/features/settings/data/factory_reset.dart';
@@ -780,6 +782,9 @@ class AppRootState extends State<AppRoot> {
     Object? error;
     try {
       await _dropFailedContainer();
+      // Cloud backup's sign-in, cached key and pending uploads belong to
+      // the shop being set aside (a no-op without Cloud backup).
+      await eraseCloudBackupLocalState();
       await setAsideDatabaseFile(await databaseFile(), DateTime.now());
       // Created directly: checkDatabaseFileBeforeOpen would (rightly)
       // refuse a missing file under a finished onboarding.

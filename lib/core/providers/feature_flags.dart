@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show immutable, listEquals;
 
+import 'package:pos_app/core/build_flags.dart' show cloudBackupAvailable;
+
 /// Every optional part of the app that the shopkeeper can switch off in
 /// Features, so the app stays as small as their shop needs.
 ///
@@ -46,7 +48,12 @@ enum Feature {
   whatsNew('Show what\'s new after updates',
       'After a big update, show what changed, once. What\'s new in Support always works.'),
   themeToggle('Day/night button',
-      'A sun/moon button at the top of the sales screen to switch light and dark.');
+      'A sun/moon button at the top of the sales screen to switch light and dark.'),
+  // Exists only in a cloud build on a device with store purchases (see
+  // [available]); never in a preset or kAlwaysSuggested.
+  cloudBackup('Cloud backup',
+      'Encrypted backup to the cloud. Optional and paid.',
+      defaultOn: false);
 
   const Feature(
     this.label,
@@ -68,6 +75,16 @@ enum Feature {
   /// on for every feature that existed before, off for a later one that
   /// must not appear by itself (Tips).
   final bool defaultOn;
+
+  /// Whether this feature exists on this install. Every feature does,
+  /// except [cloudBackup] outside a cloud build with store purchases: then
+  /// it has no row anywhere and is always off.
+  bool get available => this != Feature.cloudBackup || cloudBackupAvailable;
+
+  /// The features that exist on this install ([available]), in order: what
+  /// the Features screen and the setup suggestions list.
+  static List<Feature> get shown =>
+      [for (final f in Feature.values) if (f.available) f];
 }
 
 /// Settings-box key of the stored switches: a map of [Feature.name] → bool.
@@ -113,7 +130,8 @@ class FeatureFlags {
     // Parents are declared before their children, so one pass is enough.
     for (final f in Feature.values) {
       final p = f.parent;
-      on[f.index] = own[f.index] && (p == null || on[p.index]);
+      on[f.index] =
+          own[f.index] && (p == null || on[p.index]) && f.available;
     }
     return List.unmodifiable(on);
   }
@@ -152,6 +170,7 @@ class FeatureFlags {
   bool get autoPrint => isOn(Feature.autoPrint);
   bool get reviewReminder => isOn(Feature.reviewReminder);
   bool get usageCounting => isOn(Feature.usageCounting);
+  bool get cloudBackup => isOn(Feature.cloudBackup);
 
   @override
   bool operator ==(Object other) =>

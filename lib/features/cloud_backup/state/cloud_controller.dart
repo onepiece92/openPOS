@@ -1,0 +1,468 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
+import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
+import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/models.dart';
+import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
+import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
+import 'package:pos_app/features/cloud_backup/data/tus.dart';
+import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
+
+/// Where the signed-in user is in the Cloud backup flow.
+enum CloudStage {
+  /// Built without SUPABASE_ANON_KEY: nothing can be reached.
+  notConfigured,
+
+  /// Reading the saved sign-in (no network yet).
+  starting,
+  signedOut,
+
+  /// A sign-in code was emailed to [CloudController.pendingEmail].
+  codeSent,
+
+  /// Asking the server what this account may do.
+  loading,
+
+  /// No subscription (and nothing to restore).
+  subscribe,
+
+  /// Subscribed, but no key yet: choose a passphrase.
+  setPassphrase,
+
+  /// A key exists on the server; this device needs the passphrase or the
+  /// recovery words to unlock it.
+  locked,
+  ready,
+
+  /// Signed in, but the server could not be reached; [CloudController.error]
+  /// says why and Try again calls [CloudController.refresh].
+  unreachable,
+}
+
+/// Plain messages shown in the cloud UI.
+const kCloudOffline =
+    "Couldn't reach Cloud backup. Check the connection and try again.";
+const kCloudPurchaseUnconfirmed =
+    "We couldn't confirm the purchase yet. Try Restore purchases.";
+const kMinPassphraseLength = 10;
+
+/// Settings-box key: this install has written Cloud backup items to the
+/// Keychain. Keychain items outlive an uninstall on iOS, so a fresh
+/// install (no key) erases any it finds before reading them.
+const kCloudKeychainOwnedKey = 'cloud_backup_keychain_owned';
+
+/// The working folder for encrypted uploads and decrypted restores:
+/// `<temp>/openpos_share/cloud_backup`, inside the share folder that the
+/// launch sweep and a factory reset already clear, and erased again by
+/// [eraseCloudLocalState].
+const kCloudWorkFolder = 'cloud_backup';
+
+/// Erases everything Cloud backup keeps on this device: the session, the
+/// cached master key, and pending uploads or decrypted files. Never touches
+/// the server (cloud backups are not deleted). Throws if the Keychain
+/// could not be cleared.
+Future<void> eraseCloudLocalState({
+  required CloudSecureStore store,
+  required Future<Directory> Function() workDir,
+}) async {
+  await store.deleteAll();
+  try {
+    final d = await workDir();
+    if (await d.exists()) await d.delete(recursive: true);
+  } on FileSystemException {/* swept with the share folder at launch */}
+}
+
+/// The Cloud backup state machine. Created only when the Cloud backup
+/// feature is on and its UI is shown; it makes no request until [start]
+/// finds a saved sign-in or the user signs in.
+class CloudController extends ChangeNotifier {
+  CloudController({
+    required this.api,
+    required this.store,
+    required this.sync,
+    required this.workDir,
+    required this.makeSnapshot,
+    required this.keychainOwned,
+    required this.markKeychainOwned,
+    this.schemaVersion,
+    KeyManager? keys,
+    this.kdfParams = KdfParams.standard,
+    this.crypto = const BackupCrypto(),
+    this.deviceLabel = 'iPhone or iPad',
+  }) : keys = keys ?? const KeyManager(kdf: IsolateKdf()) {
+    _syncSub = sync.results.listen(_onVerified);
+  }
+
+  final SupabaseLite api;
+  final CloudSecureStore store;
+  /// Store purchases and verify-purchase (shared with the app-start check).
+  final CloudPurchaseSync sync;
+  final Future<Directory> Function() workDir;
+
+  /// Writes a full Open POS backup zip into the given folder (the app's
+  /// existing snapshot code).
+  final Future<File> Function(Directory dir) makeSnapshot;
+  final bool Function() keychainOwned;
+  final Future<void> Function() markKeychainOwned;
+  final int? schemaVersion;
+  final KeyManager keys;
+  final KdfParams kdfParams;
+  final BackupCrypto crypto;
+  final String deviceLabel;
+
+  CloudStage stage = CloudStage.starting;
+  CloudAccess access = CloudAccess.none;
+  KeyEnvelope? envelope;
+  Uint8List? _mk;
+  List<RemoteBackup> backups = const [];
+  List<Plan>? plans;
+  String? pendingEmail;
+  String? error;
+
+  /// What a long task is doing ("Encrypting", "Uploading"…) and how far.
+  String? progress;
+  double? fraction;
+  bool get busy => progress != null;
+
+  /// Set after the account was deleted, for the one-time note.
+  bool accountDeleted = false;
+
+  /// Delete account: a fresh code was sent and is awaited.
+  bool deletePending = false;
+
+  late final StreamSubscription<VerifyResult> _syncSub;
+  bool _disposed = false;
+
+  String? get email => api.email ?? pendingEmail;
+  bool get isUnlocked => _mk != null;
+
+  void _set(CloudStage s, {String? err}) {
+    stage = s;
+    error = err;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Reads the saved sign-in (Keychain only); when there is one, asks the
+  /// server what the account may do.
+  Future<void> start() async {
+    if (!api.config.isConfigured) return _set(CloudStage.notConfigured);
+    try {
+      if (!keychainOwned()) {
+        // A reinstall: Keychain items left by an earlier install go first.
+        await store.deleteAll();
+      }
+      final s = await api.loadSession();
+      if (s == null) return _set(CloudStage.signedOut);
+      final mk = await store.read(CloudSecrets.masterKey);
+      _mk = mk == null ? null : base64.decode(mk);
+    } catch (_) {
+      return _set(CloudStage.signedOut);
+    }
+    await refresh();
+  }
+
+  // ── sign in ───────────────────────────────────────────────────────────
+
+  Future<void> sendCode(String email) async {
+    final e = email.trim().toLowerCase();
+    await _guard(() async {
+      await api.sendCode(e);
+      pendingEmail = e;
+      _set(CloudStage.codeSent);
+    });
+  }
+
+  Future<void> verifyCode(String code) async {
+    final e = pendingEmail;
+    if (e == null) return;
+    await _guard(() async {
+      await markKeychainOwned();
+      await api.verifyCode(e, code.trim());
+      await refresh();
+      // Signed in: the store's subscription (if any) goes to the server,
+      // and Transaction.updates are followed from now on.
+      unawaited(sync.start());
+    });
+  }
+
+  void changeEmail() {
+    pendingEmail = null;
+    _set(CloudStage.signedOut);
+  }
+
+  /// Decides which step the signed-in user is on.
+  Future<void> refresh() async {
+    _set(CloudStage.loading);
+    try {
+      access = await api.myAccess();
+      envelope = await api.fetchEnvelope();
+      if (envelope == null) {
+        if (!access.canUpload) return _set(CloudStage.subscribe);
+        return _set(CloudStage.setPassphrase);
+      }
+      if (!access.canRestore) return _set(CloudStage.subscribe);
+      if (_mk == null) return _set(CloudStage.locked);
+      backups = await api.listBackups();
+      _set(CloudStage.ready);
+    } on CloudApiException catch (e) {
+      if (api.session == null) {
+        return _set(CloudStage.signedOut, err: e.message);
+      }
+      _set(CloudStage.unreachable, err: e.message);
+    } catch (_) {
+      _set(api.session == null ? CloudStage.signedOut : CloudStage.unreachable,
+          err: kCloudOffline);
+    }
+  }
+
+  // ── subscription ──────────────────────────────────────────────────────
+
+  Future<void> loadPlans() async {
+    try {
+      plans = await sync.billing.loadPlans();
+    } catch (_) {
+      plans = const [];
+    }
+    _notify();
+  }
+
+  Future<void> buy(Plan plan) async {
+    final uid = api.userId;
+    if (uid == null) return;
+    await _guard(() => sync.billing.buy(plan, userId: uid));
+  }
+
+  Future<void> restorePurchases() => _guard(sync.restore);
+
+  /// A verify-purchase outcome (a purchase, a renewal, a restore or the
+  /// app-start check).
+  Future<void> _onVerified(VerifyResult r) async {
+    if (r.ok) {
+      if (stage != CloudStage.signedOut && stage != CloudStage.codeSent) {
+        await refresh();
+      }
+      return;
+    }
+    // Only a user waiting on the subscribe step hears about a failure.
+    if (stage == CloudStage.subscribe || r.message != null) {
+      error = r.message ?? kCloudPurchaseUnconfirmed;
+      _notify();
+    }
+  }
+
+  // ── keys ──────────────────────────────────────────────────────────────
+
+  static String? passphraseProblem(String p) => p.length < kMinPassphraseLength
+      ? 'Use at least $kMinPassphraseLength characters.'
+      : null;
+
+  /// Makes the keys on this device. Nothing leaves it until [commitKeys].
+  Future<NewKeys> createKeys(String passphrase) =>
+      keys.createKeys(passphrase, params: kdfParams);
+
+  /// Saves the wrapped key (never the passphrase or the words) and unlocks.
+  Future<void> commitKeys(NewKeys k) => _guard(() async {
+        await api.saveEnvelope(k.envelope);
+        envelope = k.envelope;
+        await _cacheKey(k.masterKey);
+        await refresh();
+      });
+
+  Future<void> unlockWithPassphrase(String passphrase) async {
+    final mk = await keys.unlockWithPassphrase(envelope!, passphrase);
+    await _cacheKey(mk);
+    await refresh();
+  }
+
+  Future<void> unlockWithRecovery(List<String> words) async {
+    final mk = await keys.unlockWithRecovery(envelope!, words);
+    await _cacheKey(mk);
+    await refresh();
+  }
+
+  Future<void> _cacheKey(Uint8List mk) async {
+    _mk = mk;
+    await store.write(CloudSecrets.masterKey, base64.encode(mk));
+  }
+
+  // ── backup and restore ────────────────────────────────────────────────
+
+  Future<Directory> _work() async {
+    final d = await workDir();
+    await d.create(recursive: true);
+    return d;
+  }
+
+  /// Makes a full Open POS backup, encrypts it on this device and uploads
+  /// the ciphertext. Plain files are deleted as soon as they are encrypted.
+  Future<void> backUpNow() async {
+    final mk = _mk;
+    if (mk == null || !access.canUpload) return;
+    await _guard(() async {
+      final dir = await _work();
+      File? zip;
+      final out =
+          File(p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}.opcb'));
+      try {
+        _progress('Making the backup', null);
+        zip = await makeSnapshot(dir);
+        _progress('Encrypting', null);
+        await crypto.encryptFile(
+            src: zip, dest: out, masterKey: mk, schemaVersion: schemaVersion);
+        await zip.delete();
+        zip = null;
+        final t = await api.invoke('begin-upload', {
+          'size_bytes': await out.length(),
+          'kind': 'manual',
+          'device_label': deviceLabel,
+        });
+        final ticket =
+            UploadTicket(t['backup_id'] as String, t['object_path'] as String);
+        _progress('Uploading', 0);
+        await TusUploader(
+          client: api.httpClient,
+          accessToken: api.accessToken,
+          anonKey: api.config.anonKey,
+          endpoint: api.config.tusEndpoint,
+        ).upload(out, ticket.objectPath,
+            onProgress: (s, total) =>
+                _progress('Uploading', total == 0 ? 1 : s / total));
+        await api.invoke('finish-upload', {'backup_id': ticket.backupId});
+        backups = await api.listBackups();
+      } finally {
+        if (zip != null && await zip.exists()) await zip.delete();
+        if (await out.exists()) await out.delete();
+      }
+    });
+  }
+
+  /// Downloads and decrypts [b] into a plain Open POS backup zip, for the
+  /// app's own restore. Delete it with [discard] afterwards.
+  Future<File?> download(RemoteBackup b) async {
+    final mk = _mk;
+    if (mk == null || !access.canRestore) return null;
+    File? zip;
+    await _guard(() async {
+      final dir = await _work();
+      final enc = File(p.join(dir.path, '${b.id}.opcb'));
+      final plain = File(p.join(dir.path, 'cloud-restore-${b.id}.zip'));
+      try {
+        _progress('Downloading', null);
+        final url = await api.signedDownloadUrl(b.objectPath);
+        await api.download(url, enc,
+            onProgress: (r, t) => _progress(
+                'Downloading', t == null || t == 0 ? null : r / t));
+        _progress('Decrypting', null);
+        await crypto.decryptFile(src: enc, dest: plain, masterKey: mk);
+        zip = plain;
+      } finally {
+        if (await enc.exists()) await enc.delete();
+      }
+    });
+    return zip;
+  }
+
+  Future<void> discard(File f) async {
+    try {
+      if (await f.exists()) await f.delete();
+    } on FileSystemException {/* swept with the share folder */}
+  }
+
+  void _progress(String what, double? f) {
+    progress = what;
+    fraction = f;
+    _notify();
+  }
+
+  /// Runs [task], turning failures into [error] and clearing progress.
+  Future<void> _guard(Future<void> Function() task) async {
+    error = null;
+    try {
+      await task();
+    } on CloudApiException catch (e) {
+      error = e.message;
+    } on CryptoException catch (e) {
+      error = e.message;
+    } on UploadException catch (e) {
+      error = e.message;
+    } on SocketException {
+      error = kCloudOffline;
+    } catch (e) {
+      error = kCloudOffline;
+      debugPrint('Cloud backup: $e');
+    } finally {
+      progress = null;
+      fraction = null;
+      _notify();
+    }
+  }
+
+  // ── account ───────────────────────────────────────────────────────────
+
+  Future<void> signOut() async {
+    await api.signOut();
+    await _eraseLocal();
+    _set(CloudStage.signedOut);
+  }
+
+  /// Delete account, step 1: the server needs a sign-in from the last 10
+  /// minutes, so a fresh code is emailed first.
+  Future<void> startDeleteAccount() async {
+    final e = api.email;
+    if (e == null) return;
+    await _guard(() async {
+      await api.sendCode(e);
+      deletePending = true;
+    });
+  }
+
+  void cancelDeleteAccount() {
+    deletePending = false;
+    _notify();
+  }
+
+  /// Delete account, step 2: sign in again with the code, then erase the
+  /// account and every cloud backup on the server, then this device's
+  /// cloud sign-in and key. The store subscription is not cancelled by
+  /// this (the UI says how to cancel it).
+  Future<void> confirmDeleteAccount(String code) async {
+    final e = api.email;
+    if (e == null) return;
+    await _guard(() async {
+      await api.verifyCode(e, code.trim());
+      await api.invoke('delete-account');
+      api.forget();
+      await _eraseLocal();
+      deletePending = false;
+      accountDeleted = true;
+      _set(CloudStage.signedOut);
+    });
+  }
+
+  Future<void> _eraseLocal() async {
+    _mk = null;
+    envelope = null;
+    access = CloudAccess.none;
+    backups = const [];
+    pendingEmail = null;
+    await eraseCloudLocalState(store: store, workDir: workDir);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _syncSub.cancel();
+    super.dispose();
+  }
+}

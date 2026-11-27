@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupHost;
 import 'package:pos_app/features/backup/presentation/backup_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -94,7 +96,10 @@ class POSApp extends ConsumerWidget {
         final brightness = Theme.of(context).brightness;
         // Wraps the router's whole subtree, so tap-to-dismiss covers every
         // screen, bottom sheet and dialog without per-page wiring.
-        return DismissKeyboardOnTap(
+        // Cloud backup's subscription check while it is on (cloud build on
+        // iOS only); otherwise exactly the child.
+        return cloudBackupHost(
+            child: DismissKeyboardOnTap(
           child: Container(
             decoration: BoxDecoration(
               gradient: AppTheme.backgroundGradient(brightness),
@@ -140,7 +145,7 @@ class POSApp extends ConsumerWidget {
               ),
             ),
           ),
-        );
+        ));
       },
       routerConfig: router,
     );

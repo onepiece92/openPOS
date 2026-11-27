@@ -1,0 +1,379 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
+import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
+import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
+import 'package:pos_app/features/cloud_backup/data/models.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
+import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
+
+import 'fake_supabase.dart';
+
+/// The zip "Back up now" encrypts: stands in for the app's snapshot.
+Uint8List fakeZip() {
+  final r = Random(3);
+  return Uint8List.fromList(List.generate(150000, (_) => r.nextInt(256)));
+}
+
+class Harness {
+  Harness({String access = 'upload', CloudConfig config = kFakeConfig})
+      : server = FakeSupabase(access: access) {
+    work = Directory.systemTemp.createTempSync('cloud_work');
+    api = SupabaseLite(
+        config: config,
+        client: server.client,
+        store: store,
+        storeOwned: () => owned);
+    sync = CloudPurchaseSync(
+      api: api,
+      billingFactory: () => billing,
+      lastVerifiedAt: () => lastVerified,
+      markVerified: (at) async => lastVerified = at,
+      now: () => now,
+    );
+    controller = CloudController(
+      api: api,
+      store: store,
+      sync: sync,
+      workDir: () async => work,
+      makeSnapshot: (dir) async =>
+          File('${dir.path}/snap.zip')..writeAsBytesSync(zip),
+      keychainOwned: () => owned,
+      markKeychainOwned: () async => owned = true,
+      schemaVersion: 16,
+      keys: const KeyManager(),
+      kdfParams: KdfParams.testing,
+    );
+  }
+
+  final FakeSupabase server;
+  final store = MemorySecureStore();
+  final billing = FakeBilling();
+  final zip = fakeZip();
+  late final Directory work;
+  late final CloudController controller;
+  late final SupabaseLite api;
+  late final CloudPurchaseSync sync;
+  bool owned = true;
+  DateTime? lastVerified;
+  DateTime now = DateTime.utc(2026, 11, 27, 9);
+
+  void dispose() {
+    controller.dispose();
+    sync.dispose();
+    if (work.existsSync()) work.deleteSync(recursive: true);
+  }
+
+  /// A device already signed in (the session in the store).
+  void signedIn({Uint8List? masterKey}) {
+    store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
+    if (masterKey != null) {
+      store.items[CloudSecrets.masterKey] = base64.encode(masterKey);
+    }
+  }
+
+  Future<NewKeys> envelopeOnServer() async {
+    final k = await const KeyManager()
+        .createKeys('a good passphrase', params: KdfParams.testing);
+    server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
+    return k;
+  }
+}
+
+Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+void main() {
+  late Harness h;
+  tearDown(() => h.dispose());
+
+  group('start', () {
+    test('no anon key: not configured, and no request', () async {
+      h = Harness(config: const CloudConfig(supabaseUrl: kFakeUrl, anonKey: ''));
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.notConfigured);
+      expect(h.server.count, 0);
+      expect(h.store.reads, 0);
+    });
+
+    test('nobody signed in: signed out, no request', () async {
+      h = Harness();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.server.count, 0);
+    });
+
+    test('a reinstall erases Keychain items an earlier install left',
+        () async {
+      h = Harness()..owned = false;
+      h.signedIn(masterKey: randomBytes(32));
+      await h.controller.start();
+      expect(h.store.items, isEmpty);
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.server.count, 0);
+    });
+  });
+
+  group('entitlement states (my_access)', () {
+    test('none, no key: subscribe', () async {
+      h = Harness(access: 'none')..signedIn();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.subscribe);
+    });
+
+    test('none with a key: subscribe (nothing can be restored)', () async {
+      h = Harness(access: 'none')..signedIn();
+      await h.envelopeOnServer();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.subscribe);
+    });
+
+    test('upload, no key yet: set a passphrase', () async {
+      h = Harness()..signedIn();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.setPassphrase);
+    });
+
+    test('read (lapsed), no key: subscribe', () async {
+      h = Harness(access: 'read')..signedIn();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.subscribe);
+    });
+
+    test('upload with a key, not unlocked here: locked', () async {
+      h = Harness()..signedIn();
+      await h.envelopeOnServer();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.locked);
+    });
+
+    test('lapsed (read): ready, restore only; Back up now does nothing',
+        () async {
+      h = Harness(access: 'read');
+      final k = await h.envelopeOnServer();
+      h.signedIn(masterKey: k.masterKey);
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.controller.access.canUpload, isFalse);
+      expect(h.controller.access.canRestore, isTrue);
+      final before = h.server.count;
+      await h.controller.backUpNow();
+      expect(h.server.count, before, reason: 'no upload attempt');
+    });
+
+    test('the server unreachable: unreachable with Try again', () async {
+      h = Harness()..signedIn();
+      h.server.deleted = true; // every authed call 401s
+      h.server.expireNextToken = false;
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.unreachable);
+      expect(h.controller.error, isNotNull);
+    });
+  });
+
+  test(
+      'whole flow: code, subscribe, passphrase, back up, list, restore '
+      '(bytes identical), sign out erases', () async {
+    h = Harness(access: 'none');
+    await h.controller.start();
+    await h.controller.sendCode(' Shop@Example.com ');
+    expect(h.controller.stage, CloudStage.codeSent);
+    expect(h.server.sentCodes, ['shop@example.com']);
+
+    await h.controller.verifyCode('123456');
+    expect(h.controller.stage, CloudStage.subscribe);
+    await h.controller.loadPlans();
+    expect([for (final p in h.controller.plans!) p.price], [r'$0.99', r'$9.99']);
+
+    await h.controller.buy(h.controller.plans!.first);
+    await settle();
+    await settle();
+    expect(h.billing.bought.single,
+        (CloudConfig.monthlyProductId, kFakeUserId),
+        reason: 'appAccountToken = the user id');
+    expect(h.server.verifyPurchases, 1);
+    expect(h.controller.stage, CloudStage.setPassphrase);
+
+    final keys = await h.controller.createKeys('a good passphrase');
+    expect(keys.recoveryWords, hasLength(24));
+    expect(h.server.envelope, isNull, reason: 'nothing leaves before commit');
+    await h.controller.commitKeys(keys);
+    expect(h.controller.stage, CloudStage.ready);
+    final sent = jsonEncode(h.server.envelope);
+    expect(sent.contains('a good passphrase'), isFalse);
+    for (final w in keys.recoveryWords) {
+      expect(sent.contains(' $w '), isFalse);
+    }
+    expect(h.store.items[CloudSecrets.masterKey], isNotNull);
+
+    await h.controller.backUpNow();
+    expect(h.controller.error, isNull);
+    expect(h.controller.backups, hasLength(1));
+    final stored = h.server.objects.values.single;
+    expect(String.fromCharCodes(stored.sublist(0, 4)), 'OPCB');
+    expect(stored.length, greaterThan(h.zip.length));
+    expect(h.work.listSync(), isEmpty, reason: 'no plain or encrypted leftovers');
+
+    final zip = await h.controller.download(h.controller.backups.single);
+    expect(zip!.readAsBytesSync(), h.zip);
+    await h.controller.discard(zip);
+    expect(h.work.listSync(), isEmpty);
+
+    await h.controller.signOut();
+    expect(h.store.items, isEmpty);
+    expect(h.controller.stage, CloudStage.signedOut);
+    expect(h.server.paths.last, 'POST /auth/v1/logout');
+  });
+
+  test('a new device: unlock with the passphrase or the recovery words',
+      () async {
+    h = Harness()..signedIn();
+    final k = await h.envelopeOnServer();
+    await h.controller.start();
+    expect(h.controller.stage, CloudStage.locked);
+    await expectLater(h.controller.unlockWithPassphrase('wrong passphrase'),
+        throwsA(isA<WrongSecretException>()));
+    expect(h.store.items[CloudSecrets.masterKey], isNull);
+    await h.controller.unlockWithRecovery(k.recoveryWords);
+    expect(h.controller.stage, CloudStage.ready);
+    expect(base64.decode(h.store.items[CloudSecrets.masterKey]!), k.masterKey);
+  });
+
+  test('Restore purchases sends the transaction to verify-purchase',
+      () async {
+    h = Harness(access: 'none')..signedIn();
+    await h.controller.start();
+    await h.controller.restorePurchases();
+    await settle();
+    await settle();
+    expect(h.server.verifyPurchases, 1);
+    expect(h.controller.stage, CloudStage.setPassphrase);
+  });
+
+  test(
+      'delete account: a fresh code first, then the server erases and so '
+      'does this device', () async {
+    h = Harness();
+    final k = await h.envelopeOnServer();
+    h.signedIn(masterKey: k.masterKey);
+    await h.controller.start();
+    await h.controller.backUpNow();
+    expect(h.server.backups, hasLength(1));
+
+    await h.controller.startDeleteAccount();
+    expect(h.controller.deletePending, isTrue);
+    expect(h.server.sentCodes.last, 'shop@example.com');
+
+    await h.controller.confirmDeleteAccount('000000');
+    expect(h.server.deleted, isFalse, reason: 'a wrong code deletes nothing');
+    expect(h.controller.error, isNotNull);
+
+    await h.controller.confirmDeleteAccount('123456');
+    expect(h.server.deleted, isTrue);
+    expect(h.server.backups, isEmpty);
+    expect(h.store.items, isEmpty);
+    expect(h.controller.accountDeleted, isTrue);
+    expect(h.controller.stage, CloudStage.signedOut);
+  });
+
+  test('eraseCloudLocalState: Keychain items and the work folder go',
+      () async {
+    h = Harness();
+    h.signedIn(masterKey: randomBytes(32));
+    File('${h.work.path}/pending.opcb').writeAsBytesSync([1]);
+    await eraseCloudLocalState(store: h.store, workDir: () async => h.work);
+    expect(h.store.items, isEmpty);
+    expect(h.work.existsSync(), isFalse);
+    expect(h.server.count, 0, reason: 'server data is not touched');
+  });
+
+  group('verify-purchase from the device (renewal fallback)', () {
+    final jws = PurchaseEvent(CloudConfig.monthlyProductId, 'h.p.s');
+
+    test('signed out: the store is never touched', () async {
+      h = Harness();
+      h.billing.entitlement = jws;
+      await h.sync.start();
+      expect(h.billing.entitlementReads, 0);
+      expect(h.server.count, 0);
+    });
+
+    test('app start sends the newest entitlement, at most once a day',
+        () async {
+      h = Harness()..signedIn();
+      h.billing.entitlement = PurchaseEvent(
+          CloudConfig.yearlyProductId, 'h.p.s', renewal: 'r.e.n');
+      await h.sync.start();
+      expect(h.server.verifyPurchases, 1);
+      expect(h.server.verifyBodies.single, {
+        'platform': 'apple',
+        'product_id': CloudConfig.yearlyProductId,
+        'receipt': 'h.p.s',
+        'renewal': 'r.e.n',
+      });
+      expect(h.lastVerified, h.now);
+
+      h.now = h.now.add(const Duration(hours: 23));
+      await h.sync.start();
+      expect(h.server.verifyPurchases, 1, reason: 'same day: skipped');
+
+      h.now = h.now.add(const Duration(hours: 2));
+      await h.sync.start();
+      expect(h.server.verifyPurchases, 2, reason: 'a day later: sent');
+    });
+
+    test('nothing in the store: nothing sent', () async {
+      h = Harness()..signedIn();
+      await h.sync.start();
+      expect(h.billing.entitlementReads, 1);
+      expect(h.server.verifyPurchases, 0);
+    });
+
+    test('every Transaction.updates event is sent, whatever the day',
+        () async {
+      h = Harness()..signedIn();
+      h.lastVerified = h.now; // the daily check already ran
+      await h.sync.start();
+      expect(h.server.verifyPurchases, 0);
+      h.billing.emit(jws);
+      await settle();
+      await settle();
+      h.billing.emit(jws);
+      await settle();
+      await settle();
+      expect(h.server.verifyPurchases, 2);
+      expect(h.server.verifyBodies.first.containsKey('renewal'), isFalse);
+    });
+
+    test('Restore purchases always sends', () async {
+      h = Harness()..signedIn();
+      h.lastVerified = h.now;
+      h.billing.entitlement = jws;
+      await h.controller.start();
+      await h.controller.restorePurchases();
+      await settle();
+      expect(h.billing.restores, 1);
+      expect(h.server.verifyPurchases, greaterThanOrEqualTo(1));
+    });
+
+    test('a renewal verified in the background refreshes the controller',
+        () async {
+      h = Harness(access: 'none')..signedIn();
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.subscribe);
+      await h.sync.start();
+      h.billing.emit(jws); // verify-purchase makes access "upload"
+      for (var i = 0; i < 6; i++) {
+        await settle();
+      }
+      expect(h.controller.stage, CloudStage.setPassphrase);
+    });
+  });
+}

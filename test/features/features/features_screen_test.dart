@@ -58,10 +58,13 @@ void main() {
       (tester) async {
     await pump(tester);
     expect(find.text(kFeaturesScreenIntro), findsOneWidget);
-    for (final f in Feature.values) {
+    for (final f in Feature.shown) {
       expect(row(f), findsOneWidget);
       expect(find.text(f.label), findsOneWidget);
     }
+    // Not a cloud build on iOS: no Cloud backup row at all.
+    expect(Feature.cloudBackup.available, isFalse);
+    expect(row(Feature.cloudBackup), findsNothing);
     expect(find.byType(Image), findsNothing);
   });
 
