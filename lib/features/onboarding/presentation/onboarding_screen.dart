@@ -218,6 +218,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           nameController: _taxNameCtrl,
                           rateController: _taxRateCtrl,
                           currencySymbol: state.country?.symbol ?? '\$',
+                          suggestedName: (state.country ?? kUnmatchedCountry)
+                              .taxName,
+                          suggestedRate: state.country == null
+                              ? null
+                              : formatPercentNumber(state.country!.taxRate),
                         ),
                       OnboardingStep.confirm => ConfirmStep(
                           state: state,

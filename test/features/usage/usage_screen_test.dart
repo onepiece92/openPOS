@@ -169,6 +169,18 @@ void main() {
     expect(enabled(tester, 'send-email'), isTrue);
   });
 
+  testWidgets('WhatsApp is the main button; email is the smaller option',
+      (tester) async {
+    await pump(tester);
+    final w = find.byKey(const ValueKey('send-whatsapp'));
+    final e = find.byKey(const ValueKey('send-email'));
+    await tester.ensureVisible(e);
+    expect(find.text('Chat on WhatsApp'), findsOneWidget);
+    expect(tester.getRect(w).top, lessThan(tester.getRect(e).top));
+    expect(tester.getRect(w).height, greaterThan(tester.getRect(e).height));
+    expect(find.byKey(const ValueKey('offline-first-line')), findsOneWidget);
+  });
+
   testWidgets('live preview is exactly buildUsageSummary for the selection',
       (tester) async {
     await pump(tester);

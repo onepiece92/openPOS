@@ -18,6 +18,7 @@ import 'package:pos_app/core/database/upgrade_progress.dart';
 import 'package:pos_app/core/restart_notice.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/core/database/connection/native.dart';
+import 'package:pos_app/core/platform/backup_exclusion.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/open_failure_recovery.dart';
@@ -491,6 +492,8 @@ class AppRootState extends State<AppRoot> {
     await db.customSelect('SELECT 1').get();
     // A restored pre-1.3 backup has no flag: its dead rows go too.
     await clearDeadProductTaxesOnce(db, Hive.box<dynamic>('settings'));
+    // A restore puts new files in place; the iOS backup flag is per file.
+    unawaited(excludeAppDataFromBackup());
   }
 
   /// Factory reset, as a restart: unmounts the app, then [runFactoryReset]
@@ -560,6 +563,9 @@ class AppRootState extends State<AppRoot> {
       switch (outcome) {
         case FactoryResetOutcome.done:
           await startReviewClock(); // a fresh install's clock
+          // The reset recreates receipts/ and backups/: mark them again now
+          // rather than at the next launch (iOS only; never throws).
+          unawaited(excludeAppDataFromBackup());
           if (factoryResetLeftBackups) {
             factoryResetLeftBackups = false;
             notice = kResetBackupsLeftNotice;
@@ -782,6 +788,8 @@ class AppRootState extends State<AppRoot> {
       // Created directly: checkDatabaseFileBeforeOpen would (rightly)
       // refuse a missing file under a finished onboarding.
       await _container.read(databaseProvider).customSelect('SELECT 1').get();
+      // The new database file needs the iOS backup flag too.
+      unawaited(excludeAppDataFromBackup());
     } catch (e) {
       error = e;
     }

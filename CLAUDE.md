@@ -1,13 +1,21 @@
-## Offline-first (non-negotiable)
+## Offline-first, with one opt-in exception
 
-This is a **100% offline** Flutter POS app. Treat this as a hard constraint, not a preference.
+Open POS works fully offline. Treat this as a hard constraint, not a preference. The **one** exception, approved by the owner on 2026-11-27, is optional paid **Cloud backup** (Supabase). Cloud backup:
 
-- **Never** add code that makes outbound network calls — no HTTP/Dio/HttpClient, no Firebase/Supabase/cloud SDKs, no analytics/telemetry/crash reporting, no remote config, no update checkers.
-- **Never** add packages that fetch resources at runtime — specifically banned: `google_fonts` (use bundled `assets/fonts/JetBrainsMono-*.ttf` via `fontFamily: 'JetBrainsMono'`), `connectivity_plus`, `workmanager` (for sync), Firebase/Supabase clients.
-- **Never** re-introduce the deleted sync/cloud-backup scaffolding (outbox queue, sync_service, sync_dao, connectivity_provider, BackupService.uploadToCloud/restoreFromCloud).
-- **Never** re-add `INTERNET` permission to [android/app/src/main/AndroidManifest.xml](android/app/src/main/AndroidManifest.xml) or `com.apple.security.network.*` to [macos/Runner/Release.entitlements](macos/Runner/Release.entitlements). The release binary must be sandbox-blocked from the network.
-- **Allowed network-adjacent code**: `url_launcher` for user-initiated `mailto:`/`tel:`/`sms:`/`https://` links that hand off to native apps (these don't make the app itself reach the network).
-- If a feature genuinely needs network access (e.g. real Bluetooth-printer firmware update over WiFi), call it out explicitly and get confirmation before wiring it up.
+- makes **no network call of any kind** until the user turns its Feature switch on and signs in; with the switch off nothing related is initialised, stored or reachable, and it costs nothing;
+- is **end-to-end encrypted** on the device (the server can never read shop data or obtain the key);
+- is **backup and restore only**: no sync, no live data, no web dashboard (that is RebuzzPOS);
+- is sold only through Apple in-app purchase and Google Play Billing (no hard-coded prices; store prices only);
+- keeps every secret out of the repo: only the public anon key, supplied at build time; never a service-role key, database password or store API key.
+
+Everything else stays offline:
+
+- **Never** add other code that makes outbound network calls — no analytics/telemetry/crash reporting, no ads, no remote config, no update checkers, no Firebase, no sync.
+- **Never** add packages that fetch resources at runtime — specifically banned: `google_fonts` (use bundled `assets/fonts/JetBrainsMono-*.ttf` via `fontFamily: 'JetBrainsMono'`), `connectivity_plus`, `workmanager` (for sync), Firebase clients. Cloud-backup network code stays in its own module behind its flag and must not be imported elsewhere.
+- **Never** re-introduce the deleted sync scaffolding (outbox queue, sync_service, sync_dao, connectivity_provider).
+- `INTERNET` (Android) and `com.apple.security.network.client` (macOS) may be added **only** for the build that ships Cloud backup, in the same change that adds it. An **offline build** (no INTERNET, cloud code compiled out) must keep existing and be checked in CI, for F-Droid and the GitHub APK.
+- **Allowed network-adjacent code**: `url_launcher` for user-initiated `mailto:`/`tel:`/`sms:`/`https://` links that hand off to native apps.
+- If any other feature seems to need network access, call it out explicitly and get the owner's confirmation before wiring it up.
 
 ## Database schema changes
 

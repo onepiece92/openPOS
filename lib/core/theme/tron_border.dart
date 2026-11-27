@@ -3,6 +3,18 @@ import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
 
+/// Cyan for the held-tickets border on dark surfaces. An owner-approved
+/// exception to the brand palette; used for nothing else.
+const kTronCyanDark = Color(0xFF00E5FF);
+
+/// Cyan for light surfaces. `#00E5FF` is only 1.1-1.4:1 there; this one is
+/// 3.3:1 or more against every light surface (4.2:1 on the page colour).
+const kTronCyanLight = Color(0xFF00838F);
+
+/// The border cyan for [brightness].
+Color tronCyanFor(Brightness brightness) =>
+    brightness == Brightness.dark ? kTronCyanDark : kTronCyanLight;
+
 // ─── Tron light-trail border ─────────────────────────────────────────────────
 //
 // A "neon comet" animation that races around a rounded-rect border.
@@ -40,13 +52,20 @@ Path extractWrappedPath(PathMetric metric, double from, double to) {
 /// [t] is the animation progress (0.0 → 1.0), typically from
 /// [AnimationController.value] driven with [AnimationController.repeat].
 /// [radius] should match the border-radius of the widget being decorated.
-/// [color] defaults to the brand's neutral storm grey (`#717486`).
+/// [color] defaults to [kTronCyanDark] (`#00E5FF`).
+///
+/// With [staticBorder] (reduced motion) only a steady outline is drawn: no
+/// comet, no glow, nothing that moves.
 class TronBorderPainter extends CustomPainter {
   const TronBorderPainter(
     this.t, {
     this.radius = 12.0,
-    this.color = const Color(0xFF717486),
+    this.color = kTronCyanDark,
+    this.staticBorder = false,
   });
+
+  /// Draw a plain steady outline instead of the comet.
+  final bool staticBorder;
 
   /// Animation progress, 0.0 → 1.0.
   final double t;
@@ -54,7 +73,7 @@ class TronBorderPainter extends CustomPainter {
   /// Corner radius — should match the decorated widget's border-radius.
   final double radius;
 
-  /// Comet colour. Defaults to neutral storm grey.
+  /// Comet colour. Defaults to cyan ([kTronCyanDark]).
   final Color color;
 
   @override
@@ -72,6 +91,17 @@ class TronBorderPainter extends CustomPainter {
         ..strokeWidth = 1.0
         ..color = color.withValues(alpha: 0.18),
     );
+
+    if (staticBorder) {
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..color = color.withValues(alpha: 0.85),
+      );
+      return;
+    }
 
     final path = Path()..addRRect(rrect);
     final metric = path.computeMetrics().first;
@@ -120,5 +150,9 @@ class TronBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(TronBorderPainter old) => old.t != t;
+  bool shouldRepaint(TronBorderPainter old) =>
+      old.t != t ||
+      old.color != color ||
+      old.staticBorder != staticBorder ||
+      old.radius != radius;
 }

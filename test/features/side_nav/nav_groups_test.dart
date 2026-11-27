@@ -21,16 +21,24 @@ void main() {
     FeatureFlags? flags,
     String start = '/pos',
     bool reduced = false,
+    Box<dynamic>? settings,
   }) async {
     await box.put(kFeaturesKey,
         (flags ?? FeatureFlags.only(Feature.values.toSet())).toStored());
     await box.put(kFeaturesIntroSeen, true);
     final container = ProviderContainer(
-        overrides: [settingsBoxProvider.overrideWithValue(box)]);
+        overrides: [settingsBoxProvider.overrideWithValue(settings ?? box)]);
     addTearDown(container.dispose);
     final router = GoRouter(
       initialLocation: start,
       routes: [
+        GoRoute(
+          path: '/orders/:id',
+          builder: (_, __) => const Scaffold(
+            drawer: PosDrawer(),
+            body: Text('page:order'),
+          ),
+        ),
         for (final e in kNavEntries)
           GoRoute(
             path: e.route,
@@ -194,4 +202,124 @@ void main() {
     expect(mid.height, greaterThan(48));
     await tester.pumpAndSettle();
   });
+
+  Future<void> focusHeader(WidgetTester tester, String g) async {
+    Focus.of(tester.element(find
+            .descendant(of: header(g), matching: find.byType(Padding))
+            .first))
+        .requestFocus();
+    await tester.pump();
+  }
+
+  testWidgets('keyboard: Space toggles a focused header', (tester) async {
+    await pump(tester);
+    await openDrawer(tester);
+    await focusHeader(tester, 'Money');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(item('/reports'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(item('/reports'), findsOneWidget);
+  });
+
+  testWidgets('semantics: label is the group name, hint says what a tap does',
+      (tester) async {
+    final h = tester.ensureSemantics();
+    await pump(tester);
+    await openDrawer(tester);
+    var data = tester.getSemantics(header('Money'));
+    expect(data.label, 'Money');
+    expect(data.hint, 'Collapse');
+    await tester.tap(header('Money'));
+    await tester.pumpAndSettle();
+    data = tester.getSemantics(header('Money'));
+    expect(data.label, 'Money');
+    expect(data.hint, 'Expand');
+    h.dispose();
+  });
+
+  for (final bad in <Object>[
+    'oops',
+    7,
+    {'a': 1},
+    true
+  ]) {
+    testWidgets('a non-list stored value ($bad) falls back to all expanded',
+        (tester) async {
+      await box.put(kNavGroupsCollapsed, bad);
+      await pump(tester);
+      await openDrawer(tester);
+      expect(item('/orders'), findsOneWidget);
+      expect(item('/products'), findsOneWidget);
+      // And a toggle still works and replaces the bad value with a list.
+      await tester.tap(header('Catalogue'));
+      await tester.pumpAndSettle();
+      expect(item('/products'), findsNothing);
+      expect(box.get(kNavGroupsCollapsed), ['Catalogue']);
+    });
+  }
+
+  testWidgets('a list with odd entries is read without throwing',
+      (tester) async {
+    await box.put(kNavGroupsCollapsed, [5, null, 'Money']);
+    await pump(tester);
+    await openDrawer(tester);
+    expect(item('/reports'), findsNothing);
+    expect(item('/orders'), findsOneWidget);
+  });
+
+  testWidgets('a failing Hive write keeps the in-memory toggle',
+      (tester) async {
+    await pump(tester, settings: _FailingPutBox(box));
+    await openDrawer(tester);
+    await tester.tap(header('Catalogue'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(item('/products'), findsNothing);
+    await tester.tap(header('Catalogue'));
+    await tester.pumpAndSettle();
+    expect(item('/products'), findsOneWidget);
+  });
+
+  testWidgets("auto-opening the current page's group is not saved",
+      (tester) async {
+    await box.put(kNavGroupsCollapsed, ['Catalogue', 'Money']);
+    await pump(tester, start: '/products');
+    await openDrawer(tester);
+    expect(item('/products'), findsOneWidget); // shown open
+    expect(box.get(kNavGroupsCollapsed), ['Catalogue', 'Money']); // unchanged
+    // A user toggle saves the user's choices, not the auto-open.
+    await tester.tap(header('Sales'));
+    await tester.pumpAndSettle();
+    expect(box.get(kNavGroupsCollapsed), ['Catalogue', 'Money', 'Sales']);
+  });
+
+  testWidgets('a sub-route (/orders/3) highlights its destination',
+      (tester) async {
+    final h = tester.ensureSemantics();
+    await pump(tester, start: '/orders/3');
+    await openDrawer(tester);
+    bool selected(String route) =>
+        tester.getSemantics(item(route)).flagsCollection.isSelected ==
+        Tristate.isTrue;
+    expect(selected('/orders'), isTrue);
+    expect(selected('/pos'), isFalse);
+    expect(selected('/products'), isFalse);
+    h.dispose();
+  });
+}
+
+/// A settings box whose writes fail.
+class _FailingPutBox extends Fake implements Box<dynamic> {
+  _FailingPutBox(this._inner);
+  final Box<dynamic> _inner;
+
+  @override
+  dynamic get(dynamic key, {dynamic defaultValue}) =>
+      _inner.get(key, defaultValue: defaultValue);
+
+  @override
+  Future<void> put(dynamic key, dynamic value) =>
+      Future.error(HiveError('disk full'));
 }

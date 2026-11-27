@@ -25,10 +25,7 @@ class ShortcutsScreen extends ConsumerWidget {
           _ShortcutRow(
               keys: const ['⌘', 'H'], label: 'POS (home)', tt: tt, cs: cs),
           _ShortcutRow(
-              keys: const ['⌘', 'P'],
-              label: 'Products',
-              tt: tt,
-              cs: cs),
+              keys: const ['⌘', 'P'], label: 'Products', tt: tt, cs: cs),
           _ShortcutRow(keys: const ['⌘', 'O'], label: 'Orders', tt: tt, cs: cs),
           if (flags.customers)
             _ShortcutRow(
@@ -68,7 +65,10 @@ class ShortcutsScreen extends ConsumerWidget {
           _ShortcutRow(
               keys: const ['⌘', 'W'], label: 'Close / Back', tt: tt, cs: cs),
           _ShortcutRow(
-              keys: const ['⌘', 'S'], label: 'Keyboard Shortcuts', tt: tt, cs: cs),
+              keys: const ['⌘', 'S'],
+              label: 'Keyboard Shortcuts',
+              tt: tt,
+              cs: cs),
           _ShortcutRow(
               keys: const ['⌘', '⇧', '/'],
               label: 'Keyboard Shortcuts',
@@ -171,7 +171,8 @@ class _KeyChip extends StatelessWidget {
           key_,
           style: tt.labelMedium?.copyWith(
             fontWeight: FontWeight.w700,
-            fontFamily: AppFonts.mono, fontFamilyFallback: AppFonts.monoFallback,
+            fontFamily: AppFonts.mono,
+            fontFamilyFallback: AppFonts.monoFallback,
           ),
         ),
       );

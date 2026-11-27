@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:hive_flutter/hive_flutter.dart';
+
+import 'package:pos_app/core/platform/backup_exclusion.dart';
 
 import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/core/database/connection/native.dart';
@@ -73,6 +77,9 @@ Future<StartupResult> startUp({
       return StartupResult(dbError: e);
     }
   }
+  // iOS/iPadOS: keep the data out of iCloud and computer backups. After
+  // the first query so the -wal/-shm files exist; off the critical path.
+  unawaited(excludeAppDataFromBackup());
   var resetFinished = false;
   if (finishFactoryReset != null) {
     try {
