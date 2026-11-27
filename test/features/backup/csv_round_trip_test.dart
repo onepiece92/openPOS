@@ -189,6 +189,78 @@ void main() {
         isNot(contains('VAT')));
   });
 
+  test('products: own tax rates round-trip ";"-separated, same names by %',
+      () async {
+    Future<Map<String, int>> rates(AppDatabase db) async => {
+          'vat': await db.taxDao
+              .upsertRate(TaxRatesCompanion.insert(name: 'VAT', rate: 0.13)),
+          'food': await db.taxDao
+              .upsertRate(TaxRatesCompanion.insert(name: 'MwSt', rate: 0.07)),
+          'drinks': await db.taxDao
+              .upsertRate(TaxRatesCompanion.insert(name: 'MwSt', rate: 0.19)),
+          'svc': await db.taxDao.upsertRate(
+              TaxRatesCompanion.insert(name: 'Service', rate: 0.1)),
+        };
+    final src = await rates(source);
+    final a = await source.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'A', name: 'Bread', price: 1));
+    final b = await source.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'B', name: 'Cola', price: 1));
+    await source.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'C', name: 'Plain', price: 1));
+    await source.taxDao.setProductTaxes(a, [src['food']!]);
+    await source.taxDao.setProductTaxes(b, [src['drinks']!, src['svc']!]);
+
+    final csv = await viaFile(await BackupRepository(source).productsCsv());
+    final table = CsvTable.parse(csv);
+    expect([for (final r in table.rows) r.text('tax rates')],
+        ['MwSt 7%', 'MwSt 19%; Service', '']);
+
+    final tgt = await rates(target);
+    final report = await BackupRepository(target).importProductsReport(csv);
+    expect(report.unknownTaxNames, isEmpty);
+    final own = await target.taxDao.getAllProductTaxes();
+    final byName = {
+      for (final p in await target.select(target.products).get()) p.name: p.id
+    };
+    expect(own[byName['Bread']], [tgt['food']]);
+    expect(own[byName['Cola']], [tgt['svc'], tgt['drinks']]..sort());
+    expect(own.containsKey(byName['Plain']), isFalse,
+        reason: 'no own rates: the default taxes');
+    expect(await BackupRepository(target).productsCsv(), csv);
+  });
+
+  test('products: unknown tax rate names are skipped and listed', () async {
+    final vat = await target.taxDao
+        .upsertRate(TaxRatesCompanion.insert(name: 'VAT', rate: 0.13));
+    const csv = 'SKU,Name,Price,Tax Rates\r\n'
+        'A,Tea,1,VAT; Cess ; GST\r\n'
+        'B,Bun,1,VAT|Cess';
+    final report = await BackupRepository(target).importProductsReport(csv);
+    expect(report.unknownTaxNames, ['Cess', 'GST']);
+    expect(report.summary('products'),
+        'Products: 2 added. Tax rates not found (skipped): Cess, GST');
+    final own = await target.taxDao.getAllProductTaxes();
+    expect(own.values.toList(), [
+      [vat],
+      [vat]
+    ], reason: '1.2.0 files used "|"; still read');
+  });
+
+  test('products: a 1.2.0 file without the Tax Rates column changes nothing',
+      () async {
+    final vat = await target.taxDao
+        .upsertRate(TaxRatesCompanion.insert(name: 'VAT', rate: 0.13));
+    final p = await target.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'A', name: 'Tea', price: 1));
+    await target.taxDao.setProductTaxes(p, [vat]);
+    await BackupRepository(target)
+        .importProductsReport('SKU,Name,Price\r\nA,Tea,2');
+    expect(await target.taxDao.getAllProductTaxes(), {
+      p: [vat]
+    });
+  });
+
   // ── Customers ────────────────────────────────────────────────────────────
 
   test('customers round-trip', () async {

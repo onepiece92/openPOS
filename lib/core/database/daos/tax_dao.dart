@@ -19,6 +19,45 @@ class TaxDao extends DatabaseAccessor<AppDatabase> with _$TaxDaoMixin {
 
   Future<List<TaxRate>> getAll() => select(taxRates).get();
 
+  /// Active rates, oldest first.
+  Future<List<TaxRate>> getActive() => (select(taxRates)
+        ..where((t) => t.isActive.equals(true))
+        ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+      .get();
+
+  /// Every product's own rates: product id → rate ids (by rate id).
+  Future<Map<int, List<int>>> getAllProductTaxes() async =>
+      _byProduct(await (select(productTaxes)
+            ..orderBy([(pt) => OrderingTerm.asc(pt.taxRateId)]))
+          .get());
+
+  /// [getAllProductTaxes], live: the cart re-prices when a product's rates
+  /// change.
+  Stream<Map<int, List<int>>> watchAllProductTaxes() => (select(productTaxes)
+        ..orderBy([(pt) => OrderingTerm.asc(pt.taxRateId)]))
+      .watch()
+      .map(_byProduct);
+
+  static Map<int, List<int>> _byProduct(List<ProductTaxe> rows) {
+    final out = <int, List<int>>{};
+    for (final r in rows) {
+      (out[r.productId] ??= []).add(r.taxRateId);
+    }
+    return out;
+  }
+
+  /// Switches a rate on or off. Switching it off also takes it off every
+  /// product that had it as its own rate (a product left with none goes
+  /// back to the default taxes). Returns how many products lost it.
+  Future<int> setRateActive(int id, bool active) => transaction(() async {
+        await (update(taxRates)..where((t) => t.id.equals(id))).write(
+            TaxRatesCompanion(
+                isActive: Value(active), updatedAt: Value(DateTime.now())));
+        if (active) return 0;
+        return (delete(productTaxes)..where((pt) => pt.taxRateId.equals(id)))
+            .go();
+      });
+
   Future<TaxRate?> getById(int id) =>
       (select(taxRates)..where((t) => t.id.equals(id))).getSingleOrNull();
 
@@ -44,7 +83,7 @@ class TaxDao extends DatabaseAccessor<AppDatabase> with _$TaxDaoMixin {
     await batch((b) {
       b.insertAll(
         productTaxes,
-        taxRateIds.map(
+        taxRateIds.toSet().map(
           (rId) => ProductTaxesCompanion.insert(
             productId: productId,
             taxRateId: rId,

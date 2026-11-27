@@ -137,7 +137,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
           roundingMode: const Value('half_up'),
         ),
       );
-      await settings.setDefaultTaxId(taxId);
+      await settings.setDefaultTaxIds([taxId]);
     }
   }
 

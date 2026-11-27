@@ -166,6 +166,59 @@ void main() {
     expect(box.containsKey(kPrinterDeviceName), isFalse);
   });
 
+  group('default taxes (the Tax Rates toggles)', () {
+    test('a 1.2.0 box with one default reads as a one-rate set', () async {
+      await box.put('default_tax_id', 7);
+      final c = makeContainer();
+      addTearDown(c.dispose);
+      expect(c.read(defaultTaxIdsProvider), [7]);
+      expect(c.read(defaultTaxIdProvider), 7);
+    });
+
+    test('no default at all reads as none', () {
+      final c = makeContainer();
+      addTearDown(c.dispose);
+      expect(c.read(defaultTaxIdsProvider), isEmpty);
+    });
+
+    test('the list key wins over the old one, duplicates dropped', () async {
+      await box.put('default_tax_id', 7);
+      await box.put('default_tax_ids', [3, 5, 3]);
+      final c = makeContainer();
+      addTearDown(c.dispose);
+      expect(c.read(defaultTaxIdsProvider), [3, 5]);
+    });
+
+    test('an empty list means none, even with an old default left', () async {
+      await box.put('default_tax_id', 7);
+      await box.put('default_tax_ids', <int>[]);
+      final c = makeContainer();
+      addTearDown(c.dispose);
+      expect(c.read(defaultTaxIdsProvider), isEmpty);
+    });
+
+    test('writes keep the first under the old key and survive a restart',
+        () async {
+      final c1 = makeContainer();
+      final n = c1.read(settingsProvider.notifier);
+      await n.setDefaultTax(4, true);
+      await n.setDefaultTax(9, true);
+      await n.setDefaultTax(4, true); // already on: no change
+      expect(c1.read(defaultTaxIdsProvider), [4, 9]);
+      expect(box.get('default_tax_id'), 4);
+      await n.setDefaultTax(4, false);
+      expect(box.get('default_tax_id'), 9);
+      c1.dispose();
+
+      final c2 = makeContainer();
+      addTearDown(c2.dispose);
+      expect(c2.read(defaultTaxIdsProvider), [9]);
+      await c2.read(settingsProvider.notifier).setDefaultTaxIds([]);
+      expect(box.containsKey('default_tax_id'), isFalse);
+      expect(box.get('default_tax_ids'), isEmpty);
+    });
+  });
+
   test('tolerates legacy value types written by older builds', () async {
     await box.put(kPrinterPaperWidth, '58'); // old builds stored a String
     await box.put(kLoyaltyEarnRate, 2); // int instead of double

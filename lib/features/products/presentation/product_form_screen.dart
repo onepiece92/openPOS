@@ -11,6 +11,8 @@ import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
+import 'package:pos_app/features/tax/domain/tax_mix.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
@@ -46,6 +48,16 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   int? _categoryId;
   bool _isTaxable = true;
+
+  /// The product's own tax rates (empty: the default taxes). Only shown and
+  /// saved while Taxes is on.
+  List<int> _ownTaxIds = [];
+
+  /// Own rates found switched off when the product was opened; they are
+  /// dropped on save (the product then uses its other rates, or the
+  /// default taxes).
+  List<String> _droppedTaxNames = [];
+  String? _taxMixRefusal;
   bool _isComposite = false;
   bool _isHiddenInPos = false;
   bool _loading = false;
@@ -118,6 +130,19 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         _isHiddenInPos = p.isHiddenInPos;
       });
       if (p.isComposite) await _loadComponents(db);
+      final own = await db.taxDao.getRatesForProduct(p.id);
+      if (mounted) {
+        setState(() {
+          _ownTaxIds = [
+            for (final r in own)
+              if (r.isActive) r.id
+          ];
+          _droppedTaxNames = [
+            for (final r in own)
+              if (!r.isActive) r.name
+          ];
+        });
+      }
     }
   }
 
@@ -209,6 +234,16 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         compositeId = savedId;
       }
 
+      // The product's own rates: written only while Taxes is on (with it
+      // off they are hidden, and kept as they were).
+      if (ref.read(featureOnProvider(Feature.taxes))) {
+        final active = {
+          for (final r in await db.taxDao.getActive()) r.id,
+        };
+        await db.taxDao.setProductTaxes(compositeId,
+            [for (final id in _ownTaxIds) if (active.contains(id)) id]);
+      }
+
       if (_isComposite) {
         await db.productsDao.replaceComponents(
           compositeId,
@@ -236,6 +271,80 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         );
       }
     }
+  }
+
+  /// "Tax rates for this product": chips for every active rate. None
+  /// picked means the default taxes (and the cart's tax toggles) apply.
+  Widget _ownTaxRates(TextTheme tt, ColorScheme cs) {
+    final rates = ref.watch(taxRatesStreamProvider).valueOrNull ?? const [];
+    if (rates.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const ValueKey('product-tax-rates'),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Tax rates for this product', style: tt.titleSmall),
+          const SizedBox(height: 2),
+          Text(
+            _ownTaxIds.isEmpty
+                ? 'None picked: the default taxes of each sale apply.'
+                : 'This product uses only these rates, whatever the sale '
+                    'has on.',
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final r in rates)
+                FilterChip(
+                  key: ValueKey('product-tax-${r.id}'),
+                  label: Text('${r.name} (${formatRatePercent(r.rate)})'),
+                  selected: _ownTaxIds.contains(r.id),
+                  onSelected: (on) {
+                    if (on) {
+                      final problem = taxMixProblem([
+                        for (final x in rates)
+                          if (_ownTaxIds.contains(x.id) || x.id == r.id) x
+                      ]);
+                      if (problem != null) {
+                        setState(() => _taxMixRefusal = problem);
+                        return;
+                      }
+                    }
+                    setState(() {
+                      _taxMixRefusal = null;
+                      _ownTaxIds = on
+                          ? [..._ownTaxIds, r.id]
+                          : [for (final x in _ownTaxIds) if (x != r.id) x];
+                    });
+                  },
+                ),
+            ],
+          ),
+          if (_taxMixRefusal != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(_taxMixRefusal!,
+                  style: tt.bodySmall?.copyWith(color: cs.error)),
+            ),
+          if (_droppedTaxNames.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '${_droppedTaxNames.join(', ')} '
+                '${_droppedTaxNames.length == 1 ? 'is' : 'are'} switched off '
+                'and no longer charged on this product'
+                '${_ownTaxIds.isEmpty ? '; it uses the default taxes' : ''}.',
+                key: const ValueKey('product-tax-dropped'),
+                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _delete() async {
@@ -469,6 +578,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         onChanged: (v) => setState(() => _isTaxable = v),
                         contentPadding: const EdgeInsets.only(left: 4),
                       ),
+                      if (_isTaxable) _ownTaxRates(tt, cs),
                     ],
                   ],
                 ),

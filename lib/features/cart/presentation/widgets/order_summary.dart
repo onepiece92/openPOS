@@ -8,6 +8,7 @@ import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/shared/widgets/summary_row.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
+import 'package:pos_app/features/tax/domain/tax_mix.dart';
 import 'package:pos_app/features/cart/presentation/widgets/discount_sheet.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
@@ -26,6 +27,7 @@ class OrderSummary extends ConsumerWidget {
     final session = ref.watch(cartSessionProvider);
     final discounts = ref.watch(featureOnProvider(Feature.discounts));
     final taxes = ref.watch(featureOnProvider(Feature.taxes));
+    final selectedIds = ref.watch(selectedTaxRatesProvider);
     // Discounts off: no "+ Add Discount"; a discount already on this ticket
     // (a resumed held ticket) still shows, and can be changed or removed.
     final showDiscount = discounts || summary.orderDiscount > 0;
@@ -62,11 +64,17 @@ class OrderSummary extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
           ],
-          // ── Tax row (a cart carries one rate) ────────────────────────
+          // ── Tax rows, one per rate ───────────────────────────────────
           // Taxes off: no tax lines (the summary has none) and no picker.
-          ...summary.taxLines.map((line) {
+          // The sale's own rates can be removed here; a rate only a
+          // product's own rates bring in cannot. One switch turns the
+          // sale's tax off altogether.
+          ...summary.taxLines.indexed.map((entry) {
+            final (index, line) = entry;
+            final removable = selectedIds.contains(line.taxRateId);
             final label = '${line.name} (${formatRatePercent(line.rate)}'
-                '${line.isInclusive ? ', incl.' : ''})';
+                '${line.isInclusive ? ', incl.' : ''}'
+                '${line.isCompound ? ', on top' : ''})';
             return Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
@@ -95,22 +103,31 @@ class OrderSummary extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  GestureDetector(
-                    onTap: () =>
-                        ref.read(selectedTaxRatesProvider.notifier).clear(),
-                    child: Icon(Icons.close_rounded,
-                        size: 14, color: cs.onSurfaceVariant),
-                  ),
+                  if (removable)
+                    GestureDetector(
+                      key: ValueKey('remove-tax-${line.taxRateId}'),
+                      onTap: () => ref
+                          .read(selectedTaxRatesProvider.notifier)
+                          .toggle(line.taxRateId, false),
+                      child: Icon(Icons.close_rounded,
+                          size: 14, color: cs.onSurfaceVariant),
+                    )
+                  else
+                    const SizedBox(width: 14),
                   const SizedBox(width: 4),
-                  Transform.scale(
-                    scale: 0.8,
-                    child: Switch(
-                      value: session.taxEnabled,
-                      onChanged: (v) => ref
-                          .read(cartSessionProvider.notifier)
-                          .setTaxEnabled(v),
-                    ),
-                  ),
+                  if (index == 0)
+                    Transform.scale(
+                      scale: 0.8,
+                      child: Switch(
+                        value: session.taxEnabled,
+                        onChanged: (v) => ref
+                            .read(cartSessionProvider.notifier)
+                            .setTaxEnabled(v),
+                      ),
+                    )
+                  else
+                    // Keeps the amounts in one column under the switch.
+                    const SizedBox(width: 48),
                 ],
               ),
             );
@@ -119,7 +136,7 @@ class OrderSummary extends ConsumerWidget {
           if (taxes)
             _TappableRow(
               key: const ValueKey('summary-tax'),
-              label: summary.taxLines.isEmpty ? '+ Add Tax' : 'Change Tax',
+              label: summary.taxLines.isEmpty ? '+ Add Tax' : 'Change Taxes',
               value: null,
               addColor: cs.primary,
               tt: tt,
@@ -143,7 +160,7 @@ class OrderSummary extends ConsumerWidget {
       context: context,
       draggable: true,
       initialSize: 0.4,
-      builder: (_) => _TaxPickerSheet(ref: ref),
+      builder: (_) => const _TaxPickerSheet(),
     );
   }
 
@@ -170,24 +187,49 @@ class OrderSummary extends ConsumerWidget {
 
 // ─── Tax picker sheet ─────────────────────────────────────────────────────────
 
-class _TaxPickerSheet extends ConsumerWidget {
-  const _TaxPickerSheet({required this.ref});
-  final WidgetRef ref;
+/// The cart's tax toggles: the same list as Tax Rates, for this sale only.
+/// Lines whose product has its own rates keep them whatever is on here.
+class _TaxPickerSheet extends ConsumerStatefulWidget {
+  const _TaxPickerSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef innerRef) {
+  ConsumerState<_TaxPickerSheet> createState() => _TaxPickerSheetState();
+}
+
+class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
+  String? _refusal;
+
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final allRatesAsync = innerRef.watch(taxRatesStreamProvider);
-    final selectedIds = innerRef.watch(selectedTaxRatesProvider);
-    final allRates = allRatesAsync.valueOrNull ?? [];
+    final allRates = ref.watch(taxRatesStreamProvider).valueOrNull ?? [];
+    final selectedIds = ref.watch(selectedTaxRatesProvider);
+    final cartIds = {for (final i in ref.watch(cartProvider)) i.productId};
+    final own = ref.watch(productTaxesStreamProvider).valueOrNull ?? const {};
+    final someOwn = cartIds.any(own.containsKey);
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Text('Select Tax Rate', style: tt.titleMedium),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+          child: Text('Taxes for this sale', style: tt.titleMedium),
         ),
+        if (someOwn)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(
+              'Products with their own tax rates keep them.',
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ),
+        if (_refusal != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(_refusal!,
+                key: const ValueKey('tax-mix-refusal'),
+                style: tt.bodySmall?.copyWith(color: cs.error)),
+          ),
         Expanded(
           child: allRates.isEmpty
               ? Center(
@@ -200,29 +242,30 @@ class _TaxPickerSheet extends ConsumerWidget {
                   itemCount: allRates.length,
                   itemBuilder: (_, i) {
                     final rate = allRates[i];
-                    final selected = selectedIds.contains(rate.id);
-                    final label =
-                        '${rate.name} (${formatRatePercent(rate.rate)}'
-                        '${rate.inclusionType == 'inclusive' ? ', incl.' : ''})';
-                    // One rate per sale: choosing a rate replaces the
-                    // previous one; tapping the chosen rate removes it.
-                    return ListTile(
-                      leading: Icon(
-                        selected
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        color: selected ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      title: Text(label),
-                      selected: selected,
-                      onTap: () {
-                        final notifier =
-                            innerRef.read(selectedTaxRatesProvider.notifier);
-                        if (selected) {
-                          notifier.clear();
-                        } else {
-                          notifier.select(rate.id);
+                    final on = selectedIds.contains(rate.id);
+                    return SwitchListTile(
+                      key: ValueKey('cart-tax-${rate.id}'),
+                      value: on,
+                      title: Text(
+                          '${rate.name} (${formatRatePercent(rate.rate)})'),
+                      subtitle: Text(taxRateKindLabel(rate)),
+                      onChanged: (v) {
+                        if (v) {
+                          final next = [
+                            for (final r in allRates)
+                              if (selectedIds.contains(r.id) || r.id == rate.id)
+                                r,
+                          ];
+                          final problem = taxMixProblem(next);
+                          if (problem != null) {
+                            setState(() => _refusal = problem);
+                            return;
+                          }
                         }
+                        setState(() => _refusal = null);
+                        ref
+                            .read(selectedTaxRatesProvider.notifier)
+                            .toggle(rate.id, v);
                       },
                     );
                   },

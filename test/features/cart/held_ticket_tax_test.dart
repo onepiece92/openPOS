@@ -67,7 +67,7 @@ void main() {
     expect(c.read(cartSessionProvider).taxEnabled, isFalse);
   });
 
-  test('choosing a rate replaces the previous one: one rate per cart', () {
+  test('select makes one rate the cart\'s only rate; clear leaves none', () {
     final rates = c.read(selectedTaxRatesProvider.notifier);
     rates.select(7);
     expect(c.read(selectedTaxRatesProvider), [7]);
@@ -89,8 +89,7 @@ void main() {
     expect(c.read(selectedTaxRatesProvider), [9]);
   });
 
-  test('a ticket parked with several rates still loads, and resumes with '
-      'the first', () {
+  test('a ticket parked with several rates resumes with all of them', () {
     // Exactly what a build that allowed several rates per cart wrote.
     box.put(
         '#0008',
@@ -99,7 +98,7 @@ void main() {
           'ticketNumber': '#0008',
           'label': 'Ticket #0008',
           'createdAt': DateTime(2026, 1, 1).toIso8601String(),
-          'taxRateIds': [7, 9],
+          'taxRateIds': [7, 9, 7],
           'items': [
             {
               'productId': 1,
@@ -112,15 +111,17 @@ void main() {
           ],
         }));
     final ticket = c.read(heldOrdersProvider).single;
-    expect(ticket.taxRateIds, [7, 9], reason: 'the ticket itself is untouched');
+    expect(ticket.taxRateIds, [7, 9, 7],
+        reason: 'the ticket itself is untouched');
 
     resume(ticket);
-    expect(c.read(selectedTaxRatesProvider), [7]);
+    expect(c.read(selectedTaxRatesProvider), [7, 9],
+        reason: 'every rate, duplicates dropped');
     expect(c.read(cartProvider).single.quantity, 2);
 
-    // Saving it again writes the single rate it now carries.
+    // Saving it again writes the rates it now carries.
     c.read(heldOrdersProvider.notifier).holdCurrentCart();
-    expect(c.read(heldOrdersProvider).single.taxRateIds, [7]);
+    expect(c.read(heldOrdersProvider).single.taxRateIds, [7, 9]);
   });
 
   test('a ticket held with every rate removed resumes with none', () {

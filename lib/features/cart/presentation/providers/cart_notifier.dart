@@ -56,11 +56,11 @@ class CartSessionNotifier extends Notifier<CartSession> {
   /// metadata so a later save updates that ticket rather than minting a new
   /// one. No counter value is consumed — the ticket already owns its number.
   ///
-  /// The tax switch and selected rate come back with it, so the total is
-  /// what it was when the ticket was parked (a ticket parked with several
-  /// rates, from before carts were limited to one, keeps its first). Tickets saved before tax state
+  /// The tax switch and selected rates come back with it, so the total is
+  /// what it was when the ticket was parked. Tickets saved before tax state
   /// was stored carry none: they resume with tax on and whatever rates are
-  /// currently selected (the store default after a clearItems).
+  /// currently selected (the default taxes after a clearItems). Lines whose
+  /// product has its own rates take them from the product, as they are now.
   void resumeTicket(HeldOrder ticket) {
     state = CartSession(
       ticketNumber: ticket.ticketNumber,
@@ -84,30 +84,31 @@ final cartSessionProvider =
 
 // ─── Selected tax rates ───────────────────────────────────────────────────────
 
-/// The tax rate applied to the cart. A sale carries one rate, so the list
-/// holds at most one id (it stays a list because held tickets and the
-/// calculator are written in terms of "the selected rates").
+/// The tax rates applied to this sale (lines whose product has its own
+/// rates keep those). Starts from the default taxes — the toggles on the
+/// Tax Rates list — and the cart's tax toggles change it for this sale only.
 class SelectedTaxRatesNotifier extends Notifier<List<int>> {
   @override
-  List<int> build() {
-    final defaultId = ref.watch(defaultTaxIdProvider);
-    return defaultId != null ? [defaultId] : [];
+  List<int> build() => [...ref.watch(defaultTaxIdsProvider)];
+
+  /// Switches one rate on or off for this sale.
+  void toggle(int id, bool on) {
+    if (on == state.contains(id)) return;
+    state = on ? [...state, id] : [for (final x in state) if (x != id) x];
   }
 
-  /// Makes [id] the cart's rate, replacing whichever was selected.
+  /// Makes [id] the cart's only rate.
   void select(int id) => state = [id];
 
   /// No tax rate on this cart.
   void clear() => state = [];
 
-  /// Reinstates the rate a held ticket was parked with. Tickets saved when
-  /// a cart could carry several rates come back with the first of them.
-  void restore(List<int> ids) => state = ids.isEmpty ? [] : [ids.first];
+  /// Reinstates the rates a held ticket was parked with, all of them
+  /// (duplicates dropped). Rates since switched off are left out by the
+  /// summary, which only sees active rates.
+  void restore(List<int> ids) => state = <int>{...ids}.toList();
 
-  void reset() {
-    final defaultId = ref.read(defaultTaxIdProvider);
-    state = defaultId != null ? [defaultId] : [];
-  }
+  void reset() => state = [...ref.read(defaultTaxIdsProvider)];
 }
 
 final selectedTaxRatesProvider =
@@ -306,26 +307,43 @@ final cartProvider =
 /// Thin Riverpod shell around [CartCalculator.compute] — all math lives there.
 ///
 /// Switched-off features are not watched at all: with Taxes off the tax
-/// rates stream never starts (the sale has no tax — the selected rate is
+/// rates and product-rates streams never start (the sale has no tax — the selected rate is
 /// kept, so a held ticket gets its tax back once Taxes is on again), and
 /// with Loyalty off (or Customers off) the customer list is not read.
 final cartSummaryProvider = Provider<CartSummary>((ref) {
   final taxes = ref.watch(featureOnProvider(Feature.taxes));
   final loyalty = ref.watch(featureOnProvider(Feature.loyalty));
   final List<TaxRate> selectedRates;
+  final Map<int, List<TaxRate>> productRates;
   if (taxes) {
     final selectedIds = ref.watch(selectedTaxRatesProvider);
     final allRates = ref.watch(taxRatesStreamProvider).valueOrNull ?? const [];
+    final byId = {for (final r in allRates) r.id: r};
     selectedRates = [
-      for (final id in selectedIds) ...allRates.where((r) => r.id == id),
+      for (final id in selectedIds)
+        if (byId[id] != null) byId[id]!,
     ];
+    // A product's own rates, active ones only: one with none left falls
+    // back to the sale's rates.
+    final own =
+        ref.watch(productTaxesStreamProvider).valueOrNull ?? const {};
+    productRates = {
+      for (final e in own.entries)
+        if (e.value.any(byId.containsKey))
+          e.key: [
+            for (final id in e.value)
+              if (byId[id] != null) byId[id]!,
+          ],
+    };
   } else {
     selectedRates = const [];
+    productRates = const {};
   }
   return CartCalculator.compute(
     items: ref.watch(cartProvider),
     session: ref.watch(cartSessionProvider),
     selectedRates: selectedRates,
+    productRates: productRates,
     loyaltyEnabled: loyalty,
     loyaltyEarnRate: loyalty ? ref.watch(loyaltyEarnRateProvider) : 0,
     loyaltyPointValue: loyalty ? ref.watch(loyaltyPointValueProvider) : 0,

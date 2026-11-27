@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/database/daos/orders_dao.dart' show OrdersDao;
 import 'package:pos_app/core/database/tables/orders_table.dart';
@@ -56,6 +57,7 @@ class CsvImportReport {
     this.updated = 0,
     this.skipped = 0,
     this.unmatchedLines = 0,
+    this.unknownTaxNames = const [],
   });
 
   /// Rows that became new records.
@@ -69,6 +71,10 @@ class CsvImportReport {
 
   /// Order lines left out because their product is not in this database.
   final int unmatchedLines;
+
+  /// Names in a products file's "Tax Rates" column that match no active
+  /// rate here; they were left off the product.
+  final List<String> unknownTaxNames;
 
   /// Records written to the database.
   int get written => added + updated;
@@ -85,8 +91,12 @@ class CsvImportReport {
     ];
     final title = '${noun[0].toUpperCase()}${noun.substring(1)}';
     final lines = unmatchedLines == 1 ? '1 line' : '$unmatchedLines lines';
+    final taxNote = unknownTaxNames.isEmpty
+        ? ''
+        : '. Tax rates not found (skipped): ${unknownTaxNames.join(', ')}';
     return '$title: ${parts.join(', ')}'
-        '${unmatchedLines > 0 ? '. $lines left out: product not found (see order notes)' : ''}';
+        '${unmatchedLines > 0 ? '. $lines left out: product not found (see order notes)' : ''}'
+        '$taxNote';
   }
 }
 
@@ -134,9 +144,16 @@ class BackupRepository {
       ],
     ];
 
+    // A product's own rates, by name; a name two active rates share is
+    // written with its percent ("MwSt 7%") so it reads back to one rate.
+    final active = await _db.taxDao.getActive();
+    final own = await _db.taxDao.getAllProductTaxes();
     for (final p in products) {
-      final pTaxes = await _db.taxDao.getRatesForProduct(p.id);
-      final taxNames = pTaxes.map((t) => t.name).join('|');
+      final ids = own[p.id] ?? const <int>[];
+      final taxNames = [
+        for (final t in active)
+          if (ids.contains(t.id)) productTaxCsvName(t, active),
+      ].join('; ');
 
       rows.add([
         p.sku,
@@ -177,7 +194,9 @@ class BackupRepository {
     table.require(['SKU', 'Name', 'Price']);
 
     var added = 0, updated = 0, skipped = 0;
+    final unknownTaxNames = <String>[];
     await _db.transaction(() async {
+      final activeRates = await _db.taxDao.getActive();
       for (final row in table.rows) {
         if (row.isBlank) continue;
 
@@ -255,16 +274,20 @@ class BackupRepository {
           added++;
         }
 
-        // 3. Taxes: only rates that already exist here, matched by name.
+        // 3. The product's own tax rates: only active rates that exist
+        // here, matched by name (or "Name 7%" when names repeat). ";"
+        // separates them ("|" in files from 1.2.0). Unknown names are left
+        // off and listed in the summary; a blank cell leaves them alone.
         final taxIds = <int>[];
-        for (final tName in row.text('tax rates').split('|')) {
-          if (tName.trim().isEmpty) continue;
-          final existingTax = await (_db.select(_db.taxRates)
-                ..where((t) => t.name.equals(tName.trim()))
-                ..orderBy([(t) => OrderingTerm.asc(t.id)])
-                ..limit(1))
-              .getSingleOrNull();
-          if (existingTax != null) taxIds.add(existingTax.id);
+        for (final tName in row.text('tax rates').split(RegExp(r'[;|]'))) {
+          final wanted = tName.trim();
+          if (wanted.isEmpty) continue;
+          final match = matchProductTaxCsvName(wanted, activeRates);
+          if (match == null) {
+            if (!unknownTaxNames.contains(wanted)) unknownTaxNames.add(wanted);
+          } else if (!taxIds.contains(match.id)) {
+            taxIds.add(match.id);
+          }
         }
         if (taxIds.isNotEmpty) {
           await _db.taxDao.setProductTaxes(productId, taxIds);
@@ -272,7 +295,11 @@ class BackupRepository {
       }
     });
 
-    return CsvImportReport(added: added, updated: updated, skipped: skipped);
+    return CsvImportReport(
+        added: added,
+        updated: updated,
+        skipped: skipped,
+        unknownTaxNames: unknownTaxNames);
   }
 
   /// The product a products-CSV row refers to, if it exists already.
@@ -900,4 +927,25 @@ class BackupRepository {
     await file.writeAsString(content);
     await _shareFile(file, shareOrigin);
   }
+}
+
+/// How the products CSV names [rate]: its name, or "Name 7%" when another of
+/// the [active] rates has the same name.
+String productTaxCsvName(TaxRate rate, List<TaxRate> active) {
+  final shared = active.where((t) => t.id != rate.id && t.name == rate.name);
+  return shared.isEmpty ? rate.name : '${rate.name} ${formatRatePercent(rate.rate)}';
+}
+
+/// The active rate a products-CSV tax name refers to: one rate with that
+/// exact name, else one whose "Name 7%" form matches, else null.
+TaxRate? matchProductTaxCsvName(String wanted, List<TaxRate> active) {
+  final byName = [for (final t in active) if (t.name.trim() == wanted) t];
+  if (byName.length == 1) return byName.single;
+  final byLabel = [
+    for (final t in active)
+      if ('${t.name.trim()} ${formatRatePercent(t.rate)}' == wanted) t
+  ];
+  if (byLabel.length == 1) return byLabel.single;
+  // Several rates with the same name and no percent: the oldest, as 1.2.0.
+  return byName.isNotEmpty ? byName.first : null;
 }
