@@ -75,9 +75,9 @@ void main() {
       for (final g in groups) g.$2.map((e) => e.label).toList()
     ], [
       ['Orders', 'Tables', 'Close day'],
-      ['Customers'],
+      ['Customers', 'Loyalty'],
       ['Products', 'Categories', 'Inventory'],
-      ['Reports', 'Expenses', 'Tax'],
+      ['Reports', 'Expenses', 'Tax', 'Tips'],
       ['Settings', 'Features', 'Audit Log'],
       ['Support', 'Learn', 'Shortcuts'],
     ]);

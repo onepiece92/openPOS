@@ -91,6 +91,35 @@ void main() {
     });
   }
 
+  test('Tips follows Tax in Money; Loyalty follows Customers', () {
+    List<String> group(String g) =>
+        [for (final e in kNavEntries) if (e.group == g) e.route];
+    final money = group('Money');
+    expect(money.indexOf('/tips'), money.indexOf('/tax') + 1);
+    final cust = group('Customers');
+    expect(cust.indexOf('/loyalty'), cust.indexOf('/customers') + 1);
+  });
+
+  test('Tips and Loyalty show only when their features are on', () {
+    List<String> routes(FeatureFlags f) =>
+        [for (final e in visibleNavEntries(f)) e.route];
+    final all = FeatureFlags.only(Feature.values.toSet());
+    expect(routes(all), containsAll(['/tips', '/loyalty']));
+    expect(routes(all.withStored(Feature.tips, false)),
+        isNot(contains('/tips')));
+    expect(routes(all.withStored(Feature.loyalty, false)),
+        isNot(contains('/loyalty')));
+    // Loyalty needs Customers.
+    expect(routes(all.withStored(Feature.customers, false)),
+        isNot(contains('/loyalty')));
+    // Customers off but Loyalty stored on: still no route.
+    final stale = FeatureFlags.only(const {Feature.loyalty});
+    expect(featureRedirect(stale, '/loyalty'), '/pos');
+    final none = routes(FeatureFlags.only(const {}));
+    expect(none, isNot(contains('/tips')));
+    expect(none, isNot(contains('/loyalty')));
+  });
+
   test('Settings is the first Shop item, above Features', () {
     final shop = [
       for (final e in kNavEntries)
@@ -102,7 +131,7 @@ void main() {
   test('the redirect sends switched-off routes to /pos', () {
     final off = FeatureFlags.only(const {});
     for (final r in ['/customers', '/tables', '/inventory', '/expenses',
-      '/tax']) {
+      '/tax', '/tips', '/loyalty']) {
       expect(featureRedirect(off, r), '/pos', reason: r);
     }
     for (final r in ['/pos', '/orders', '/orders/3', '/products', '/reports',

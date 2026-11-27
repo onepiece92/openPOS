@@ -54,6 +54,9 @@ void main() {
     await container
         .read(settingsProvider.notifier)
         .setFeature(Feature.endOfDay, true);
+    for (final f in [Feature.tips, Feature.loyalty]) {
+      await container.read(settingsProvider.notifier).setFeature(f, true);
+    }
     final router = container.read(routerProvider);
     for (final route in [for (final e in kNavEntries) e.route]) {
       expect(router.configuration.findMatch(Uri.parse(route)).isError, isFalse,
