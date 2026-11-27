@@ -31,6 +31,24 @@ class HeldTicketsBar extends ConsumerStatefulWidget {
 class _HeldTicketsBarState extends ConsumerState<HeldTicketsBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
+  bool _hasTickets = false;
+  bool _reduceMotion = false;
+
+  /// Run the comet only with tickets on screen and motion allowed.
+  void _syncAnimation() {
+    if (_hasTickets && !_reduceMotion) {
+      if (!_ctrl.isAnimating) _ctrl.repeat();
+    } else {
+      _ctrl.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _syncAnimation();
+  }
 
   @override
   void initState() {
@@ -46,11 +64,8 @@ class _HeldTicketsBarState extends ConsumerState<HeldTicketsBar>
     ref.listenManual(
       activeHeldOrdersProvider.select((tickets) => tickets.isNotEmpty),
       (_, hasTickets) {
-        if (hasTickets) {
-          if (!_ctrl.isAnimating) _ctrl.repeat();
-        } else {
-          _ctrl.stop();
-        }
+        _hasTickets = hasTickets;
+        _syncAnimation();
       },
       fireImmediately: true,
     );
@@ -124,7 +139,11 @@ class _HeldTicketsBarState extends ConsumerState<HeldTicketsBar>
                   child: AnimatedBuilder(
                     animation: _ctrl,
                     builder: (_, __) => CustomPaint(
-                      painter: TronBorderPainter(_ctrl.value, color: cs.secondary),
+                      painter: TronBorderPainter(
+                        _ctrl.value,
+                        color: tronCyanFor(cs.brightness),
+                        staticBorder: _reduceMotion,
+                      ),
                     ),
                   ),
                 ),
