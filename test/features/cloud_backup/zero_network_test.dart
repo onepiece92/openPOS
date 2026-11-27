@@ -194,8 +194,15 @@ void main() {
         isTaxable: true));
     router.go('/payment');
     await settle(tester);
+    // Pay, and wait for the receipt: on a busy machine the move to it can
+    // land after a later router.go and send the test to the wrong screen.
+    await waitFor(tester, find.textContaining('Confirm & Charge'));
     await tester.tap(find.textContaining('Confirm & Charge'));
-    await settle(tester, 12);
+    await pumpUntil(
+        tester,
+        () => router.routerDelegate.currentConfiguration.uri.path
+            .startsWith('/receipt'));
+    await settle(tester);
     final db = c.read(databaseProvider);
     final orders = await tester.runAsync(() => db.select(db.orders).get());
     expect(orders, hasLength(1), reason: 'the sale went through');
