@@ -39,6 +39,16 @@ android {
         versionName = flutter.versionName
     }
 
+    // "offline": no INTERNET in release (F-Droid / GitHub APK).
+    // "cloud": adds INTERNET for optional Cloud backup (Play build).
+    // Same applicationId for both. Cloud builds also pass
+    // --dart-define=OPENPOS_CLOUD=true (see lib/core/build_flags.dart).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("offline") { dimension = "distribution" }
+        create("cloud") { dimension = "distribution" }
+    }
+
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String?

@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Cloud flavor only (Play Store / App Store build with optional Cloud
+         backup, see CLAUDE.md). The offline flavor never gets this: its
+         release manifest strips INTERNET (src/offlineRelease). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>

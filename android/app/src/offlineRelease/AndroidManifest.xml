@@ -3,7 +3,8 @@
     <!-- This app is offline by design (see CLAUDE.md). Star's StarXpand SDK
          ships INTERNET/ACCESS_NETWORK_STATE in its own manifest because it
          also supports LAN printers; we only ever use Bluetooth, so the
-         permissions are stripped back out of the release binary. Debug builds
+         permissions are stripped back out of the offline release binary (the
+         cloud flavor adds INTERNET in src/cloud instead). Debug builds
          keep INTERNET — the Flutter tool needs it for hot reload. -->
     <uses-permission android:name="android.permission.INTERNET"
         tools:node="remove"/>

@@ -166,7 +166,7 @@ HOLD -->
 
 Open POS does not ask you to trust a privacy policy. The app's own code makes no network calls and has never included an analytics service or cloud services. Starting with the next release, the Android build also goes a step further: the operating system itself blocks it from the network, so you don't have to take our word for it.
 
-**Android (next release onwards).** The release build removes the `INTERNET` and `ACCESS_NETWORK_STATE` permissions (see [`android/app/src/release/AndroidManifest.xml`](android/app/src/release/AndroidManifest.xml)). Without `INTERNET`, Android does not let an app open network connections. You can check a release build yourself:
+**Android (next release onwards).** The offline release build removes the `INTERNET` and `ACCESS_NETWORK_STATE` permissions (see [`android/app/src/offlineRelease/AndroidManifest.xml`](android/app/src/offlineRelease/AndroidManifest.xml)). Without `INTERNET`, Android does not let an app open network connections. You can check a release build yourself:
 
 ```sh
 # Android SDK build-tools
@@ -203,9 +203,12 @@ flutter run
 Release builds:
 
 ```sh
-flutter build apk --release      # Android
-flutter build ios --release      # iOS (needs a Mac with Xcode and your own signing)
+flutter build apk --flavor offline --release      # Android, offline (GitHub APK, F-Droid)
+flutter build apk --flavor cloud --release --dart-define=OPENPOS_CLOUD=true   # Android, Google Play
+flutter build ios --release --dart-define=OPENPOS_CLOUD=true   # iOS App Store (needs a Mac with Xcode and your own signing)
 ```
+
+Android has two flavors with the same application ID. **offline** has no `INTERNET` permission and no cloud code; it is the build for GitHub and F-Droid. **cloud** adds `INTERNET` for the optional Cloud backup and is the Google Play build; always pass `--flavor cloud` together with `--dart-define=OPENPOS_CLOUD=true`. `flutter run` and debug builds need `--flavor offline` (or `cloud`) on Android. macOS is offline. `tool/check_offline_manifest.sh` checks both merged manifests.
 
 ---
 
