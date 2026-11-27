@@ -105,47 +105,61 @@ class _SuggestFieldState extends State<SuggestField> {
   bool get _chipVisible {
     if (!_canFill) return false;
     return widget.showUseChip ??
-        const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.fuchsia}
-            .contains(defaultTargetPlatform);
+        const {
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+          TargetPlatform.fuchsia
+        }.contains(defaultTargetPlatform);
   }
 
   @override
   Widget build(BuildContext context) {
     final hasSuggestion = _suggestion.isNotEmpty;
-    final field = TextFormField(
-      controller: widget.controller,
-      focusNode: _focus,
-      keyboardType: widget.keyboardType,
-      inputFormatters: widget.inputFormatters,
-      textCapitalization: widget.textCapitalization,
-      validator: widget.validator,
-      onChanged: widget.onChanged,
-      decoration: widget.decoration.copyWith(
-        hintText: hasSuggestion ? _suggestion : widget.decoration.hintText,
-      ),
-    );
-    final labelled = hasSuggestion
-        ? Semantics(label: 'Suggested: $_suggestion', child: field)
-        : field;
-    if (!_chipVisible) return labelled;
+    final hintStyle = widget.decoration.hintStyle ??
+        TextStyle(color: Theme.of(context).hintColor);
+    // The tree shape never changes (same Row, same slots), so the field keeps
+    // its State, IME connection and error text when the chip comes and goes.
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: labelled),
-        const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
+        Expanded(
           child: Semantics(
-            button: true,
-            label: 'Use suggested value $_suggestion',
-            excludeSemantics: true,
-            onTap: _fill,
-            child: ActionChip(
-              label: const Text('Use'),
-              onPressed: _fill,
+            hint: hasSuggestion ? 'Suggested: $_suggestion' : null,
+            child: TextFormField(
+              controller: widget.controller,
+              focusNode: _focus,
+              keyboardType: widget.keyboardType,
+              inputFormatters: widget.inputFormatters,
+              textCapitalization: widget.textCapitalization,
+              validator: widget.validator,
+              onChanged: widget.onChanged,
+              decoration: hasSuggestion
+                  ? widget.decoration.copyWith(
+                      hintText: null,
+                      // Excluded from semantics: the Semantics hint above
+                      // already announces it once.
+                      hint: ExcludeSemantics(
+                          child: Text(_suggestion, style: hintStyle)),
+                    )
+                  : widget.decoration,
             ),
           ),
         ),
+        _chipVisible
+            ? Padding(
+                padding: const EdgeInsets.only(left: 8, top: 12),
+                child: Semantics(
+                  button: true,
+                  label: 'Use suggested value $_suggestion',
+                  excludeSemantics: true,
+                  onTap: _fill,
+                  child: ActionChip(
+                    label: const Text('Use'),
+                    onPressed: _fill,
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
       ],
     );
   }
