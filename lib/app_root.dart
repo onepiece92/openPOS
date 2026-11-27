@@ -559,6 +559,9 @@ class AppRootState extends State<AppRoot> {
       switch (outcome) {
         case FactoryResetOutcome.done:
           await startReviewClock(); // a fresh install's clock
+          // The reset recreates receipts/ and backups/: mark them again now
+          // rather than at the next launch (iOS only; never throws).
+          unawaited(excludeAppDataFromBackup());
           if (factoryResetLeftBackups) {
             factoryResetLeftBackups = false;
             notice = kResetBackupsLeftNotice;
