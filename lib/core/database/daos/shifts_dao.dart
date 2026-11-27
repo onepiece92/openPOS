@@ -75,7 +75,13 @@ class ShiftFigures {
     required this.sales,
     required this.refunds,
     required this.voids,
+    this.taxWeights = const [],
   });
+
+  /// Each tax rate's weight in the window's sales and in its money out
+  /// (refunds + voids), from the order_taxes snapshots. [taxByRate] splits
+  /// the window's tax figures by them.
+  final List<TaxRateWeight> taxWeights;
 
   /// The window, [from, to).
   final DateTime from;
@@ -125,10 +131,71 @@ class ShiftFigures {
   /// grossTax − refundedTax: the figure to show as tax.
   double get netTax => roundMoney(grossTax - refundedTax);
 
+  /// [grossTax] and [refundedTax] split per tax rate (largest remainder,
+  /// each split on its own so both stay ≥ 0), with net = gross − refunded.
+  /// The rows add up to [grossTax], [refundedTax] and [netTax] exactly,
+  /// even on a day that comes out negative. Rates with nothing in the
+  /// window are left out.
+  List<ShiftTaxRate> get taxByRate {
+    final gross = prorateMoney(
+        grossTax, [for (final w in taxWeights) w.sales]);
+    final back = prorateMoney(
+        refundedTax, [for (final w in taxWeights) w.moneyOut]);
+    return [
+      for (var i = 0; i < taxWeights.length; i++)
+        if (gross[i] != 0 || back[i] != 0)
+          ShiftTaxRate(
+            name: taxWeights[i].name,
+            percent: taxWeights[i].percent,
+            isInclusive: taxWeights[i].isInclusive,
+            gross: gross[i],
+            refunded: back[i],
+          ),
+    ];
+  }
+
   // Tips, all methods.
   double get tipsCollected => sales.tips;
   double get tipsReturned => roundMoney(refunds.tips + voids.tips);
   double get netTips => roundMoney(tipsCollected - tipsReturned);
+}
+
+/// One tax rate (by its order snapshot: trimmed name, percent, inclusive)
+/// in a window: its weight in sales and in money out. An empty [name] is
+/// tax on orders with no rate rows (CSV imports).
+class TaxRateWeight {
+  const TaxRateWeight({
+    required this.name,
+    required this.percent,
+    required this.isInclusive,
+    required this.sales,
+    required this.moneyOut,
+  });
+  final String name;
+  final double percent;
+  final bool isInclusive;
+  final double sales;
+  final double moneyOut;
+}
+
+/// One tax rate's share of a window's tax.
+class ShiftTaxRate {
+  const ShiftTaxRate({
+    required this.name,
+    required this.percent,
+    required this.isInclusive,
+    required this.gross,
+    required this.refunded,
+  });
+  final String name;
+
+  /// A fraction, 0.09 for 9 %.
+  final double percent;
+  final bool isInclusive;
+  final double gross;
+  final double refunded;
+  double get net => roundMoney(gross - refunded);
+  bool get isUnnamed => name.isEmpty;
 }
 
 /// A computed close: the figures plus the drawer arithmetic.
@@ -448,7 +515,110 @@ class ShiftsDao extends DatabaseAccessor<AppDatabase> with _$ShiftsDaoMixin {
         readsFrom: {orders, returns},
       ).get());
 
-  /// All three flows for [from, to).
+  /// Per-rate tax weights over the orders in [source]: a query of
+  /// (order_id, f) rows, f being the share of the order's tax that counts
+  /// (1 for a sale, refund ÷ total for a refund, …). Each rate is weighted
+  /// by Σ its tax × f; tax beyond the order's rows goes to an unnamed rate.
+  Future<List<({String name, double pct, bool inc, double w, int first})>>
+      _taxWeights(String source, List<Variable> variables) async {
+    final rows = await customSelect(
+      'WITH s AS ($source) '
+      'SELECT TRIM(t.tax_rate_name) AS name, t.tax_rate_percent AS pct, '
+      '  t.is_inclusive AS inc, SUM(t.tax_amount * s.f) AS w, '
+      '  MIN(t.id) AS first_id '
+      'FROM s JOIN order_taxes t ON t.order_id = s.order_id '
+      'GROUP BY 1, 2, 3 '
+      'UNION ALL '
+      "SELECT '' AS name, 0.0 AS pct, 0 AS inc, "
+      '  COALESCE(SUM(MAX(0.0, o.tax_total - COALESCE((SELECT SUM(x.tax_amount) '
+      '    FROM order_taxes x WHERE x.order_id = o.id), 0.0)) * s.f), 0.0) '
+      '    AS w, -1 AS first_id '
+      'FROM s JOIN orders o ON o.id = s.order_id',
+      variables: variables,
+      readsFrom: {orders, returns, attachedDatabase.orderTaxes},
+    ).get();
+    return [
+      for (final r in rows)
+        (
+          name: r.read<String>('name'),
+          pct: r.read<double>('pct'),
+          inc: r.read<bool>('inc'),
+          w: r.read<double>('w'),
+          first: r.read<int>('first_id'),
+        ),
+    ];
+  }
+
+  /// Per-rate tax weights for [from, to): sales, refunds and voids, with
+  /// the same windows and shares as the three flows above.
+  Future<List<TaxRateWeight>> taxWeightsForWindow(
+      DateTime from, DateTime to) async {
+    final vars = [Variable(from), Variable(to)];
+    final sales = await _taxWeights(
+        'SELECT o.id AS order_id, 1.0 AS f FROM orders o '
+        'WHERE o.created_at >= ? AND o.created_at < ? '
+        "  AND o.status IN ('completed', 'refunded', 'voided') "
+        '  AND $_notImported',
+        vars);
+    final refunds = await _taxWeights(
+        'SELECT o.id AS order_id, '
+        '  CASE WHEN o.total > 0 THEN r.amount / o.total ELSE 0.0 END AS f '
+        'FROM returns r JOIN orders o ON o.id = r.order_id '
+        'WHERE r.created_at >= ? AND r.created_at < ? AND $_notImported',
+        vars);
+    final voids = await _taxWeights(
+        'SELECT o.id AS order_id, '
+        '  CASE WHEN o.total > 0 THEN MAX(0.0, o.total - '
+        '    (SELECT COALESCE(SUM(amount), 0.0) FROM returns '
+        '      WHERE order_id = o.id)) / o.total ELSE 0.0 END AS f '
+        'FROM orders o '
+        'WHERE o.voided_at IS NOT NULL '
+        '  AND o.voided_at >= ? AND o.voided_at < ? '
+        "  AND o.status = 'voided' AND $_notImported",
+        vars);
+    // One entry per rate key, in first-written order; the unnamed last.
+    final keyed = <String, ({String name, double pct, bool inc, int first})>{};
+    final w = <String, List<double>>{};
+    void add(List<({String name, double pct, bool inc, double w, int first})>
+            rows,
+        int slot) {
+      for (final r in rows) {
+        final key = '${r.name}\u0000${r.pct}\u0000${r.inc}';
+        final seen = keyed[key];
+        if (seen == null ||
+            (r.first >= 0 && (seen.first < 0 || r.first < seen.first))) {
+          keyed[key] = (name: r.name, pct: r.pct, inc: r.inc, first: r.first);
+        }
+        (w[key] ??= [0.0, 0.0])[slot] += r.w;
+      }
+    }
+
+    add(sales, 0);
+    add(refunds, 1);
+    add(voids, 1);
+    final keys = keyed.keys
+        // Float noise from SUM(a × f) must not open an unnamed row.
+        .where((k) => keyed[k]!.name.isNotEmpty ||
+            w[k]![0] >= 0.005 || w[k]![1] >= 0.005)
+        .toList()
+      ..sort((a, b) {
+        final fa = keyed[a]!.first, fb = keyed[b]!.first;
+        if ((fa < 0) != (fb < 0)) return fa < 0 ? 1 : -1;
+        return fa.compareTo(fb);
+      });
+    return [
+      for (final k in keys)
+        TaxRateWeight(
+          name: keyed[k]!.name,
+          percent: keyed[k]!.pct,
+          isInclusive: keyed[k]!.inc,
+          sales: w[k]![0],
+          moneyOut: w[k]![1],
+        ),
+    ];
+  }
+
+  /// All three flows for [from, to), with the per-rate tax weights.
   Future<ShiftFigures> figuresForWindow(DateTime from, DateTime to) async =>
       ShiftFigures(
         from: from,
@@ -456,5 +626,6 @@ class ShiftsDao extends DatabaseAccessor<AppDatabase> with _$ShiftsDaoMixin {
         sales: await salesInWindow(from, to),
         refunds: await refundsInWindow(from, to),
         voids: await voidsInWindow(from, to),
+        taxWeights: await taxWeightsForWindow(from, to),
       );
 }

@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/core/utils/money.dart';
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/daos/orders_dao.dart' show OrdersDao;
 import 'package:pos_app/core/database/tables/orders_table.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/backup/data/csv_text.dart';
@@ -549,7 +550,10 @@ class BackupRepository {
     'Item Qty',
     'Item Discount',
     'Item Tax',
-    'Item Total'
+    'Item Total',
+    // Last, so every column before it keeps its place; the importer reads
+    // by header name and does not use it.
+    'Tax Breakdown',
   ];
 
   Future<void> exportOrders({required Rect shareOrigin}) async {
@@ -593,6 +597,7 @@ class BackupRepository {
             row.read<double?>('item_discount') ?? 0.0,
             row.read<double?>('item_tax') ?? 0.0,
             row.read<double?>('line_total') ?? 0.0,
+            OrdersDao.formatTaxBreakdown(row.read<String?>('tax_breakdown')),
           ];
         },
       );

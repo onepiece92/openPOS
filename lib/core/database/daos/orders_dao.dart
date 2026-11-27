@@ -7,6 +7,8 @@ import 'package:pos_app/core/database/tables/order_taxes_table.dart';
 import 'package:pos_app/core/database/tables/orders_table.dart';
 import 'package:pos_app/core/database/tables/products_table.dart';
 import 'package:pos_app/core/database/tables/returns_table.dart';
+import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
 
 part 'orders_dao.g.dart';
 
@@ -145,8 +147,13 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
   Future<List<OrderItem>> getItems(int orderId) =>
       (select(orderItems)..where((i) => i.orderId.equals(orderId))).get();
 
+  /// The order's tax rows in the order they were written (side by side
+  /// first, then compound), so every receipt lists them the same way.
   Future<List<OrderTaxe>> getTaxBreakdown(int orderId) =>
-      (select(orderTaxes)..where((t) => t.orderId.equals(orderId))).get();
+      (select(orderTaxes)
+            ..where((t) => t.orderId.equals(orderId))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
 
   // ── Write ──────────────────────────────────────────────────────────────
 
@@ -334,6 +341,67 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
     return _round2(row.read<double>('vat'));
   }
 
+  /// [vatCollectedForPeriod] split per tax rate, by the order_taxes
+  /// snapshot: one row per (trimmed name, percent, inclusive), so a rate
+  /// edited from 9 % to 12 % shows twice and two rates named the same at
+  /// the same percent merge. Each rate's weight is Σ its tax × `kept`; tax
+  /// on orders with no (or too few) rows — CSV imports — goes to an
+  /// unnamed row. The overall figure is split by largest remainder, so the
+  /// rows always add up to it exactly. Rows come in first-written order.
+  Future<List<TaxRateTotal>> taxByRateForPeriod(
+      DateTime from, DateTime to) async {
+    final overall = await vatCollectedForPeriod(from, to);
+    final rows = await customSelect(
+      'SELECT TRIM(t.tax_rate_name) AS name, t.tax_rate_percent AS pct, '
+      '  t.is_inclusive AS inc, SUM(t.tax_amount * n.kept) AS w, '
+      '  MIN(t.id) AS first_id '
+      'FROM order_taxes t JOIN $_netOrders n ON n.id = t.order_id '
+      'WHERE n.created_at >= ? AND n.created_at <= ? '
+      'GROUP BY 1, 2, 3 ORDER BY first_id',
+      variables: [Variable(from), Variable(to)],
+      readsFrom: {orders, returns, orderTaxes},
+    ).get();
+    final unnamed = await customSelect(
+      'SELECT COALESCE(SUM(MAX(0.0, n.tax_total - COALESCE(r.rows_tax, 0.0)) '
+      '  * n.kept), 0.0) AS w '
+      'FROM $_netOrders n '
+      'LEFT JOIN (SELECT order_id, SUM(tax_amount) AS rows_tax '
+      '  FROM order_taxes GROUP BY order_id) r ON r.order_id = n.id '
+      'WHERE n.created_at >= ? AND n.created_at <= ?',
+      variables: [Variable(from), Variable(to)],
+      readsFrom: {orders, returns, orderTaxes},
+    ).getSingle();
+    final keys = [
+      for (final r in rows)
+        (
+          name: r.read<String>('name'),
+          percent: r.read<double>('pct'),
+          inclusive: r.read<bool>('inc'),
+          weight: r.read<double>('w'),
+        ),
+    ];
+    // Float noise from SUM(a × kept) must not open an unnamed row.
+    final unnamedWeight = unnamed.read<double>('w');
+    if (unnamedWeight >= 0.005) {
+      keys.add((
+        name: '',
+        percent: 0.0,
+        inclusive: false,
+        weight: unnamedWeight,
+      ));
+    }
+    final parts = prorateMoney(overall, [for (final k in keys) k.weight]);
+    return [
+      for (var i = 0; i < keys.length; i++)
+        TaxRateTotal(
+          name: keys[i].name,
+          percent: keys[i].percent,
+          isInclusive: keys[i].inclusive,
+          amount: parts[i],
+        ),
+    ];
+  }
+
   /// What the goods sold in the period cost the shop, from the per-line
   /// `unit_cost` snapshot (quantity × units_per_qty × unit_cost, scaled by
   /// the share of the sale kept). Lines with no cost recorded count as zero;
@@ -510,7 +578,13 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
       'o.payment_method, o.tendered_amount, o.change_amount, o.customer_id, o.notes, o.created_at, '
       'oi.id as item_id, oi.product_id, oi.product_name, oi.unit_price, oi.quantity, oi.discount as item_discount, '
       'oi.tax_amount as item_tax, oi.line_total, '
-      'c.name as customer_name, p.sku as product_sku '
+      'c.name as customer_name, p.sku as product_sku, '
+      // The order's tax rows, written order: name US pct US amount, RS
+      // between rows (see [formatTaxBreakdown]).
+      '(SELECT GROUP_CONCAT(x.v, char(30)) FROM (SELECT '
+      "  TRIM(t.tax_rate_name) || char(31) || t.tax_rate_percent "
+      '  || char(31) || t.tax_amount AS v FROM order_taxes t '
+      '  WHERE t.order_id = o.id ORDER BY t.id) x) AS tax_breakdown '
       'FROM (SELECT * FROM orders '
       '${before == null ? '' : 'WHERE (created_at, id) < (?, ?) '}'
       '  ORDER BY created_at DESC, id DESC LIMIT ?) o '
@@ -525,7 +599,40 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
         ],
         Variable(limit),
       ],
-      readsFrom: {orders, orderItems, customers, products},
+      readsFrom: {orders, orderItems, customers, products, orderTaxes},
     ).get();
   }
+
+  /// The `tax_breakdown` column of [ordersWithItemsPage] as the CSV shows
+  /// it: `CGST 9%=111.11; SGST 9%=111.11` (empty when the order has no
+  /// tax rows).
+  static String formatTaxBreakdown(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    return [
+      for (final row in raw.split('\u001e'))
+        if (row.split('\u001f') case [final name, final pct, final amount])
+          '$name ${formatRatePercent(double.tryParse(pct) ?? 0)}='
+              '${(double.tryParse(amount) ?? 0).toStringAsFixed(2)}',
+    ].join('; ');
+  }
+}
+
+/// One tax rate's share of a period's tax, keyed by the order snapshot.
+/// An empty [name] is tax on orders that carry no rate rows (CSV imports).
+class TaxRateTotal {
+  const TaxRateTotal({
+    required this.name,
+    required this.percent,
+    required this.isInclusive,
+    required this.amount,
+  });
+
+  final String name;
+
+  /// As stored: a fraction, 0.09 for 9 %.
+  final double percent;
+  final bool isInclusive;
+  final double amount;
+
+  bool get isUnnamed => name.isEmpty;
 }

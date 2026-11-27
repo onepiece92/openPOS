@@ -462,12 +462,14 @@ void main() {
     expect(got.toString(), contains('00123'));
     expect(got.toString(), contains('घण्टी बजाउनुहोस्, then wait\nsays "hi"'));
 
-    // Re-exporting gives the same file apart from the two id columns.
+    // Re-exporting gives the same file apart from the two id columns and
+    // the Tax Breakdown (tax rows are not imported: an imported order's
+    // tax is reported as "Tax (unnamed)").
     List<List<String>> withoutIds(String csv) => [
           for (final row in parseCsvText(csv))
             [
               for (var i = 0; i < row.length; i++)
-                if (i != 0 && i != 12) row[i],
+                if (i != 0 && i != 12 && i != 21) row[i],
             ],
         ];
     await tgtRepo.writeOrdersCsv(ordersFile);
