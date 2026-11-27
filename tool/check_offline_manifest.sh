@@ -19,6 +19,10 @@ check() { # flavor Capitalised, expect present|absent
   if grep -q 'android.permission.INTERNET' "$m"; then has=present; else has=absent; fi
   if [ "$has" = "$expect" ]; then echo "OK   $lower release: INTERNET $has"
   else echo "FAIL $lower release: INTERNET $has (expected $expect)"; fail=1; fi
+  # The offline build must not ask for network state either.
+  if [ "$expect" = absent ] && grep -q 'android.permission.ACCESS_NETWORK_STATE' "$m"; then
+    echo "FAIL $lower release: ACCESS_NETWORK_STATE present (expected absent)"; fail=1
+  fi
 }
 check Offline absent
 check Cloud present
