@@ -170,16 +170,27 @@ void main() {
               : 1 + rnd.nextInt(12);
           lines.add(RefLine(pc, qty, rnd.nextInt(5) != 0));
         }
-        final nr = rnd.nextInt(3);
-        final rates = [
-          for (var i = 0; i < nr; i++)
-            RefRate(
-                i + 1,
-                [1300, 1300, 1300, 500, 825, 1000, 1500, 2000, 750, 1][
-                    rnd.nextInt(10)],
-                rnd.nextInt(4) == 0,
-                ['half_up', 'half_up', 'half_even', 'truncate'][rnd.nextInt(4)])
+        RefRate rndRate(int id) => RefRate(
+            id,
+            [1300, 1300, 1300, 500, 825, 1000, 1500, 2000, 750, 1, 0, 900][
+                rnd.nextInt(12)],
+            rnd.nextInt(4) == 0,
+            ['half_up', 'half_up', 'half_even', 'truncate'][rnd.nextInt(4)],
+            compound: rnd.nextInt(5) == 0);
+        final nr = rnd.nextInt(4);
+        final rates = [for (var i = 0; i < nr; i++) rndRate(i + 1)];
+        // A few products carry their own rates (ids 10+, some shared).
+        final own = [
+          for (var i = 0; i < 1 + rnd.nextInt(2); i++) rndRate(10 + i),
         ];
+        if (rnd.nextInt(3) == 0) {
+          for (var i = 0; i < lines.length; i++) {
+            if (rnd.nextInt(3) != 0) continue;
+            final l = lines[i];
+            lines[i] = RefLine(l.priceCents, l.qty, l.taxable, 0,
+                rnd.nextBool() ? own : own.take(1).toList());
+          }
+        }
         int? pm;
         var flat = 0;
         final dk = rnd.nextInt(6);
@@ -221,6 +232,11 @@ void main() {
             it(i, lines[i].priceCents / 100,
                 qty: lines[i].qty, taxable: lines[i].taxable)
         ];
+        final productRates = {
+          for (var i = 0; i < lines.length; i++)
+            if (lines[i].ownRates != null)
+              i: [for (final r in lines[i].ownRates!) r.toRate()],
+        };
         final s = CartCalculator.compute(
           items: items,
           session: sess(
@@ -230,6 +246,7 @@ void main() {
               redeem: request,
               customer: cust ? 1 : null),
           selectedRates: [for (final r in rates) r.toRate()],
+          productRates: productRates,
           loyaltyEnabled: loy,
           loyaltyEarnRate: earn[0] / earn[1],
           loyaltyPointValue: pv / 100,
@@ -254,10 +271,26 @@ void main() {
         chk('total', cents(s.total), ref.total);
         chk('pointsRedeemed', s.pointsRedeemed, ref.pointsRedeemed);
         chk('pointsEarn', s.pointsToEarn, ref.pointsEarn);
-        for (var i = 0; i < rates.length; i++) {
-          chk('taxLine', cents(s.taxLines[i].amount), ref.taxLineAmounts[i]);
-          chk('taxable', cents(s.taxLines[i].taxableAmount), ref.taxables[i]);
+        final byId = {for (final l in s.taxLines) l.taxRateId: l};
+        for (final e in ref.amountById.entries) {
+          final line = byId[e.key];
+          if (line == null) {
+            // A product's own rate no line ended up carrying is not shown.
+            chk('unshown rate is zero', e.value, 0);
+            continue;
+          }
+          chk('taxLine', cents(line.amount), e.value);
+          chk('taxable', cents(line.taxableAmount), ref.taxableById[e.key]!);
         }
+        chk('INV rows sum to tax',
+            s.taxEnabled
+                ? s.taxLines.fold<int>(0, (a, l) => a + cents(l.amount))
+                : 0,
+            cents(s.taxAmount));
+        chk(
+            'INV line shares sum to tax',
+            s.lineTaxes.fold<int>(0, (a, v) => a + cents(v)),
+            cents(s.taxAmount));
         // Invariants on the code's own output.
         final excl = s.taxEnabled
             ? s.taxLines
@@ -284,14 +317,18 @@ void main() {
           chk('INV 2dp', isClean2dp(v) ? 1 : 0, 1);
         }
         // The printed base × the rate reproduces the printed tax.
-        for (var i = 0; i < rates.length; i++) {
-          if (rates[i].inclusive) continue;
-          final again = (Frac.i(cents(s.taxLines[i].taxableAmount)) *
-                  Frac.i(rates[i].bp) /
+        final specs = {
+          for (final r in [...rates, ...own]) r.id: r,
+        };
+        for (final l in s.taxLines) {
+          final r = specs[l.taxRateId]!;
+          if (r.inclusive) continue;
+          final again = (Frac.i(cents(l.taxableAmount)) *
+                  Frac.i(r.bp) /
                   Frac.i(10000))
-              .round(rates[i].mode)
+              .round(r.mode)
               .toInt();
-          chk('INV base x rate = tax', cents(s.taxLines[i].amount), again);
+          chk('INV base x rate = tax', cents(l.amount), again);
         }
       }
       expect(mism, isEmpty, reason: '$label\n  ${examples.join('\n  ')}');

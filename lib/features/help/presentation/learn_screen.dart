@@ -92,9 +92,11 @@ final _articles = <_Article>[
         steps: [
           'Taxes must be on (turn on Taxes in Features).',
           'The country you chose during setup gives you a starting tax name and rate. Change it to match your local tax.',
-          'Open "Tax" from the sidebar to see your tax rates. Tap "+" to add one, or a rate\'s ⋮ menu to edit it or set it as the default.',
+          'Open "Tax" from the sidebar to see your tax rates. Tap "+" to add one tax at a time, or a rate\'s ⋮ menu to edit it.',
           'Choose the "Inclusion type" from the dropdown: Exclusive (added on top) or Inclusive (embedded in price).',
-          'You can keep several rates, but a sale uses one rate for the whole cart. Pick it on the Cart screen with "+ Add Tax" or "Change Tax".',
+          'Taxes are added side by side, each on the price. Switch on "Charge on top of other taxes" for a tax charged on the price plus the other taxes, like VAT on a service charge.',
+          'Each rate has a switch on the list: every rate switched on is added to new sales. Change them for one sale on the Cart screen with "+ Add Tax" or "Change Taxes".',
+          'A product can have its own rates ("Tax rates for this product" on its page). Its lines then use only those, whatever the sale has on.',
         ],
         tip:
             'Only products with "Apply tax" switched on are taxed at checkout.',
@@ -143,7 +145,7 @@ final _articles = <_Article>[
       ArticleSection(
         heading: 'Tax, Cost & Stock',
         steps: [
-          'Switch on "Apply tax" to include the product in tax calculations (turn on Taxes in Features).',
+          'Switch on "Apply tax" to include the product in tax calculations (turn on Taxes in Features). Pick "Tax rates for this product" to give it its own rates, for example 7 % on food and 19 % on drinks; leave them all off to use the default taxes.',
           'Enter a "Purchase price" to see cost of goods and profit in Reports (turn on Cost and profit in Features).',
           'In the "Inventory" section, switch on "Track stock" and enter the stock quantity (turn on Stock tracking in Features).',
           'The stock count automatically decreases with each sale.',

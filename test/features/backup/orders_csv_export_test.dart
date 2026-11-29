@@ -48,7 +48,9 @@ void main() {
         'Order ID', 'Status', 'Subtotal', 'Tax Total', 'Discount', 'Total', //
         'Tip', 'Payment Method', 'Tendered', 'Change', 'Customer Name', 'Notes',
         'Created At', 'Item Product ID', 'Item Name', 'Item SKU',
-        'Item Price', 'Item Qty', 'Item Discount', 'Item Tax', 'Item Total'
+        'Item Price', 'Item Qty', 'Item Discount', 'Item Tax', 'Item Total',
+        // 1.3.0 appends the per-rate tax column; nothing before it moves.
+        'Tax Breakdown',
       ],
     ];
     for (final row in data) {
@@ -82,6 +84,7 @@ void main() {
         row.read<double?>('item_discount') ?? 0.0,
         row.read<double?>('item_tax') ?? 0.0,
         row.read<double?>('line_total') ?? 0.0,
+        '', // the fixture's orders carry no tax rows
       ]);
     }
     return const ListToCsvConverter().convert(rows);
@@ -266,5 +269,45 @@ void main() {
     expect(rows.map((r) => r.read<int>('o_id')), [3, 4, 4]);
     expect(rows.map((r) => r.read<String?>('product_sku')),
         [null, 'EGG,"XL"', 'TEA-01']);
+  });
+
+  test('Tax Breakdown lists each tax row by name and percent, in order, on '
+      'every row of the order', () async {
+    final rate = await db.taxDao.upsertRate(
+        TaxRatesCompanion.insert(name: 'CGST', rate: 0.09));
+    final product = await db.productsDao.upsert(
+        ProductsCompanion.insert(sku: 'X', name: 'X', price: 1));
+    final o = await db.ordersDao.insertOrder(OrdersCompanion.insert(
+        subtotal: 1234.5,
+        taxTotal: const Value(222.22),
+        total: 1456.72,
+        paymentMethod: 'cash'));
+    await db.ordersDao.insertItems([
+      for (final n in ['A', 'B'])
+        OrderItemsCompanion.insert(
+            orderId: o,
+            productId: product,
+            productName: n,
+            unitPrice: 1,
+            quantity: 1,
+            lineTotal: 1),
+    ]);
+    await db.ordersDao.insertTaxLines([
+      for (final (name, amount) in [('CGST', 111.11), (' SGST ', 111.11)])
+        OrderTaxesCompanion.insert(
+            orderId: o,
+            taxRateId: rate,
+            taxRateName: name,
+            taxRatePercent: 0.09,
+            taxableAmount: 1234.5,
+            taxAmount: amount),
+    ]);
+    await written(BackupRepository(db).writeOrdersCsv);
+    final rows = const CsvToListConverter(shouldParseNumbers: false)
+        .convert(await File('${tmp.path}/out.csv').readAsString());
+    expect(rows.first.last, 'Tax Breakdown');
+    expect(rows.first[20], 'Item Total', reason: 'columns keep their place');
+    expect([for (final r in rows.skip(1)) r.last],
+        ['CGST 9%=111.11; SGST 9%=111.11', 'CGST 9%=111.11; SGST 9%=111.11']);
   });
 }

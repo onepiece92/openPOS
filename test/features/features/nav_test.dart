@@ -50,8 +50,7 @@ void main() {
     return (router, container);
   }
 
-  String location(GoRouter r) =>
-      r.routerDelegate.currentConfiguration.uri.path;
+  String location(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
 
   Future<void> openDrawer(WidgetTester tester) async {
     final scaffold =
@@ -63,15 +62,16 @@ void main() {
   final cases = <String, FeatureFlags>{
     'everything on': FeatureFlags.only(Feature.values.toSet()),
     'everything off': FeatureFlags.only(const {}),
-    'customers and tables off': FeatureFlags.only(Feature.values.toSet()
+    'customers and tables off': FeatureFlags.only(Feature.values
+        .toSet()
         .difference({Feature.customers, Feature.heldTickets})),
-    'only stock and taxes off': FeatureFlags.only(Feature.values.toSet()
+    'only stock and taxes off': FeatureFlags.only(Feature.values
+        .toSet()
         .difference({Feature.stockTracking, Feature.taxes})),
   };
 
   for (final MapEntry(key: name, value: flags) in cases.entries) {
-    testWidgets('$name: each visible item opens its own route',
-        (tester) async {
+    testWidgets('$name: each visible item opens its own route', (tester) async {
       final (router, _) = await pump(tester, flags);
       final visible = visibleNavEntries(flags);
       for (final e in kNavEntries) {
@@ -83,6 +83,11 @@ void main() {
           await tester.pumpAndSettle();
           continue;
         }
+        if (e.group != kNavPinned) {
+          // Groups start collapsed: open this entry's group first.
+          await tester.tap(find.byKey(ValueKey('nav-group-header-${e.group}')));
+          await tester.pumpAndSettle();
+        }
         await tester.ensureVisible(item);
         await tester.tap(item);
         await tester.pumpAndSettle();
@@ -92,8 +97,10 @@ void main() {
   }
 
   test('Tips follows Tax in Money; Loyalty follows Customers', () {
-    List<String> group(String g) =>
-        [for (final e in kNavEntries) if (e.group == g) e.route];
+    List<String> group(String g) => [
+          for (final e in kNavEntries)
+            if (e.group == g) e.route
+        ];
     final money = group('Money');
     expect(money.indexOf('/tips'), money.indexOf('/tax') + 1);
     final cust = group('Customers');
@@ -105,8 +112,8 @@ void main() {
         [for (final e in visibleNavEntries(f)) e.route];
     final all = FeatureFlags.only(Feature.values.toSet());
     expect(routes(all), containsAll(['/tips', '/loyalty']));
-    expect(routes(all.withStored(Feature.tips, false)),
-        isNot(contains('/tips')));
+    expect(
+        routes(all.withStored(Feature.tips, false)), isNot(contains('/tips')));
     expect(routes(all.withStored(Feature.loyalty, false)),
         isNot(contains('/loyalty')));
     // Loyalty needs Customers.
@@ -130,20 +137,35 @@ void main() {
 
   test('the redirect sends switched-off routes to /pos', () {
     final off = FeatureFlags.only(const {});
-    for (final r in ['/customers', '/tables', '/inventory', '/expenses',
-      '/tax', '/tips', '/loyalty']) {
+    for (final r in [
+      '/customers',
+      '/tables',
+      '/inventory',
+      '/expenses',
+      '/tax',
+      '/tips',
+      '/loyalty'
+    ]) {
       expect(featureRedirect(off, r), '/pos', reason: r);
     }
-    for (final r in ['/pos', '/orders', '/orders/3', '/products', '/reports',
-      '/settings', '/settings/backup', '/features', '/taxes-not-a-route']) {
+    for (final r in [
+      '/pos',
+      '/orders',
+      '/orders/3',
+      '/products',
+      '/reports',
+      '/settings',
+      '/settings/backup',
+      '/features',
+      '/taxes-not-a-route'
+    ]) {
       expect(featureRedirect(off, r), isNull, reason: r);
     }
     final on = FeatureFlags.only(Feature.values.toSet());
     expect(featureRedirect(on, '/customers'), isNull);
     // Tables needs Held tickets.
     expect(
-        featureRedirect(
-            on.withStored(Feature.heldTickets, false), '/tables'),
+        featureRedirect(on.withStored(Feature.heldTickets, false), '/tables'),
         '/pos');
   });
 

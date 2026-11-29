@@ -106,7 +106,7 @@ flutter:
 
   assets:
     - assets/locales/
-    - assets/images/
+    - assets/images/app_icon_144.png
     - assets/fonts/
 
   fonts:

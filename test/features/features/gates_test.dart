@@ -73,6 +73,8 @@ void main() {
           (ref) => counted('tables', const Stream<List<PosTable>>.empty())),
       taxRatesStreamProvider.overrideWith(
           (ref) => counted('taxRates', const Stream<List<TaxRate>>.empty())),
+      productTaxesStreamProvider.overrideWith((ref) =>
+          counted('productTaxes', const Stream<Map<int, List<int>>>.empty())),
       cartCustomerProvider.overrideWith((ref) => counted('cartCustomer', null)),
       activeHeldOrdersProvider
           .overrideWith((ref) => counted('held', const <HeldOrder>[])),
@@ -193,12 +195,14 @@ void main() {
       await pump(tester, c, summary(c));
       expect(find.text('+ Add Tax'), findsNothing);
       expect(reads['taxRates'], isNull);
+      expect(reads['productTaxes'], isNull);
       expect(c.read(cartSummaryProvider).taxLines, isEmpty);
     });
     testWidgets('Taxes on: the summary watches the tax rates', (tester) async {
       final c = container(all);
       await pump(tester, c, summary(c));
       expect(reads['taxRates'], 1);
+      expect(reads['productTaxes'], 1);
     });
     for (final on in [true, false]) {
       testWidgets(

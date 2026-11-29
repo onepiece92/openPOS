@@ -30,8 +30,8 @@ const kNavEntries = <NavEntry>[
       Feature.endOfDay),
   NavEntry('Customers', '/customers', 'Customers', Icons.people_rounded,
       Feature.customers),
-  NavEntry('Customers', '/loyalty', 'Loyalty', Icons.stars_rounded,
-      Feature.loyalty),
+  NavEntry(
+      'Customers', '/loyalty', 'Loyalty', Icons.stars_rounded, Feature.loyalty),
   NavEntry('Catalogue', '/products', 'Products', Icons.inventory_2_rounded),
   NavEntry('Catalogue', '/categories', 'Categories', Icons.category_rounded),
   NavEntry('Catalogue', '/inventory', 'Inventory', Icons.warehouse_rounded,
@@ -40,8 +40,8 @@ const kNavEntries = <NavEntry>[
   NavEntry('Money', '/expenses', 'Expenses',
       Icons.account_balance_wallet_rounded, Feature.expenses),
   NavEntry('Money', '/tax', 'Tax', Icons.percent_rounded, Feature.taxes),
-  NavEntry('Money', '/tips', 'Tips', Icons.volunteer_activism_rounded,
-      Feature.tips),
+  NavEntry(
+      'Money', '/tips', 'Tips', Icons.volunteer_activism_rounded, Feature.tips),
   NavEntry('Shop', '/settings', 'Settings', Icons.settings_rounded),
   NavEntry('Shop', '/features', 'Features', Icons.toggle_on_outlined),
   NavEntry('Shop', '/audit', 'Audit Log', Icons.policy_rounded),
@@ -50,54 +50,11 @@ const kNavEntries = <NavEntry>[
   NavEntry('Help', '/help/shortcuts', 'Shortcuts', Icons.keyboard_outlined),
 ];
 
+/// Small bundled copy (144 px) of the app icon for the menu header.
+const kNavLogoAsset = 'assets/images/app_icon_144.png';
+
 /// The group of entries pinned at the top, outside any dropdown.
 const kNavPinned = 'POS';
-
-/// Hive settings key: names of the collapsed groups (default none).
-const kNavGroupsCollapsed = 'nav_groups_collapsed';
-
-/// Collapsed group names. The user's toggles are remembered in the settings
-/// box; opening the current page's group ([expand]) only changes what is
-/// shown, never what is remembered.
-class NavCollapsedNotifier extends Notifier<Set<String>> {
-  /// What the box holds (the user's own choices).
-  Set<String> _stored = <String>{};
-
-  @override
-  Set<String> build() {
-    try {
-      final v = ref.read(settingsBoxProvider).get(kNavGroupsCollapsed);
-      _stored = v is List ? {for (final x in v) x.toString()} : <String>{};
-    } catch (_) {
-      _stored = <String>{};
-    }
-    return {..._stored};
-  }
-
-  /// A user toggle: shown now, and remembered. A failed write leaves the
-  /// in-memory state as toggled.
-  void toggle(String group) {
-    final collapse = !state.contains(group);
-    state = collapse ? {...state, group} : ({...state}..remove(group));
-    _stored = collapse ? {..._stored, group} : ({..._stored}..remove(group));
-    try {
-      ref
-          .read(settingsBoxProvider)
-          .put(kNavGroupsCollapsed, _stored.toList()..sort())
-          // put is async: a rejected write must not escape either.
-          .catchError((Object _) {});
-    } catch (_) {/* in-memory state stays updated */}
-  }
-
-  /// Opens [group] for display only; not remembered.
-  void expand(String group) {
-    if (state.contains(group)) state = {...state}..remove(group);
-  }
-}
-
-final navCollapsedProvider =
-    NotifierProvider<NavCollapsedNotifier, Set<String>>(
-        NavCollapsedNotifier.new);
 
 /// [entries] split into their dropdown groups, in order; the pinned
 /// entries are left out and an empty group never appears.
@@ -161,7 +118,9 @@ class PosDrawer extends ConsumerStatefulWidget {
 }
 
 class _PosDrawerState extends ConsumerState<PosDrawer> {
-  bool _opened = false;
+  /// The one open group, if any. Lives only as long as the drawer is open:
+  /// every opening starts with all groups collapsed. Nothing is stored.
+  String? _open;
 
   @override
   Widget build(BuildContext context) {
@@ -172,21 +131,9 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
     final location = GoRouterState.of(context).uri.path;
     final entries = visibleNavEntries(ref.watch(featureFlagsProvider));
     final introSeen = ref.watch(featuresIntroSeenProvider);
-    final collapsed = ref.watch(navCollapsedProvider);
     final groups = navGroups(entries);
     final noMotion = MediaQuery.of(context).disableAnimations;
     final dur = noMotion ? Duration.zero : const Duration(milliseconds: 180);
-
-    // The group holding the current page opens once, when the drawer is.
-    if (!_opened) {
-      _opened = true;
-      final i = selectedNavIndex(entries, location);
-      final g = i == null ? null : entries[i].group;
-      if (g != null && collapsed.contains(g)) {
-        Future.microtask(
-            () => ref.read(navCollapsedProvider.notifier).expand(g));
-      }
-    }
 
     void go(NavEntry e) {
       Navigator.of(context).pop(); // close drawer
@@ -194,6 +141,7 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
     }
 
     final selected = selectedNavIndex(entries, location);
+    final current = selected == null ? null : entries[selected].group;
     Widget tile(NavEntry e, {bool indent = false}) => _NavTile(
           key: ValueKey('nav-${e.route}'),
           entry: e,
@@ -209,26 +157,42 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            InkWell(
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Open POS',
+              excludeSemantics: true,
               onTap: () {
                 Navigator.of(context).pop();
                 context.go('/pos');
               },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
+              child: InkWell(
+                key: const ValueKey('nav-header-logo'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.go('/pos');
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
+                  child: Image.asset(
+                    kNavLogoAsset,
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    cacheWidth:
+                        (44 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                    excludeFromSemantics: true,
+                  ),
                 ),
-                child: Icon(Icons.point_of_sale_rounded,
-                    color: cs.onPrimaryContainer, size: 24),
               ),
             ),
             const SizedBox(height: 12),
-            Text('POS',
-                style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            // The logo button above already reads "Open POS".
+            ExcludeSemantics(
+              child: Text('Open POS',
+                  style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            ),
             Text('Point of Sale',
                 style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           ],
@@ -243,9 +207,11 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
         _NavGroup(
           key: ValueKey('nav-group-$name'),
           name: name,
-          expanded: !collapsed.contains(name),
+          expanded: _open == name,
+          current: current == name,
           duration: dur,
-          onToggle: () => ref.read(navCollapsedProvider.notifier).toggle(name),
+          // Accordion: opening one group closes the other.
+          onToggle: () => setState(() => _open = _open == name ? null : name),
           children: [for (final e in items) tile(e)],
         ),
       const SizedBox(height: 16),
@@ -279,12 +245,16 @@ class _NavGroup extends StatelessWidget {
     super.key,
     required this.name,
     required this.expanded,
+    required this.current,
     required this.duration,
     required this.onToggle,
     required this.children,
   });
   final String name;
   final bool expanded;
+
+  /// The current screen is in this group (marked while collapsed).
+  final bool current;
   final Duration duration;
   final VoidCallback onToggle;
   final List<Widget> children;
@@ -293,6 +263,7 @@ class _NavGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final muted = t.colorScheme.onSurfaceVariant;
+    final marked = current && !expanded;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -300,7 +271,7 @@ class _NavGroup extends StatelessWidget {
           container: true,
           button: true,
           expanded: expanded,
-          label: name,
+          label: marked ? '$name, current section' : name,
           hint: expanded ? 'Collapse' : 'Expand',
           excludeSemantics: true,
           onTap: onToggle,
@@ -313,12 +284,23 @@ class _NavGroup extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
+                    if (marked)
+                      Container(
+                        key: ValueKey('nav-group-current-$name'),
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                            color: t.colorScheme.primary,
+                            shape: BoxShape.circle),
+                      ),
                     Expanded(
                       child: Text(
                         name.toUpperCase(),
                         style: t.textTheme.labelSmall?.copyWith(
-                          color: muted,
-                          fontWeight: FontWeight.w700,
+                          color: marked ? t.colorScheme.onSurface : muted,
+                          fontWeight:
+                              marked ? FontWeight.w800 : FontWeight.w700,
                           letterSpacing: 1.0,
                         ),
                       ),

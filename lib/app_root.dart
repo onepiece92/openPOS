@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import 'package:pos_app/app.dart';
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/product_taxes_live.dart';
 import 'package:pos_app/core/database/close_on_exit.dart';
 import 'package:pos_app/core/database/database_open_errors.dart';
 import 'package:pos_app/core/database/upgrade_progress.dart';
@@ -489,7 +490,10 @@ class AppRootState extends State<AppRoot> {
     await checkDatabaseFileBeforeOpen();
     final c = ProviderContainer();
     _container = c;
-    await c.read(databaseProvider).customSelect('SELECT 1').get();
+    final db = c.read(databaseProvider);
+    await db.customSelect('SELECT 1').get();
+    // A restored pre-1.3 backup has no flag: its dead rows go too.
+    await clearDeadProductTaxesOnce(db, Hive.box<dynamic>('settings'));
     // A restore puts new files in place; the iOS backup flag is per file.
     unawaited(excludeAppDataFromBackup());
   }
