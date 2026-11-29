@@ -85,7 +85,8 @@ Future<bool> finishPendingRestoreMerge(RestoreRecovery recovered) async {
       }
       final cloud = json['cloud'];
       if (cloud is Map) {
-        await cloudBackupKeysAfterRestore(Map<String, Object?>.from(cloud));
+        await cloudBackupKeysAfterRestore(Map<String, Object?>.from(cloud),
+            restored: recovered == RestoreRecovery.completed);
       }
     }
     f.deleteSync();

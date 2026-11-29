@@ -220,13 +220,6 @@ class CloudController extends ChangeNotifier {
   /// backup waits, and the screen asks "Restore your shop first?".
   bool get needsRestoreChoice => !deviceHasHistory && backups.isNotEmpty;
 
-  /// A cloud backup was handed to the app's restore.
-  Future<void> markRestored() async {
-    _history = true;
-    await status?.markDeviceHistory();
-    _notify();
-  }
-
   Future<void> renameDevice(String name) async {
     await device?.setName(name);
     _notify();
@@ -444,7 +437,8 @@ class CloudController extends ChangeNotifier {
   Future<bool> _keyMatches(KeyEnvelope? env) async {
     if (env == null) return false;
     final want = env.keyCheck;
-    if (want == null) return true; // an envelope from before key checks
+    // An envelope from before key checks ('' counts as none).
+    if (want == null || want.isEmpty) return true;
     return want == (_mkCheck ??= await keyCheckOf(_mk!));
   }
 
@@ -514,6 +508,9 @@ class CloudController extends ChangeNotifier {
         final out = File(
             p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}.opcb'));
         try {
+          // Local steps (snapshot, encrypt) read the shop's files: a
+          // restore waits for them to end rather than giving up.
+          uploadState.localStep = true;
           _progress('Making the backup', null);
           zip = await (includePhotos
               ? makeSnapshot(dir)
@@ -542,9 +539,11 @@ class CloudController extends ChangeNotifier {
               dest: out,
               masterKey: mk,
               kind: kind,
-              schemaVersion: schemaVersion);
+              schemaVersion: schemaVersion,
+              cancelled: () => uploadState.cancelRequested);
           await zip.delete();
           zip = null;
+          uploadState.localStep = false;
           _stopIfAsked();
           final Map<String, dynamic> t;
           try {

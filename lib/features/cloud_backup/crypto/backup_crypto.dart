@@ -220,6 +220,7 @@ class BackupCrypto {
     String kind = 'manual',
     int? schemaVersion,
     DateTime? now,
+    bool Function()? cancelled,
   }) async {
     final meta = BackupMeta(
       schemaVersion: schemaVersion,
@@ -230,8 +231,12 @@ class BackupCrypto {
     );
     final sink = dest.openWrite();
     try {
-      await sink.addStream(
-          encrypt(plain: src.openRead(), masterKey: masterKey, meta: meta));
+      // [cancelled] is checked between chunks: a stop lands within one.
+      await for (final c
+          in encrypt(plain: src.openRead(), masterKey: masterKey, meta: meta)) {
+        if (cancelled?.call() ?? false) throw CancelledException();
+        sink.add(c);
+      }
     } finally {
       await sink.close();
     }

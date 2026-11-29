@@ -394,7 +394,8 @@ class AppRootState extends State<AppRoot> {
           notice = 'Backup restored';
           await mergeReviewStateAfterRestore(reviewBefore); // never throws
           await mergeUsageAfterRestore(usageBefore); // never throws
-          await cloudBackupKeysAfterRestore(cloudBefore); // never throws
+          await cloudBackupKeysAfterRestore(cloudBefore,
+              restored: true); // never throws
           _container
               .read(usageCounterProvider)
               .record(UsageEvent.backupRestored);

@@ -15,6 +15,12 @@ class WrongSecretException extends CryptoException {
   WrongSecretException() : super('Wrong passphrase or recovery words.');
 }
 
+/// The work was asked to stop (Cloud backup switched off, a restore
+/// starting).
+class CancelledException extends CryptoException {
+  CancelledException() : super('The backup was stopped.');
+}
+
 /// The backup file is damaged, truncated or not an Open POS backup.
 class CorruptBackupException extends CryptoException {
   CorruptBackupException(super.message);

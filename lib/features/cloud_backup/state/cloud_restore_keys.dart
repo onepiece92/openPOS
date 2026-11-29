@@ -13,10 +13,12 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 /// way the usage counting switch is kept (usage_counter.dart).
 
 /// Set by the Cloud backup screen while a cloud backup is being restored:
-/// the restore then counts as this device's first cloud backup.
+/// once that restore is really in place, it counts as this device's
+/// history (see [cloudKeysAfterRestore]'s `restored`).
 bool cloudRestoreFromCloud = false;
 
 const _switchKey = '\u0000cloud_switch';
+const _fromCloudKey = '\u0000cloud_restore';
 
 /// This device's Cloud backup keys, read just before a restore swaps the
 /// files. Null when the settings box is not open.
@@ -28,20 +30,23 @@ Map<String, Object?>? cloudKeysBeforeRestore(Box<dynamic>? settings) {
         features is Map ? features[Feature.cloudBackup.name] as bool? : null,
     kCloudKeychainOwnedKey: settings.get(kCloudKeychainOwnedKey),
     for (final k in kCloudDeviceKeys) k: settings.get(k),
-    if (cloudRestoreFromCloud) kCloudDeviceHistoryKey: true,
-    if (cloudRestoreFromCloud) kCloudRestoreFirstKey: null,
+    _fromCloudKey: cloudRestoreFromCloud,
   };
 }
 
 /// Writes [before] back into the restored settings box: each key as it
 /// was on this device (deleted where it was absent), and the Cloud backup
-/// switch as it was. Returns whether the switch is on. Never throws.
+/// switch as it was. [restored]: the backup is in place (not rejected or
+/// rolled back); a cloud backup restored then marks this device's
+/// history. Returns whether the switch is on. Never throws.
 Future<bool> cloudKeysAfterRestore(
-    Box<dynamic>? settings, Map<String, Object?>? before) async {
+    Box<dynamic>? settings, Map<String, Object?>? before,
+    {bool restored = false}) async {
   if (settings == null || before == null || !settings.isOpen) return false;
   try {
+    final fromCloud = before[_fromCloudKey] == true;
     for (final e in before.entries) {
-      if (e.key == _switchKey) continue;
+      if (e.key == _switchKey || e.key == _fromCloudKey) continue;
       if (settings.get(e.key) == e.value) continue;
       e.value == null
           ? await settings.delete(e.key)
@@ -56,6 +61,10 @@ Future<bool> cloudKeysAfterRestore(
           ? map.remove(Feature.cloudBackup.name)
           : map[Feature.cloudBackup.name] = on;
       await settings.put(kFeaturesKey, map);
+    }
+    if (restored && fromCloud) {
+      await settings.put(kCloudDeviceHistoryKey, true);
+      await settings.delete(kCloudRestoreFirstKey);
     }
     return on == true;
   } catch (_) {

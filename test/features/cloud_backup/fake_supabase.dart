@@ -51,6 +51,9 @@ class FakeSupabase {
   /// The account's space (2 GiB, as the server).
   int quotaBytes = 2147483648;
 
+  /// Where download links point (null: the project itself).
+  String? downloadUrlBase;
+
   /// The next delete-backup fails as the server's does (500 db_error,
   /// nothing deleted, safe to retry).
   bool failNextDelete = false;
@@ -341,8 +344,8 @@ class FakeSupabase {
             if (row == null) return _err(404, 'not_found', 'Backup not found.');
             final obj = row['object_path'] ?? '$kFakeUserId/$dl.opcb';
             return _json({
-              'url':
-                  '$kFakeUrl/storage/v1/object/download/backups/$obj?token=signed',
+              'url': '${downloadUrlBase ?? kFakeUrl}'
+                  '/storage/v1/object/download/backups/$obj?token=signed',
               'expires_in': 60,
             });
           }

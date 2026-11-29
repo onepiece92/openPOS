@@ -153,20 +153,41 @@ class CloudUploadState extends ChangeNotifier {
     if (_running) _cancel = true;
   }
 
-  /// Asks a running upload to stop and waits (at most [timeout]) for it.
+  /// The upload is in a local step (snapshot or encrypt) that reads the
+  /// shop's files.
+  bool get localStep => _local;
+  set localStep(bool v) {
+    if (_local == v) return;
+    _local = v;
+    notifyListeners();
+  }
+
+  bool _local = false;
+
+  /// Asks a running upload to stop and waits for it to end. While it is in
+  /// a local step (snapshot, encrypt) this always waits for that step to
+  /// end, however long: a restore must never swap files under it. Once
+  /// only the network is left, it gives up after [timeout].
   Future<void> cancelAndWait(
       {Duration timeout = const Duration(seconds: 30)}) async {
     if (!_running) return;
     requestCancel();
     final done = Completer<void>();
+    var timedOut = false;
     void check() {
-      if (!_running && !done.isCompleted) done.complete();
+      if (done.isCompleted) return;
+      if (!_running || (timedOut && !_local)) done.complete();
     }
 
+    final timer = Timer(timeout, () {
+      timedOut = true;
+      check();
+    });
     addListener(check);
     try {
-      await done.future.timeout(timeout, onTimeout: () {});
+      await done.future;
     } finally {
+      timer.cancel();
       removeListener(check);
     }
   }
@@ -191,6 +212,7 @@ class CloudUploadState extends ChangeNotifier {
   void end() {
     _running = false;
     _cancel = false;
+    _local = false;
     phase = null;
     fraction = null;
     notifyListeners();

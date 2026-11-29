@@ -268,9 +268,16 @@ class SupabaseLite {
   Future<Uri> downloadUrl(String backupId) async {
     final j = await invoke('list-backups', {'download_id': backupId});
     final url = j['url'] as String;
-    return Uri.parse(url.startsWith('http')
+    final u = Uri.parse(url.startsWith('http')
         ? url
         : '${config.supabaseUrl}/storage/v1${url.startsWith('/') ? '' : '/'}$url');
+    // Only ever from the project itself.
+    final base = Uri.parse(config.supabaseUrl);
+    if (u.scheme != base.scheme || u.host != base.host || u.port != base.port) {
+      throw const CloudApiException(
+          502, 'bad_download_url', 'The download link was not valid.');
+    }
+    return u;
   }
 
   /// Streams a signed-URL download to [dest]; deletes the partial file on

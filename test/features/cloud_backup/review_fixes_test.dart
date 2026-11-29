@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show TableUpdate;
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,7 +15,10 @@ import 'package:http/http.dart' as http;
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
+import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
+import 'package:pos_app/features/cloud_backup/crypto/common_passwords_license.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/crypto/passphrase_strength.dart';
@@ -214,8 +218,8 @@ void main() {
     });
 
     test('a restored cloud backup counts as this device\'s history', () async {
+      await CloudStatusCache(settings).markDeviceHistory();
       harness(status: CloudStatusCache(settings));
-      await h.controller.markRestored();
       h.server.backups
           .add(otherDeviceBackup('b0000001-0000-0000-0000-000000000000'));
       expect(h.controller.needsRestoreChoice, isFalse);
@@ -450,15 +454,47 @@ void main() {
       await h.controller.start();
       final run = h.controller.backUpNow();
       expect(h.uploadState.running, isTrue);
-      final stop = h.uploadState.cancelAndWait();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(h.uploadState.localStep, isTrue, reason: 'in the snapshot');
+      // A short give-up time does not apply to a local step: a restore
+      // never swaps files under a running snapshot.
+      final stop = h.uploadState
+          .cancelAndWait(timeout: const Duration(milliseconds: 20));
       var stopped = false;
       unawaited(stop.then((_) => stopped = true));
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-      expect(stopped, isFalse, reason: 'waits for the upload to end');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(stopped, isFalse, reason: 'waits for the snapshot to end');
       gate.complete();
       expect(await run, isFalse);
       await stop;
       expect(h.server.uploadKinds, isEmpty, reason: 'stopped before begin');
+      expect(h.uploadState.localStep, isFalse);
+    });
+
+    test(
+        'cancelAndWait gives up after the timeout once only the network '
+        'is left', () async {
+      final s = CloudUploadState()..tryBegin();
+      final t = Stopwatch()..start();
+      await s.cancelAndWait(timeout: const Duration(milliseconds: 30));
+      expect(t.elapsedMilliseconds, lessThan(1000));
+      expect(s.cancelRequested, isTrue);
+    });
+
+    test('encrypting stops between chunks when asked', () async {
+      final dir = Directory.systemTemp.createTempSync('cloud_enc_stop');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final src = File('${dir.path}/z.zip')
+        ..writeAsBytesSync(List.filled(64 * 1024 * 8, 1));
+      var chunks = 0;
+      await expectLater(
+          const BackupCrypto().encryptFile(
+              src: src,
+              dest: File('${dir.path}/z.opcb'),
+              masterKey: randomBytes(32),
+              cancelled: () => ++chunks > 2),
+          throwsA(isA<CancelledException>()));
+      expect(chunks, 3);
     });
   });
 
@@ -636,12 +672,28 @@ void main() {
       expect(f['tips'], isFalse, reason: 'other switches are the backup\'s');
     });
 
-    test('a cloud restore marks this device\'s history', () async {
+    test('a cloud restore marks history only once it is really in place',
+        () async {
       cloudRestoreFromCloud = true;
       addTearDown(() => cloudRestoreFromCloud = false);
+      await settings.put(kCloudRestoreFirstKey, true);
       final before = cloudKeysBeforeRestore(settings);
+      expect(settings.get(kCloudDeviceHistoryKey), isNull,
+          reason: 'nothing written before the swap');
+      // Rolled back (or rejected): no history.
       await cloudKeysAfterRestore(settings, before);
+      expect(settings.get(kCloudDeviceHistoryKey), isNull);
+      expect(settings.get(kCloudRestoreFirstKey), isTrue);
+      // Restored.
+      await cloudKeysAfterRestore(settings, before, restored: true);
       expect(settings.get(kCloudDeviceHistoryKey), isTrue);
+      expect(settings.get(kCloudRestoreFirstKey), isNull);
+    });
+
+    test('a restore from a file never counts as cloud history', () async {
+      final before = cloudKeysBeforeRestore(settings);
+      await cloudKeysAfterRestore(settings, before, restored: true);
+      expect(settings.get(kCloudDeviceHistoryKey), isNull);
     });
 
     test('switch off after the restore: the iOS request is withdrawn',
@@ -752,6 +804,64 @@ void main() {
               .widget<TextField>(find.byKey(const ValueKey('key-pass')))
               .enableSuggestions,
           isFalse);
+    });
+  });
+
+  group('security Lows', () {
+    test('an empty key_check counts as none, not a mismatch', () async {
+      final k = await const KeyManager()
+          .createKeys('a good passphrase', params: KdfParams.testing);
+      final env =
+          KeyEnvelope.fromJson({...k.envelope.toJson(), 'key_check': ''});
+      expect(
+          await const KeyManager()
+              .unlockWithPassphrase(env, 'a good passphrase'),
+          k.masterKey);
+      harness();
+      h.server.envelope = {
+        'user_id': kFakeUserId,
+        ...k.envelope.toJson(),
+        'key_check': '',
+      };
+      await h.signedInWithKey(k.masterKey);
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.ready, reason: 'key kept');
+    });
+
+    test('a download link off the project host is refused', () async {
+      harness();
+      final k = await keysOnServer(h);
+      await h.signedInWithKey(k.masterKey);
+      await h.controller.start();
+      await h.controller.backUpNow();
+      h.server.downloadUrlBase = 'https://evil.example.com';
+      await expectLater(
+          h.api.downloadUrl(h.controller.backups.single.id),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', 'bad_download_url')));
+      h.server.downloadUrlBase = '$kFakeUrl:8443';
+      await expectLater(h.api.downloadUrl(h.controller.backups.single.id),
+          throwsA(isA<CloudApiException>()));
+      h.server.downloadUrlBase = null;
+      expect((await h.api.downloadUrl(h.controller.backups.single.id)).host,
+          'ref.supabase.co');
+    });
+
+    test('the SecLists notice is registered in the cloud build', () async {
+      debugCloudBuildOverride = true;
+      addTearDown(() => debugCloudBuildOverride = null);
+      cloudBackupHost(child: const SizedBox());
+      final licenses = await LicenseRegistry.licenses.toList();
+      final entry =
+          licenses.where((l) => l.packages.contains(kSecListsPackage)).toList();
+      expect(entry, hasLength(1));
+      cloudBackupHost(child: const SizedBox()); // once only
+      expect(
+          (await LicenseRegistry.licenses.toList())
+              .where((l) => l.packages.contains(kSecListsPackage)),
+          hasLength(1));
+      expect(entry.single.paragraphs.map((p) => p.text).join('\n'),
+          contains('Copyright (c) 2018 Daniel Miessler'));
     });
   });
 

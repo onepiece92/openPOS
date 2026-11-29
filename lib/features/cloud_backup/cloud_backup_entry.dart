@@ -20,6 +20,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/build_flags.dart';
+import 'package:pos_app/features/cloud_backup/crypto/common_passwords_license.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
@@ -71,7 +72,10 @@ Widget cloudBackupStatusButton() {
 /// back to the front when the last cloud backup is a day old, and when iOS
 /// wakes the app for its background task. Otherwise it is just [child].
 Widget cloudBackupHost({required Widget child}) {
-  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return child;
+  if (kCloudCodeCompiledOut || !isCloudBuild) return child;
+  // The cloud build bundles the SecLists password list: its notice.
+  registerCloudLicenses();
+  if (!cloudBackupAvailable) return child;
   return _Host(child: child);
 }
 
@@ -245,13 +249,16 @@ Map<String, Object?>? cloudBackupKeysBeforeRestore() {
 
 /// Puts this device's Cloud backup keys back after a restore (or its
 /// rollback), and withdraws the iOS background request when the switch
-/// ends up off. Never throws.
-Future<void> cloudBackupKeysAfterRestore(Map<String, Object?>? before) async {
+/// ends up off. [restored]: the backup really is in place now (not rolled
+/// back); only then does a cloud restore count as this device's history.
+/// Never throws.
+Future<void> cloudBackupKeysAfterRestore(Map<String, Object?>? before,
+    {bool restored = false}) async {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
   if (before == null) return;
   final on = await cloudKeysAfterRestore(
-      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null,
-      before);
+      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null, before,
+      restored: restored);
   if (!on) await cloudBackgroundScheduler.cancel();
 }
 

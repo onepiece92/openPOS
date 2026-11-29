@@ -166,7 +166,8 @@ class KeyManager {
 
   static Future<Uint8List> _checked(KeyEnvelope env, Uint8List mk) async {
     final kcv = env.keyCheck;
-    if (kcv != null && await keyCheckOf(mk) != kcv) {
+    // '' is "no check value" (as null), never a mismatch.
+    if (kcv != null && kcv.isNotEmpty && await keyCheckOf(mk) != kcv) {
       throw WrongSecretException();
     }
     return mk;
