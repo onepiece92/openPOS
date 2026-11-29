@@ -88,7 +88,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 case 'customers':
                   await context.push('/customers');
                 case 'clear_cart':
-                  clearCartWithUndo(context, ref);
+                  await clearCartWithUndo(context, ref);
               }
             },
             itemBuilder: (_) {

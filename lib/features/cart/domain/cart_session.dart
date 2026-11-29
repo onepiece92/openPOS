@@ -33,6 +33,7 @@ class CartSession {
   bool get isEditingHeldTicket => heldTicketId != null;
 
   CartSession copyWith({
+    String? ticketNumber,
     String? heldTicketId,
     int? customerId,
     int? tableId,
@@ -45,7 +46,7 @@ class CartSession {
     bool clearTable = false,
   }) =>
       CartSession(
-        ticketNumber: ticketNumber,
+        ticketNumber: ticketNumber ?? this.ticketNumber,
         openedAt: openedAt,
         heldTicketId:
             clearHeldTicket ? null : (heldTicketId ?? this.heldTicketId),

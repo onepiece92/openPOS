@@ -22,6 +22,9 @@ class SuggestField extends StatefulWidget {
     this.validator,
     this.onChanged,
     this.showUseChip,
+    this.autofocus = false,
+    this.onFieldSubmitted,
+    this.textInputAction,
   });
 
   final TextEditingController controller;
@@ -37,6 +40,9 @@ class SuggestField extends StatefulWidget {
 
   /// Overrides the touch-platform check for the "Use" chip.
   final bool? showUseChip;
+  final bool autofocus;
+  final ValueChanged<String>? onFieldSubmitted;
+  final TextInputAction? textInputAction;
 
   @override
   State<SuggestField> createState() => _SuggestFieldState();
@@ -128,6 +134,9 @@ class _SuggestFieldState extends State<SuggestField> {
             child: TextFormField(
               controller: widget.controller,
               focusNode: _focus,
+              autofocus: widget.autofocus,
+              onFieldSubmitted: widget.onFieldSubmitted,
+              textInputAction: widget.textInputAction,
               keyboardType: widget.keyboardType,
               inputFormatters: widget.inputFormatters,
               textCapitalization: widget.textCapitalization,

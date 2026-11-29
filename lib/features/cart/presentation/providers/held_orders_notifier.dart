@@ -20,6 +20,19 @@ import 'package:pos_app/features/usage/domain/usage_event.dart';
 export 'package:pos_app/features/cart/data/ticket_sequence.dart'
     show heldOrdersBoxProvider;
 
+/// Longest hand-picked ticket name.
+const kTicketNameMax = 30;
+
+/// [name] trimmed and cut to [kTicketNameMax] characters; null when empty.
+String? cleanTicketName(String? name) {
+  final t = name?.trim() ?? '';
+  if (t.isEmpty) return null;
+  final runes = t.runes.toList();
+  return runes.length <= kTicketNameMax
+      ? t
+      : String.fromCharCodes(runes.take(kTicketNameMax)).trimRight();
+}
+
 // ── Notifier ──────────────────────────────────────────────────────────────────
 
 class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
@@ -237,12 +250,14 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
     // never reissued. A clock-derived key collides when two tickets are saved
     // inside the same millisecond, silently overwriting the first.
     final id = ticketNumber;
+    final auto = customerName ?? 'Ticket $ticketNumber';
     final ticket = HeldOrder(
+      customLabel: label != null && label != auto,
       id: id,
       ticketNumber: ticketNumber,
       // Derived from the ticket's own number, never from the list length —
       // a length-based counter reuses numbers as soon as one is archived.
-      label: label ?? customerName ?? 'Ticket $ticketNumber',
+      label: label ?? auto,
       createdAt: now,
       items: items,
       customerName: customerName,
@@ -271,17 +286,19 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
     bool orderDiscountIsPercent = false,
     bool taxEnabled = true,
     List<int>? taxRateIds,
+    String? label,
   }) {
     // From the box, not the list: a ticket being paid is not listed.
     final existing = _ticket(id) ?? state.firstWhere((t) => t.id == id);
-    // Auto-labelled tickets follow their customer; hand-picked labels stick.
-    final wasAutoLabelled = existing.label == existing.customerName;
+    // An automatic label follows the customer both ways (added: their name;
+    // removed: "Ticket N"); a hand-picked one never changes by itself.
+    final auto = customerName ?? 'Ticket ${existing.ticketNumber}';
+    final custom = label != null ? label != auto : existing.customLabel;
     final updated = HeldOrder(
       id: existing.id,
       ticketNumber: existing.ticketNumber,
-      label: wasAutoLabelled && customerName != null
-          ? customerName
-          : existing.label,
+      customLabel: custom,
+      label: label ?? (custom ? existing.label : auto),
       createdAt: existing.createdAt,
       items: items,
       customerName: customerName,
@@ -301,7 +318,12 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
   /// Saves the current cart + session state as a ticket in one call. Updates
   /// the ticket the cart was resumed from when there is one, otherwise mints
   /// a new ticket off the persisted counter.
-  HeldOrder holdCurrentCart() {
+  ///
+  /// [name] is an optional hand-picked label (see [cleanTicketName]); empty
+  /// or null keeps today's rule: the ticket's existing label, else the
+  /// customer's name, else "Ticket N".
+  HeldOrder holdCurrentCart({String? name}) {
+    final label = cleanTicketName(name);
     final cart = ref.read(cartProvider);
     final session = ref.read(cartSessionProvider);
     final existingId = session.heldTicketId;
@@ -326,10 +348,12 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
         orderDiscountIsPercent: session.orderDiscountIsPercent,
         taxEnabled: session.taxEnabled,
         taxRateIds: taxRateIds,
+        label: label,
       );
     } else {
       held = hold(
         cart,
+        label: label,
         ticketNumber: session.ticketNumber,
         customerName: customerName,
         customerId: session.customerId,
@@ -343,6 +367,48 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
     // Counted only once the ticket is saved (update/hold threw otherwise).
     ref.read(usageCounterProvider).record(UsageEvent.ticketHeld);
     return held;
+  }
+
+  /// The label holding the current cart would give with no name typed: the
+  /// label of the ticket the cart was resumed from, else the customer's
+  /// name, else "Ticket N". Shown as the suggestion in the hold dialog.
+  String suggestedLabel() {
+    final session = ref.read(cartSessionProvider);
+    final id = session.heldTicketId;
+    final existing = id == null ? null : _ticket(id);
+    if (existing != null) return existing.label;
+    final customer = ref.read(featureOnProvider(Feature.customers))
+        ? ref.read(cartCustomerNameProvider)
+        : null;
+    return customer ?? 'Ticket ${session.ticketNumber}';
+  }
+
+  /// The label a ticket gets when no name is picked.
+  static String autoLabelOf(HeldOrder t) =>
+      t.customerName ?? 'Ticket ${t.ticketNumber}';
+
+  /// Renames ticket [id]: [name] trimmed and cut to [kTicketNameMax]; empty
+  /// goes back to the automatic label. Returns the saved ticket, or null
+  /// when it is gone or being paid.
+  HeldOrder? rename(String id, String name) {
+    final existing = _ticket(id);
+    if (existing == null || !isResumable(id)) return null;
+    final picked = cleanTicketName(name);
+    final auto = autoLabelOf(existing);
+    final renamed = existing.copyWith(
+        label: picked ?? auto, customLabel: picked != null && picked != auto);
+    _write(renamed);
+    state = _loadAll();
+    return renamed;
+  }
+
+  /// Puts back a ticket that "Delete" in the Clear dialog removed (Undo).
+  /// Refused for a ticket that was sold meanwhile, or is stored again.
+  bool restoreDeleted(HeldOrder ticket) {
+    if (_sold.contains(ticket.id) || _box.containsKey(ticket.id)) return false;
+    _write(ticket);
+    state = _loadAll();
+    return true;
   }
 
   /// Checks [ticket] against the database before it is resumed, in one
@@ -443,6 +509,12 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
 
   /// Whether ticket [id] is still stored and not being (or already) paid:
   /// a cart may be bound to it again.
+  /// Whether ticket [id] is in the box (it may be marked as being paid).
+  bool isStored(String id) => _box.containsKey(id);
+
+  /// Whether ticket [id] was deleted by this run because its sale is saved.
+  bool wasSold(String id) => _sold.contains(id);
+
   bool isResumable(String id) =>
       _box.containsKey(id) && _raw(id)?[_kPayingField] == null;
 
