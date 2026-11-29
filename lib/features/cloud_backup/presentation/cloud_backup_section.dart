@@ -406,7 +406,7 @@ class _RenameDialogState extends State<_RenameDialog> {
           autofocus: true,
           maxLength: kCloudDeviceNameMax,
           decoration: const InputDecoration(
-              helperText: 'Shown next to this device\'s cloud backups'),
+              helperText: 'Shown only to you, e.g. Front counter'),
         ),
         actions: [
           TextButton(
