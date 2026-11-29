@@ -52,6 +52,12 @@ class CartSessionNotifier extends Notifier<CartSession> {
   /// "Undo" on Clear cart. No counter value is consumed.
   void restore(CartSession session) => state = session;
 
+  /// Like [restore], but the cart is no longer bound to its held ticket, so
+  /// it takes a fresh number off the counter: the old number belongs to a
+  /// ticket that is kept, gone or sold, and is never reused.
+  void restoreUnlinked(CartSession session) => state = session.copyWith(
+      clearHeldTicket: true, ticketNumber: _nextTicketNumber());
+
   /// Rebinds the cart to an existing held ticket, adopting its number and
   /// metadata so a later save updates that ticket rather than minting a new
   /// one. No counter value is consumed — the ticket already owns its number.
@@ -275,9 +281,13 @@ class CartNotifier extends Notifier<List<CartItem>> {
 
   /// Puts back exactly the cart [s] was taken from, replacing what is in
   /// the cart now.
-  void restoreSnapshot(CartSnapshot s) {
+  ///
+  /// With [unlink] the cart comes back without its held ticket (which is
+  /// gone, sold or being paid) and with a fresh ticket number.
+  void restoreSnapshot(CartSnapshot s, {bool unlink = false}) {
     state = [...s.items];
-    ref.read(cartSessionProvider.notifier).restore(s.session);
+    final session = ref.read(cartSessionProvider.notifier);
+    unlink ? session.restoreUnlinked(s.session) : session.restore(s.session);
     ref.read(selectedTaxRatesProvider.notifier).restore(s.taxRateIds);
   }
 
@@ -292,11 +302,6 @@ class CartSnapshot {
   final CartSession session;
   final List<int> taxRateIds;
 
-  /// The same cart, no longer bound to its held ticket.
-  CartSnapshot withoutHeldTicket() => CartSnapshot(
-      items: items,
-      session: session.copyWith(clearHeldTicket: true),
-      taxRateIds: taxRateIds);
 }
 
 final cartProvider =

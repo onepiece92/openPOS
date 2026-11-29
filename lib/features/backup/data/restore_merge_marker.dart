@@ -5,6 +5,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupKeysAfterRestore;
 import 'package:pos_app/features/review/data/review_state_store.dart';
 import 'package:pos_app/features/review/domain/review_policy.dart';
 import 'package:pos_app/features/usage/data/usage_counter.dart';
@@ -30,15 +32,21 @@ File? _markerFile() {
 }
 
 /// Written synchronously by `AppRoot.restoreFrom` before the stores close.
-/// Never throws.
-void writeRestoreMergeMarker(ReviewState? review, UsageSnapshot? usage) {
+/// [cloud] is this device's Cloud backup keys (device id and name, status,
+/// switch; see cloudBackupKeysBeforeRestore), so a kill mid-restore cannot
+/// leave the backup's device identity in place. Never throws.
+void writeRestoreMergeMarker(ReviewState? review, UsageSnapshot? usage,
+    [Map<String, Object?>? cloud]) {
   try {
     final f = _markerFile();
-    if (f == null || (review == null && usage == null)) return;
+    if (f == null || (review == null && usage == null && cloud == null)) {
+      return;
+    }
     f.writeAsStringSync(
         jsonEncode({
           if (review != null) 'review': _reviewToJson(review),
           if (usage != null) 'usage': _usageToJson(usage),
+          if (cloud != null) 'cloud': cloud,
         }),
         flush: true);
   } catch (_) {/* best effort */}
@@ -74,6 +82,11 @@ Future<bool> finishPendingRestoreMerge(RestoreRecovery recovered) async {
           await Hive.openBox<dynamic>(kUsageBoxName, path: p.dirname(f.path));
         }
         await mergeUsageAfterRestore(usage);
+      }
+      final cloud = json['cloud'];
+      if (cloud is Map) {
+        await cloudBackupKeysAfterRestore(Map<String, Object?>.from(cloud),
+            restored: recovered == RestoreRecovery.completed);
       }
     }
     f.deleteSync();

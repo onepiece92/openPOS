@@ -232,14 +232,16 @@ void main() {
       final c = container();
       await c.read(onboardingNotifierProvider.notifier).skip();
       expect(box.get(kOnboardingCompleteKeyForTest), isTrue);
-      // Every feature that existed before Tips is on; Tips and End-of-day
-      // close stay off.
+      // Every feature that existed before Tips is on; Tips, End-of-day
+      // close and Cloud backup stay off.
       expect(stored()['tips'], isFalse);
       expect(stored()['endOfDay'], isFalse);
+      expect(stored()['cloudBackup'], isFalse);
       expect(
         {
           for (final e in stored().entries)
-            if (e.key != 'tips' && e.key != 'endOfDay') e.value,
+            if (!const {'tips', 'endOfDay', 'cloudBackup'}.contains(e.key))
+              e.value,
         },
         {true},
       );

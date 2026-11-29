@@ -17,6 +17,8 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/features/cart/data/ticket_sequence.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show eraseCloudBackupLocalState;
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 
 /// Factory Reset's confirm dialog: exactly what goes and what stays.
@@ -201,6 +203,7 @@ enum FactoryResetStep {
   receiptsDeleted,
   brokenCopiesDeleted,
   tempFilesDeleted,
+  cloudSignInErased,
   backupsDeleted,
   settingsCleared,
 }
@@ -330,6 +333,9 @@ const kResetKeptNotice = 'Your data was kept. Nothing was erased.';
 /// 4. when [temp] is given, the shared-file leftovers in it: the share
 ///    folder, share_plus's copies and backup working files
 ///    ([sweepTempLeftovers]) — copies of the shop's data;
+/// 4b. [eraseCloud]: Cloud backup's sign-in, cached key and pending
+///    uploads on this device (a no-op without Cloud backup; server data
+///    is never touched);
 /// 5. only when the user chose "Delete my backups too"
 ///    ([resetDeletesBackups], read from [settings]) and [backups] is given:
 ///    the whole backups folder (automatic backups and any other backup the
@@ -355,6 +361,7 @@ Future<void> eraseLocalStores({
   File? database,
   Directory? temp,
   Directory? backups,
+  Future<void> Function() eraseCloud = eraseCloudBackupLocalState,
   FactoryResetStepHook? afterStep,
 }) async {
   await clearHeldTicketsKeepingCounter(heldOrders);
@@ -375,6 +382,8 @@ Future<void> eraseLocalStores({
   // files a kill left behind. Never anything in the backups folder.
   if (temp != null) await sweepTempLeftovers(temp, sharePlusCache: true);
   afterStep?.call(FactoryResetStep.tempFilesDeleted);
+  await eraseCloud();
+  afterStep?.call(FactoryResetStep.cloudSignInErased);
   // Kept unless the user asked for them to go (the default keeps them).
   // A backup that will not go does not stop the reset (it would loop on
   // the error screen): the rest is finished and the user is told.

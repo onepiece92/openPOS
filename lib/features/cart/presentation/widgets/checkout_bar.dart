@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
-import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
+import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
 
 // ─── Checkout bar (bottomNavigationBar slot) ──────────────────────────────────
 
@@ -39,16 +39,24 @@ class CheckoutBar extends ConsumerWidget {
         children: [
           // ── Save as ticket ─────────────────────────────────────────
           if (held) ...[
-            SizedBox(
-              key: const ValueKey('checkout-save'),
-              height: 56,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  ref.read(heldOrdersProvider.notifier).holdCurrentCart();
-                  ref.read(cartProvider.notifier).clear();
-                },
-                icon: const Icon(Icons.pause_circle_outline_rounded, size: 18),
-                label: const Text('Save'),
+            Semantics(
+              hint: 'Saves the ticket. Long press to name it first.',
+              child: GestureDetector(
+                // Right-click on desktop.
+                onSecondaryTap: () =>
+                    saveCartAsTicket(context, ref, askName: true),
+                child: SizedBox(
+                  key: const ValueKey('checkout-save'),
+                  height: 56,
+                  child: OutlinedButton.icon(
+                    onPressed: () => saveCartAsTicket(context, ref),
+                    onLongPress: () =>
+                        saveCartAsTicket(context, ref, askName: true),
+                    icon: const Icon(Icons.pause_circle_outline_rounded,
+                        size: 18),
+                    label: const Text('Save'),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),

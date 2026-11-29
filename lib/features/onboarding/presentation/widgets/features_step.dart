@@ -53,7 +53,7 @@ class FeaturesStep extends StatelessWidget {
             child: const Text(kStartMinimal),
           ),
         ),
-        for (final f in Feature.values)
+        for (final f in Feature.shown)
           Builder(builder: (_) {
             final p = f.parent;
             final blocked = p != null && !on(p);

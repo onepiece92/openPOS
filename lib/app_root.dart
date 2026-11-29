@@ -25,6 +25,12 @@ import 'package:pos_app/features/backup/data/open_failure_recovery.dart';
 import 'package:pos_app/features/backup/data/restore_merge_marker.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show
+        cloudBackupKeysAfterRestore,
+        cloudBackupKeysBeforeRestore,
+        cloudBackupStopUpload,
+        eraseCloudBackupLocalState;
 import 'package:pos_app/features/help/support_contact.dart';
 import 'package:pos_app/features/review/data/review_state_store.dart';
 import 'package:pos_app/features/settings/data/factory_reset.dart';
@@ -319,6 +325,9 @@ class AppRootState extends State<AppRoot> {
         countingOn: _container
             .read(featureFlagsProvider)
             .stored(Feature.usageCounting));
+    // Cloud backup's own state (device id, sign-in bookkeeping, switch)
+    // belongs to this device, not the backup: kept like the switch above.
+    final cloudBefore = cloudBackupKeysBeforeRestore();
     // Resolve paths while Hive is still open (box.path needs an open box).
     final dbPath = (await databaseFile()).path;
     final hiveFiles = snapshotHiveBoxFiles();
@@ -331,7 +340,7 @@ class AppRootState extends State<AppRoot> {
     // Kept on disk until the merge has run: a restore that ends on the
     // error screen (and maybe a kill) finishes it later, see _retryOpen
     // and startUp.
-    writeRestoreMergeMarker(reviewBefore, usageBefore);
+    writeRestoreMergeMarker(reviewBefore, usageBefore, cloudBefore);
 
     // 1. Unmount the app tree so no widget can issue queries mid-swap.
     setState(() {
@@ -348,6 +357,9 @@ class AppRootState extends State<AppRoot> {
       // container; let it finish before that container is torn down.
       final inFlight = _autoBackupRun;
       if (inFlight != null) await inFlight;
+      // A cloud upload reads the same files: stopped (and its server
+      // session aborted) before they are swapped.
+      await cloudBackupStopUpload(_container);
       await WidgetsBinding.instance.endOfFrame;
 
       // 2. Release both stores. If that fails, nothing on disk is touched.
@@ -382,6 +394,8 @@ class AppRootState extends State<AppRoot> {
           notice = 'Backup restored';
           await mergeReviewStateAfterRestore(reviewBefore); // never throws
           await mergeUsageAfterRestore(usageBefore); // never throws
+          await cloudBackupKeysAfterRestore(cloudBefore,
+              restored: true); // never throws
           _container
               .read(usageCounterProvider)
               .record(UsageEvent.backupRestored);
@@ -398,6 +412,7 @@ class AppRootState extends State<AppRoot> {
           // Back on the old box: the merge finds nothing to change.
           await mergeReviewStateAfterRestore(reviewBefore);
           await mergeUsageAfterRestore(usageBefore);
+          await cloudBackupKeysAfterRestore(cloudBefore);
         } catch (e) {
           error = e;
           debugPrint('Restore rejected: $e');
@@ -537,6 +552,7 @@ class AppRootState extends State<AppRoot> {
     try {
       final inFlight = _autoBackupRun;
       if (inFlight != null) await inFlight;
+      await cloudBackupStopUpload(_container);
       await WidgetsBinding.instance.endOfFrame;
       final old = _container;
       final outcome = await runFactoryReset(
@@ -802,6 +818,9 @@ class AppRootState extends State<AppRoot> {
     Object? error;
     try {
       await _dropFailedContainer();
+      // Cloud backup's sign-in, cached key and pending uploads belong to
+      // the shop being set aside (a no-op without Cloud backup).
+      await eraseCloudBackupLocalState();
       await setAsideDatabaseFile(await databaseFile(), DateTime.now());
       // Created directly: checkDatabaseFileBeforeOpen would (rightly)
       // refuse a missing file under a finished onboarding.

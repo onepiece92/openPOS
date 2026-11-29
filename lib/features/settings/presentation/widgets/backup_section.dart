@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/presentation/backup_screen.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 
 // ── Backup & Restore ──────────────────────────────────────────────────────────
 
@@ -36,6 +37,8 @@ class BackupSection extends StatelessWidget {
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           const AutoBackupRow(),
+          // Nothing unless a cloud build on iOS with Cloud backup on.
+          cloudBackupSettingsRow(),
         ],
       ),
     );

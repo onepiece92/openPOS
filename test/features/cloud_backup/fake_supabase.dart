@@ -1,0 +1,509 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show SocketException;
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/envelope.dart'
+    show keyCheckOf;
+import 'package:pos_app/features/cloud_backup/data/billing.dart';
+import 'package:pos_app/features/cloud_backup/data/models.dart';
+
+const kFakeUrl = 'https://ref.supabase.co';
+const kFakeConfig = CloudConfig(supabaseUrl: kFakeUrl, anonKey: 'anon-key');
+const kFakeUserId = '11111111-2222-3333-4444-555555555555';
+
+/// An in-memory stand-in for the Supabase project, speaking the same HTTP
+/// as the real one for every call Cloud backup makes. No socket is opened:
+/// it is an `http` [MockClient].
+class FakeSupabase {
+  FakeSupabase({this.access = 'upload'});
+
+  /// What `my_access()` answers.
+  String access;
+  Map<String, dynamic>? envelope;
+  final backups = <Map<String, dynamic>>[];
+  final objects = <String, Uint8List>{};
+  final requests = <http.BaseRequest>[];
+  final sentCodes = <String>[];
+  String code = '123456';
+  int tokenSerial = 0;
+  int refreshes = 0;
+  int verifyPurchases = 0;
+  final verifyBodies = <Map<String, dynamic>>[];
+  bool deleted = false;
+
+  /// No connection: every request fails as a socket error would.
+  bool offline = false;
+
+  /// The `kind` of every begin-upload, in order.
+  final uploadKinds = <String>[];
+
+  /// Every begin-upload body, in order.
+  final beginBodies = <Map<String, dynamic>>[];
+
+  /// abort-upload calls, by upload id.
+  final aborted = <String>[];
+
+  /// The account's space (2 GiB, as the server).
+  int quotaBytes = 2147483648;
+
+  /// Where download links point (null: the project itself).
+  String? downloadUrlBase;
+
+  /// The next delete-backup fails as the server's does (500 db_error,
+  /// nothing deleted, safe to retry).
+  bool failNextDelete = false;
+
+  /// TUS: the next upload-create fails (500).
+  bool failTusCreate = false;
+
+  /// Called when a TUS upload is created (before any chunk).
+  void Function()? onTusCreate;
+
+  /// The server's clock for pending-session expiry.
+  DateTime Function() now = DateTime.now;
+
+  int get usageBytes =>
+      backups.fold(0, (n, b) => n + (b['size_bytes'] as num).toInt());
+
+  /// When set, the next authed request answers 401 (an expired token the
+  /// client must refresh).
+  bool expireNextToken = false;
+
+  /// delete-account needs a sign-in after the last code was sent for it.
+  bool _freshSignIn = false;
+  String? _validToken;
+  String? _refreshToken;
+  final _tus = <String, BytesBuilder>{};
+  final _tusTarget = <String, String>{};
+  final _pending = <String, String>{}; // backup id -> object path
+  final _pendingMeta = <String, Map<String, dynamic>>{};
+  final _finished = <String>{};
+
+  int get count => requests.length;
+  List<String> get paths =>
+      [for (final r in requests) '${r.method} ${r.url.path}'];
+
+  late final MockClient client = MockClient(_handle);
+
+  http.Response _json(Object body, [int status = 200]) =>
+      http.Response(jsonEncode(body), status,
+          headers: {'content-type': 'application/json'});
+
+  http.Response _err(int status, String code, String message) =>
+      _json({'error': code, 'message': message}, status);
+
+  Map<String, dynamic> _session() {
+    tokenSerial++;
+    _validToken = 'access-$tokenSerial';
+    _refreshToken = 'refresh-$tokenSerial';
+    return {
+      'access_token': _validToken,
+      'refresh_token': _refreshToken,
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'user': {'id': kFakeUserId, 'email': 'shop@example.com'},
+    };
+  }
+
+  Future<http.Response> _handle(http.Request r) async {
+    requests.add(r);
+    if (offline) throw const SocketException('Network is unreachable');
+    final path = r.url.path;
+    // A signed URL is its own authorisation; everything else needs the key.
+    if (!path.startsWith('/storage/v1/object/download/') &&
+        r.headers['apikey'] != kFakeConfig.anonKey) {
+      return _err(401, 'no_api_key', 'No API key.');
+    }
+    Map<String, dynamic> body() => r.body.isEmpty
+        ? const {}
+        : Map<String, dynamic>.from(jsonDecode(r.body) as Map);
+
+    // ── auth (no user token needed) ──
+    if (path == '/auth/v1/otp') {
+      sentCodes.add(body()['email'] as String);
+      _freshSignIn = false;
+      return _json({});
+    }
+    if (path == '/auth/v1/verify') {
+      if (body()['token'] != code) {
+        return _json({
+          'error_code': 'otp_expired',
+          'msg': 'Token has expired or is invalid'
+        }, 403);
+      }
+      _freshSignIn = true;
+      return _json(_session());
+    }
+    if (path == '/auth/v1/token') {
+      if (body()['refresh_token'] != _refreshToken) {
+        return _json({
+          'error_code': 'refresh_token_not_found',
+          'msg': 'Invalid Refresh Token'
+        }, 400);
+      }
+      refreshes++;
+      return _json(_session());
+    }
+
+    // ── TUS (storage host) ──
+    if (r.url.host == 'ref.storage.supabase.co') {
+      if (!_authOk(r)) return _err(401, 'unauthorized', 'Bad token.');
+      if (r.method == 'POST') {
+        if (failTusCreate) {
+          failTusCreate = false;
+          return http.Response('', 500);
+        }
+        onTusCreate?.call();
+        final meta = _tusMeta(r.headers['Upload-Metadata']!);
+        final id = 'up${_tus.length}';
+        _tus[id] = BytesBuilder();
+        _tusTarget[id] = meta['objectName']!;
+        return http.Response('', 201,
+            headers: {'location': '/storage/v1/upload/resumable/$id'});
+      }
+      final id = path.split('/').last;
+      final b = _tus[id]!;
+      if (r.method == 'HEAD') {
+        return http.Response('', 200,
+            headers: {'upload-offset': '${b.length}'});
+      }
+      if (int.parse(r.headers['Upload-Offset']!) != b.length) {
+        return http.Response('', 409);
+      }
+      b.add(r.bodyBytes);
+      objects[_tusTarget[id]!] = Uint8List.fromList(b.toBytes());
+      return http.Response('', 204, headers: {'upload-offset': '${b.length}'});
+    }
+
+    // ── signed download ──
+    if (path.startsWith('/storage/v1/object/download/')) {
+      final obj = path.substring('/storage/v1/object/download/backups/'.length);
+      final bytes = objects[obj];
+      if (bytes == null || r.url.queryParameters['token'] != 'signed') {
+        return http.Response('', 404);
+      }
+      return http.Response.bytes(bytes, 200);
+    }
+
+    if (!_authOk(r)) return _err(401, 'unauthorized', 'JWT expired');
+    if (deleted) return _err(401, 'unauthorized', 'User not found');
+
+    if (path == '/auth/v1/logout') return http.Response('', 204);
+    if (path == '/rest/v1/rpc/my_access') return _json(access);
+    if (path == '/rest/v1/key_envelopes') {
+      if (r.method == 'GET') return _json([if (envelope != null) envelope]);
+      // Insert only: no upsert, no update.
+      if (r.method != 'POST' ||
+          r.url.queryParameters.containsKey('on_conflict') ||
+          (r.headers['Prefer'] ?? '').contains('merge-duplicates')) {
+        return _err(403, '42501', 'permission denied');
+      }
+      final b = body();
+      if (b['user_id'] != kFakeUserId) return _err(403, '42501', 'RLS');
+      final kcv = b['key_check'];
+      if (kcv != null && !RegExp(r'^[0-9a-f]{0,128}$').hasMatch('$kcv')) {
+        return _err(400, '23514', 'key_check');
+      }
+      if (envelope != null) {
+        return _json({
+          'code': '23505',
+          'message': 'duplicate key value violates unique constraint'
+        }, 409);
+      }
+      final at = now().toUtc().toIso8601String();
+      envelope = {...b, 'created_at': at, 'updated_at': at};
+      return http.Response('', 201);
+    }
+    if (path.startsWith('/functions/v1/')) {
+      final fn = path.substring('/functions/v1/'.length);
+      switch (fn) {
+        case 'begin-upload':
+          final b = body();
+          beginBodies.add(b);
+          final kind = b['kind'];
+          final deviceId = b['device_id'];
+          final rawName = b['device_name'];
+          final name = rawName == null ? null : '$rawName'.trim();
+          if ((kind != 'auto' && kind != 'manual') ||
+              deviceId is! String ||
+              !_uuid.hasMatch(deviceId) ||
+              (name != null && (name.isEmpty || name.length > 60))) {
+            return _err(400, 'bad_request', 'Bad request.');
+          }
+          if (access == 'read') {
+            return _err(402, 'read_only', 'Your subscription has lapsed.');
+          }
+          if (access != 'upload') {
+            return _err(402, 'not_entitled',
+                'A Cloud Backup subscription is needed to upload.');
+          }
+          // Stale pending sessions (over 10 min) are expired first.
+          _pendingMeta.removeWhere((id, m) {
+            final old = now().difference(m['at'] as DateTime) >
+                const Duration(minutes: 10);
+            if (old) _pending.remove(id);
+            return old;
+          });
+          if (_pending.isNotEmpty) {
+            return _err(409, 'too_many_pending',
+                'Another upload is still in progress.');
+          }
+          final size = (b['size_bytes'] as num).toInt();
+          if (size > 262144000) {
+            return _err(413, 'too_large', 'This backup is larger than 250 MB.');
+          }
+          if (usageBytes + size > quotaBytes) {
+            return _json({
+              'error': 'over_quota',
+              'message': 'Your cloud space (2 GB) is full.',
+              'used_bytes': usageBytes,
+              'quota_bytes': quotaBytes,
+            }, 413);
+          }
+          uploadKinds.add(kind as String);
+          final id =
+              'b${backups.length + _pending.length + _finished.length + aborted.length + 1}0000000-0000-0000-0000-000000000000'
+                  .substring(0, 36);
+          final objectPath = '$kFakeUserId/$id.opcb';
+          _pending[id] = objectPath;
+          _pendingMeta[id] = {
+            'at': now(),
+            'kind': kind,
+            'device_id': deviceId,
+            'device_name': name,
+          };
+          return _json({
+            'backup_id': id,
+            'bucket': 'backups',
+            'object_path': objectPath,
+            'declared_size': size,
+            'expires_at':
+                now().add(const Duration(hours: 24)).toUtc().toIso8601String(),
+            'content_type': 'application/octet-stream',
+            'device_id': deviceId,
+            'device_name': name,
+          });
+        case 'finish-upload':
+          final id = body()['backup_id'] as String;
+          final objectPath = _pending.remove(id);
+          final meta = _pendingMeta.remove(id);
+          if (objectPath == null || !objects.containsKey(objectPath)) {
+            return _err(
+                409, 'object_missing', 'The file has not finished uploading.');
+          }
+          _finished.add(id);
+          final row = {
+            'id': id,
+            'object_path': objectPath,
+            'size_bytes': objects[objectPath]!.length,
+            'kind': meta?['kind'] ?? 'manual',
+            'tier': 'daily',
+            'device_id': meta?['device_id'],
+            'device_name': meta?['device_name'],
+            'created_at': DateTime.utc(2026, 11, 27, 10, backups.length)
+                .toIso8601String(),
+          };
+          backups.add(row);
+          return _json({'backup': row, 'pruned': []});
+        case 'abort-upload':
+          final id = body()['upload_id'];
+          if (id is! String) return _err(400, 'bad_request', 'Bad upload_id.');
+          if (_finished.contains(id)) {
+            return _err(409, 'session_not_pending', 'Already finished.');
+          }
+          if (_pending.remove(id) == null && !aborted.contains(id)) {
+            return _err(404, 'not_found', 'Upload not found.');
+          }
+          _pendingMeta.remove(id);
+          aborted.add(id);
+          return _json({'aborted': true, 'upload_id': id});
+        case 'delete-backup':
+          final id = body()['backup_id'];
+          if (id is! String) return _err(400, 'bad_request', 'Bad backup_id.');
+          if (failNextDelete) {
+            failNextDelete = false;
+            return _err(500, 'db_error', 'Try again.');
+          }
+          final i = backups.indexWhere((b) => b['id'] == id);
+          if (i < 0) return _err(404, 'not_found', 'Backup not found.');
+          final row = backups.removeAt(i);
+          objects.remove(row['object_path'] ?? '$kFakeUserId/$id.opcb');
+          return _json({'deleted': true, 'backup_id': id});
+        case 'list-backups':
+          final dl = body()['download_id'];
+          if (dl != null) {
+            if (access == 'none') {
+              return _err(402, 'not_entitled', 'A subscription is needed.');
+            }
+            final row = backups.where((b) => b['id'] == dl).firstOrNull;
+            if (row == null) return _err(404, 'not_found', 'Backup not found.');
+            final obj = row['object_path'] ?? '$kFakeUserId/$dl.opcb';
+            return _json({
+              'url': '${downloadUrlBase ?? kFakeUrl}'
+                  '/storage/v1/object/download/backups/$obj?token=signed',
+              'expires_in': 60,
+            });
+          }
+          final rows = [
+            for (final b in backups)
+              {
+                'id': b['id'],
+                'size_bytes': b['size_bytes'],
+                'kind': b['kind'] ?? 'manual',
+                'tier': b['tier'] ?? 'daily',
+                'device_id': b['device_id'],
+                'device_name': b['device_name'] ?? b['device_label'],
+                'created_at': b['created_at'],
+                if (b.containsKey('schema_version'))
+                  'schema_version': b['schema_version'],
+              }
+          ]..sort((a, b) =>
+              (b['created_at'] as String).compareTo(a['created_at'] as String));
+          return _json({
+            'access': access,
+            'backups': rows,
+            'usage_bytes': usageBytes,
+            'quota_bytes': quotaBytes,
+            'max_backup_bytes': 262144000,
+            'entitlements': [],
+            'read_only_until': null,
+          });
+        case 'verify-purchase':
+          verifyPurchases++;
+          final b = body();
+          verifyBodies.add(b);
+          if (b['platform'] != 'apple' ||
+              (b['receipt'] as String).split('.').length != 3) {
+            return _err(400, 'unsupported_receipt',
+                'Send the StoreKit 2 signed transaction (JWS).');
+          }
+          access = 'upload';
+          return _json({'state': 'active', 'access': 'upload'});
+        case 'delete-account':
+          if (!_freshSignIn) {
+            return _err(401, 'reauth_required',
+                'For safety, sign in again with a new code, then delete.');
+          }
+          deleted = true;
+          envelope = null;
+          backups.clear();
+          objects.clear();
+          return _json({'deleted': true, 'objects_removed': 1});
+      }
+    }
+    return _err(404, 'not_found', 'No route $path');
+  }
+
+  static final _uuid =
+      RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+
+  /// Pending upload sessions (begun, not finished or aborted).
+  int get pendingCount => _pending.length;
+
+  bool _authOk(http.Request r) {
+    if (expireNextToken) {
+      expireNextToken = false;
+      return false;
+    }
+    return r.headers['Authorization'] == 'Bearer $_validToken';
+  }
+
+  /// Signs the fake user in on the server side and returns the session
+  /// JSON a client would have saved.
+  Map<String, dynamic> serverSession() {
+    final s = _session();
+    return {
+      'access_token': s['access_token'],
+      'refresh_token': s['refresh_token'],
+      'expires_at': DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 1))
+          .toIso8601String(),
+      'user_id': kFakeUserId,
+      'email': 'shop@example.com',
+    };
+  }
+
+  static Map<String, String> _tusMeta(String header) => {
+        for (final pair in header.split(','))
+          pair.split(' ')[0]: utf8.decode(base64.decode(pair.split(' ')[1])),
+      };
+}
+
+/// Store billing without a store: two plans with store-style prices, and
+/// purchases that complete with a JWS-shaped receipt.
+class FakeBilling implements BillingService {
+  final _out = StreamController<PurchaseEvent>.broadcast();
+  final bought = <(String, String)>[];
+  int restores = 0;
+  int loads = 0;
+  int entitlementReads = 0;
+
+  /// What Transaction.currentEntitlements holds (null: nothing).
+  PurchaseEvent? entitlement;
+
+  /// A store event, as Transaction.updates would deliver it (a renewal).
+  void emit(PurchaseEvent e) => _out.add(e);
+
+  @override
+  Future<PurchaseEvent?> latestEntitlement() async {
+    entitlementReads++;
+    return entitlement;
+  }
+
+  @override
+  Stream<PurchaseEvent> get purchases => _out.stream;
+
+  @override
+  Future<List<Plan>> loadPlans() async {
+    loads++;
+    return [
+      Plan(
+          productId: CloudConfig.monthlyProductId,
+          title: 'Monthly',
+          price: r'$0.99',
+          yearly: false),
+      Plan(
+          productId: CloudConfig.yearlyProductId,
+          title: 'Yearly',
+          price: r'$9.99',
+          yearly: true),
+    ];
+  }
+
+  @override
+  Future<void> buy(Plan p, {required String userId}) async {
+    bought.add((p.productId, userId));
+    _out.add(PurchaseEvent(p.productId, 'header.payload.signature'));
+  }
+
+  @override
+  Future<void> restorePurchases() async {
+    restores++;
+    _out.add(PurchaseEvent(
+        CloudConfig.monthlyProductId, 'header.payload.signature'));
+  }
+
+  @override
+  void dispose() => _out.close();
+}
+
+/// The Keychain entry the controller caches an unlocked key as:
+/// {user_id, mk, key_check}.
+Future<String> cachedKeyEntry(Uint8List mk,
+        {String userId = kFakeUserId}) async =>
+    jsonEncode({
+      'user_id': userId,
+      'mk': base64.encode(mk),
+      'key_check': await keyCheckOf(mk),
+    });
+
+/// The key in a cached entry, or null.
+Uint8List? cachedKeyOf(String? entry) => entry == null
+    ? null
+    : base64.decode((jsonDecode(entry) as Map)['mk'] as String);

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupResetNote;
 import 'package:pos_app/features/settings/data/factory_reset.dart';
 
 // ── Danger Zone ───────────────────────────────────────────────────────────────
@@ -61,10 +63,11 @@ class DangerSection extends ConsumerWidget {
       willBackUp = await ref.read(preResetBackupNeededProvider)();
     } catch (_) {/* then the text promises no backup */}
     if (!context.mounted) return;
+    final cloudNote = cloudBackupResetNote(ref);
     final deleteBackups = await showDialog<bool>(
       context: context,
-      builder: (_) =>
-          _ResetDialog(latestBackup: latest, willBackUp: willBackUp),
+      builder: (_) => _ResetDialog(
+          latestBackup: latest, willBackUp: willBackUp, cloudNote: cloudNote),
     );
     if (deleteBackups == null || !context.mounted) return;
 
@@ -146,9 +149,13 @@ class DangerSection extends ConsumerWidget {
 /// preselected) and Erase everything. Pops `false` (keep), `true` (delete
 /// the backups too) or null (Cancel).
 class _ResetDialog extends StatefulWidget {
-  const _ResetDialog({required this.latestBackup, required this.willBackUp});
+  const _ResetDialog(
+      {required this.latestBackup, required this.willBackUp, this.cloudNote});
   final DateTime? latestBackup;
   final bool willBackUp;
+
+  /// Only while Cloud backup is on: the sign-in goes, cloud backups stay.
+  final String? cloudNote;
 
   @override
   State<_ResetDialog> createState() => _ResetDialogState();
@@ -175,6 +182,10 @@ class _ResetDialogState extends State<_ResetDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(text),
+            if (widget.cloudNote case final note?) ...[
+              const SizedBox(height: 16),
+              Text(note, key: const ValueKey('reset-cloud-note')),
+            ],
             const SizedBox(height: 16),
             Text(kResetBackupsQuestion, style: tt.titleSmall),
             RadioGroup<bool>(
