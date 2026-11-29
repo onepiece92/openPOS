@@ -186,8 +186,11 @@ class _PosDrawerState extends ConsumerState<PosDrawer> {
               ),
             ),
             const SizedBox(height: 12),
-            Text('Open POS',
-                style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            // The logo button above already reads "Open POS".
+            ExcludeSemantics(
+              child: Text('Open POS',
+                  style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            ),
             Text('Point of Sale',
                 style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           ],

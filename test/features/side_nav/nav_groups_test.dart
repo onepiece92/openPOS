@@ -273,9 +273,40 @@ void main() {
       final d = tester.getSemantics(logo);
       expect(d.label, 'Open POS');
       expect(d.flagsCollection.isButton, isTrue);
+      // Read once: the title text does not repeat the button's label.
+      expect(find.bySemanticsLabel('Open POS'), findsOneWidget);
       h.dispose();
     });
   }
+
+  testWidgets('a sub-route (/orders/3) marks its collapsed group',
+      (tester) async {
+    await pump(tester, start: '/orders/3');
+    await openDrawer(tester);
+    expect(
+        find.byKey(const ValueKey('nav-group-current-Sales')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-group-current-Catalogue')),
+        findsNothing);
+  });
+
+  testWidgets('closing the group that holds focus does not throw',
+      (tester) async {
+    await pump(tester);
+    await openDrawer(tester);
+    await tapHeader(tester, 'Sales');
+    Focus.of(tester.element(find
+            .descendant(of: item('/orders'), matching: find.byType(Row))
+            .first))
+        .requestFocus();
+    await tester.pump();
+    await tapHeader(tester, 'Money'); // Sales closes under the focus
+    expect(tester.takeException(), isNull);
+    expect(item('/orders'), findsNothing);
+    // Focus falls back to a scope, not to nothing or the root.
+    final scope = FocusManager.instance.primaryFocus;
+    expect(scope, isA<FocusScopeNode>());
+    expect(scope, isNot(same(FocusManager.instance.rootScope)));
+  });
 
   testWidgets('a sub-route (/orders/3) highlights its destination',
       (tester) async {
