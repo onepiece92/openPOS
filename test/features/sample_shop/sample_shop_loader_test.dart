@@ -8,6 +8,8 @@ import 'package:pos_app/core/database/product_taxes_live.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart'
+    show cloudShopIsEmptyProvider;
 import 'package:pos_app/features/onboarding/data/country_repository.dart';
 import 'package:pos_app/features/onboarding/domain/country_default.dart';
 import 'package:pos_app/features/review/review_providers.dart';
@@ -418,5 +420,15 @@ void main() {
       await load('PH');
       expect(review.enabled!(), isFalse);
     });
+  });
+
+  test('automatic Cloud backup never uploads the sample shop', () async {
+    await load('US');
+    // Orders and products are there, but the shop is the sample's: the
+    // automatic upload's empty-shop guard says nothing to back up.
+    expect(await c.read(cloudShopIsEmptyProvider)(), isTrue);
+    // The same data in a real shop is backed up.
+    await c.read(settingsProvider.notifier).setSampleShop(null);
+    expect(await c.read(cloudShopIsEmptyProvider)(), isFalse);
   });
 }

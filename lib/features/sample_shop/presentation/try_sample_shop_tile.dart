@@ -28,8 +28,8 @@ const kTrySampleGoToReset = 'Factory Reset…';
 const kTrySampleConfirmTitle = 'Open the sample shop?';
 const kTrySampleConfirmBody =
     'Your shop name, currency and tax settings are replaced by the '
-    "sample's. Later, \"Start my real shop\" erases the sample and opens "
-    'setup.';
+    "sample's. Later, \"Start my real shop\" erases the sample and all "
+    'settings on this device, then opens setup.';
 
 /// Settings › Data Management: "Try a sample shop" after setup. Not shown
 /// while the shop is the sample shop (its banner offers the way out).

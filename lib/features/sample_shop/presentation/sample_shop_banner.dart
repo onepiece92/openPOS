@@ -7,8 +7,9 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 const kSampleBannerText = 'Sample shop: practice freely.';
 const kSampleBannerButton = 'Start my real shop';
 const kSampleExitTitle = 'Start your real shop?';
-const kSampleExitBody = 'This removes the sample products, customers and '
-    'practice sales. Your real shop starts empty.';
+const kSampleExitBody = 'This erases the sample products, customers and '
+    'practice sales, anything you added while trying it, and its settings. '
+    'No backup is made. Your real shop starts empty.';
 
 /// Puts a slim banner above every screen while the shop is the sample shop
 /// (and setup is done): [kSampleBannerText] and [kSampleBannerButton]. A

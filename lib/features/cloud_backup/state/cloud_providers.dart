@@ -303,9 +303,12 @@ final cloudAutoBackupProvider = Provider.autoDispose<AutoCloudBackup>((ref) {
   );
 });
 
-/// No orders and no products in the shop (one local query).
+/// Nothing of the user's to back up: no orders and no products in the
+/// shop (one local query), or the sample shop is loaded (practice data:
+/// an automatic upload of it would bury the real shop's cloud backups).
 final cloudShopIsEmptyProvider = Provider<Future<bool> Function()>((ref) {
   return () async {
+    if (ref.read(settingsProvider).sampleShop != null) return true;
     try {
       final row = await ref
           .read(databaseProvider)

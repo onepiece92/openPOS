@@ -130,12 +130,14 @@ Future<void> loadSampleShop({
   DateTime? now,
   SampleOrderHook? afterOrder,
 }) async {
-  await settings.setSampleShop(shop.code);
   // The products' own rates are real overrides (the one-time cleanup of
   // dead 1.2.0 rows must never take them): normally already set at launch.
+  // Written before the sample flag, whose flush makes both durable before
+  // any rows exist.
   if (box.get(kProductTaxesLiveKey) != true) {
     await box.put(kProductTaxesLiveKey, true);
   }
+  await settings.setSampleShop(shop.code);
   try {
     await db.transaction(() => _seed(db, shop, country,
         now: now ?? DateTime.now(), afterOrder: afterOrder));
