@@ -373,6 +373,39 @@ void main() {
       expect(schedule.pending, isFalse);
     });
 
+    test(
+        'the sample shop: Back up now refuses from the icon and the screen; '
+        'nothing is uploaded', () async {
+      await signedInUnlocked();
+      addTearDown(() => settings.delete(kSampleShopKey));
+      await c.read(settingsProvider.notifier).setSampleShop('US');
+
+      // The sales-screen icon: refused before anything starts.
+      final r = await runCloudBackup(c);
+      expect(r.ran, isTrue, reason: 'the tap is answered, not ignored');
+      expect(r.error, kCloudSampleShop);
+      expect(server.count, 0, reason: 'no request at all');
+      expect(c.read(cloudUploadStateProvider).running, isFalse);
+
+      // The Cloud backup screen: the controller itself refuses.
+      final sub = c.listen(cloudControllerProvider, (_, __) {});
+      addTearDown(sub.close);
+      final ctl = sub.read();
+      await ctl.ready;
+      expect(ctl.stage, CloudStage.ready);
+      expect(await ctl.backUpNow(), isFalse);
+      expect(ctl.error, kCloudSampleShop);
+      expect(await ctl.backUpNow(includePhotos: false), isFalse);
+      expect(server.uploadKinds, isEmpty);
+      expect(c.read(cloudUploadStateProvider).running, isFalse,
+          reason: 'the slot is free again');
+
+      // The real shop backs up as before.
+      await c.read(settingsProvider.notifier).setSampleShop(null);
+      expect(await ctl.backUpNow(), isTrue);
+      expect(server.uploadKinds, ['manual']);
+    });
+
     test('never overlaps a manual tap, either way round', () async {
       await signedInUnlocked();
       final a = auto();

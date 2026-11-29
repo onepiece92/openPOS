@@ -11,6 +11,8 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart'
+    show kCloudSampleShop;
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
@@ -204,8 +206,11 @@ class _Icon extends ConsumerWidget {
     final r = await runCloudBackup(ProviderScope.containerOf(context));
     if (!r.ran) return; // one is already running: the tap is ignored
     messenger?.showSnackBar(SnackBar(
-        content:
-            Text(r.error == null ? 'Backed up' : 'Backup failed: ${r.error}')));
+        content: Text(switch (r.error) {
+      null => 'Backed up',
+      kCloudSampleShop => kCloudSampleShop,
+      final e => 'Backup failed: $e',
+    })));
   }
 
   @override

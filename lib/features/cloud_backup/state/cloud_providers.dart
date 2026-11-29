@@ -166,6 +166,7 @@ final cloudControllerProvider =
     schemaVersion: AppDatabase.currentSchemaVersion,
     keys: ref.read(cloudKeyManagerProvider),
     kdfParams: ref.read(cloudKdfParamsProvider),
+    isSampleShop: () => ref.read(settingsProvider).sampleShop != null,
   );
   unawaited(c.ready);
   return c;
@@ -177,6 +178,10 @@ final cloudControllerProvider =
 /// controller's error (null = backed up).
 Future<({bool ran, String? error})> runCloudBackup(
     ProviderContainer container) async {
+  // The sample shop is never uploaded: refused before anything starts.
+  if (container.read(settingsProvider).sampleShop != null) {
+    return (ran: true, error: kCloudSampleShop);
+  }
   final r = await runSharedUpload(
     slot: container.read(cloudUploadStateProvider),
     existed: container.exists(cloudControllerProvider),

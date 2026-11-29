@@ -56,6 +56,11 @@ const kCloudOffline =
 const kCloudPurchaseUnconfirmed =
     "We couldn't confirm the purchase yet. Try Restore purchases.";
 const kCloudNeedsSubscription = 'An active subscription is needed to back up.';
+
+/// "Back up now" while the sample shop is loaded: practice data is never
+/// uploaded.
+const kCloudSampleShop =
+    'This is a sample shop. Cloud backup starts when you start your real shop.';
 const kCloudLockedBody =
     'Enter your passphrase to use your cloud backups on this device.';
 const kCloudAlreadySetUp = 'Cloud backup was already set up on another '
@@ -126,7 +131,9 @@ class CloudController extends ChangeNotifier {
     this.crypto = const BackupCrypto(),
     this.deviceLabel = 'iPhone or iPad',
     this.maxBackupBytes = kCloudMaxBackupBytes,
-  })  : keys = keys ?? const KeyManager(kdf: IsolateKdf()),
+    bool Function()? isSampleShop,
+  })  : isSampleShop = isSampleShop ?? _never,
+        keys = keys ?? const KeyManager(kdf: IsolateKdf()),
         uploadState = uploadState ?? CloudUploadState() {
     _syncSub = sync.results.listen(_onVerified);
   }
@@ -163,6 +170,10 @@ class CloudController extends ChangeNotifier {
 
   /// The largest encrypted backup the server takes.
   final int maxBackupBytes;
+
+  /// The sample shop is loaded: [backUpNow] refuses ([kCloudSampleShop]).
+  final bool Function() isSampleShop;
+  static bool _never() => false;
 
   CloudStage stage = CloudStage.starting;
   CloudAccess access = CloudAccess.none;
@@ -482,6 +493,12 @@ class CloudController extends ChangeNotifier {
     if (!claimed && !uploadState.tryBegin()) return false;
     var stored = false;
     try {
+      // Never upload the sample shop, from any caller.
+      if (isSampleShop()) {
+        error = kCloudSampleShop;
+        _notify();
+        return false;
+      }
       final mk = _mk;
       if (mk == null || !access.canUpload) {
         error = access.canUpload ? kCloudLockedBody : kCloudNeedsSubscription;
