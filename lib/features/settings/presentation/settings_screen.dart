@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/core/providers/hive_provider.dart';
 
+import 'package:pos_app/features/sample_shop/presentation/try_sample_shop_tile.dart';
 import 'package:pos_app/features/settings/presentation/widgets/appearance_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/backup_section.dart';
 import 'package:pos_app/features/settings/presentation/widgets/currency_section.dart';
@@ -46,6 +47,7 @@ class SettingsScreen extends ConsumerWidget {
           const PrinterSection(),
           const SettingsSectionHeader('Data Management'),
           const BackupSection(),
+          const TrySampleShopTile(),
           const SettingsSectionHeader('Danger Zone'),
           const DangerSection(),
           const SizedBox(height: 32),

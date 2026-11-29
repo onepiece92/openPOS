@@ -1,9 +1,13 @@
 import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
 
-/// India: a kirana store that also serves chai.
+/// India: a kirana store that also serves chai. GST 5% (cafe food and
+/// most packaged goods), one line; loose staples, plain bread and milk are
+/// not taxed.
 const kSampleShopIN = SampleShopData(
   code: 'IN',
   shopName: 'Corner Kirana',
+  taxName: 'GST',
+  taxRate: 5,
   products: [
     SampleProduct('Chai', 'Chai & Coffee', 15),
     SampleProduct('Masala Chai', 'Chai & Coffee', 20),

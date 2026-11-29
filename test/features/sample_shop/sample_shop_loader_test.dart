@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/product_taxes_live.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
@@ -53,9 +54,9 @@ void main() {
         afterOrder: afterOrder,
       );
 
-  test('the data: six countries, generic names, no Germany', () {
-    expect(kSampleShopCountries, ['US', 'PH', 'IN', 'ZW', 'KE', 'NP']);
-    expect(sampleShopFor('DE'), isNull);
+  test('the data: seven countries, generic names', () {
+    expect(kSampleShopCountries, ['US', 'PH', 'IN', 'ZW', 'KE', 'DE', 'NP']);
+    expect(sampleShopFor('GB'), isNull);
     for (final code in kSampleShopCountries) {
       final shop = sampleShopFor(code)!;
       expect(shop.code, code);
@@ -81,6 +82,14 @@ void main() {
     expect(np['Instant Noodles']!.price, 25);
     expect(np['Sugar 1kg']!.taxable, isTrue);
     expect(sampleShopFor('NP')!.shopName, 'Kirana Pasal');
+    // Germany: 19% for the shop, its own 7% on food, sweets, milk and the
+    // newspaper; no other country has a product rate.
+    final de = sampleShopFor('DE')!;
+    expect(de.ownRates, [7.0]);
+    expect(de.products.where((p) => p.rate == 7), hasLength(15));
+    for (final code in kSampleShopCountries) {
+      if (code != 'DE') expect(sampleShopFor(code)!.ownRates, isEmpty);
+    }
     expect(kSampleOrderCount, inInclusiveRange(25, 40));
   });
 
@@ -90,7 +99,30 @@ void main() {
     'IN': 23,
     'ZW': 23,
     'KE': 28,
+    'DE': 26,
     'NP': 24,
+  };
+
+  // The tax and currency each sample uses (overrides of the country data
+  // where it differs: the US example rate, India's 5% GST, Zimbabwe's USD
+  // and 15.5% VAT, Germany's MwSt.).
+  const expectedTax = {
+    'US': ('Sales tax (example rate)', 8.0),
+    'PH': ('VAT', 12.0),
+    'IN': ('GST', 5.0),
+    'ZW': ('VAT', 15.5),
+    'KE': ('VAT', 16.0),
+    'DE': ('MwSt.', 19.0),
+    'NP': ('VAT', 13.0),
+  };
+  const expectedCurrency = {
+    'US': ('USD', r'$'),
+    'PH': ('PHP', '₱'),
+    'IN': ('INR', '₹'),
+    'ZW': ('USD', r'$'),
+    'KE': ('KES', 'KSh'),
+    'DE': ('EUR', '€'),
+    'NP': ('NPR', 'Rs'),
   };
 
   for (final code in kSampleShopCountries) {
@@ -105,29 +137,26 @@ void main() {
       expect(s.sampleShop, code);
       expect(s.onboardingComplete, isTrue);
       expect(s.businessName, shop.shopName);
-      expect(s.currencyCode, cd.currency);
-      expect(s.currencySymbol, cd.symbol);
+      expect((s.currencyCode, s.currencySymbol), expectedCurrency[code]);
+      expect(sampleCurrency(shop, cd), expectedCurrency[code]);
       expect(s.countryCode, code);
       expect(s.timezone, cd.timezone);
 
-      // Tax: the country's, the US's example 8%; none for a 0% country.
+      // Tax: the shop's rate is the one default; a product's own rate
+      // (Germany's 7%) is a rate of its own, no default.
       final (taxName, taxRate) = sampleTax(shop, cd);
-      if (code == 'US') {
-        expect((taxName, taxRate), ('Sales tax (example rate)', 8.0));
-      } else {
-        expect((taxName, taxRate), (cd.taxName, cd.taxRate));
-      }
-      final rates = await db.taxDao.getAll();
-      if (taxRate > 0) {
-        expect(rates, hasLength(1));
-        expect(rates.single.name, taxName);
-        expect(rates.single.rate, closeTo(taxRate / 100, 1e-9));
-        expect(s.defaultTaxId, rates.single.id);
-        expect(s.features.isOn(Feature.taxes), isTrue);
-      } else {
-        expect(rates, isEmpty);
-        expect(s.defaultTaxId, isNull);
-      }
+      expect((taxName, taxRate), expectedTax[code]);
+      final rates = await db.taxDao.getActive();
+      expect(rates, hasLength(1 + shop.ownRates.length));
+      expect(
+          rates.first.name, shop.ownRates.isEmpty ? taxName : '$taxName 19%');
+      expect(rates.first.rate, closeTo(taxRate / 100, 1e-9));
+      expect(s.defaultTaxId, rates.first.id);
+      expect(s.defaultTaxIds, [rates.first.id]);
+      expect(s.features.isOn(Feature.taxes), isTrue);
+      expect(box.get(kProductTaxesLiveKey), isTrue);
+      final own = await db.taxDao.getAllProductTaxes();
+      if (shop.ownRates.isEmpty) expect(own, isEmpty);
 
       // Catalogue.
       final products = await db.select(db.products).get();
@@ -137,8 +166,8 @@ void main() {
           hasLength(shop.categories.length));
       final customers = await db.select(db.customers).get();
       expect(customers.map((x) => x.name), shop.customers);
-      expect(customers.every((x) => x.phone == null && x.email == null),
-          isTrue);
+      expect(
+          customers.every((x) => x.phone == null && x.email == null), isTrue);
       // Stock ends on the listed counts, after the sales.
       for (final p in shop.products) {
         final row = products.firstWhere((r) => r.name == p.name);
@@ -171,12 +200,13 @@ void main() {
       }
       expect(orders.where((o) => o.createdAt.day == now.day), hasLength(3));
       final taxLines = await db.select(db.orderTaxes).get();
-      if (taxRate > 0) {
-        expect(taxLines, isNotEmpty);
-        expect(orders.any((o) => o.taxTotal > 0), isTrue);
-      } else {
-        expect(taxLines, isEmpty);
-        expect(orders.every((o) => o.taxTotal == 0), isTrue);
+      expect(taxLines, isNotEmpty);
+      expect(orders.any((o) => o.taxTotal > 0), isTrue);
+      for (final o in orders) {
+        final lines = taxLines.where((t) => t.orderId == o.id);
+        expect(lines.fold<double>(0, (a, t) => a + t.taxAmount),
+            closeTo(o.taxTotal, 0.005),
+            reason: 'order ${o.invoiceNo}: tax lines add up');
       }
       final returns = await db.select(db.returns).get();
       expect(returns, hasLength(1));
@@ -192,8 +222,59 @@ void main() {
     });
   }
 
-  test('refused on a shop with data, checked inside the transaction',
-      () async {
+  test('Germany: 7% on its own products, 19% on the rest, per sale', () async {
+    await load('DE');
+    final rates = await db.taxDao.getActive();
+    expect([for (final r in rates) (r.name, r.rate)],
+        [('MwSt. 19%', 0.19), ('MwSt. 7%', 0.07)]);
+    final (full, reduced) = (rates[0], rates[1]);
+    expect(c.read(settingsProvider).defaultTaxIds, [full.id]);
+
+    // The product form's own rates: the 15 reduced products, 7% only.
+    final products = await db.select(db.products).get();
+    final byName = {for (final p in products) p.name: p};
+    final own = await db.taxDao.getAllProductTaxes();
+    final shop = sampleShopFor('DE')!;
+    for (final p in shop.products) {
+      final id = byName[p.name]!.id;
+      expect(own[id], p.rate == 7 ? [reduced.id] : isNull, reason: p.name);
+    }
+
+    // Each sale's tax lines: each rate on exactly its own products' lines.
+    final items = await db.select(db.orderItems).get();
+    final taxLines = await db.select(db.orderTaxes).get();
+    final reducedIds = {
+      for (final p in shop.products)
+        if (p.rate == 7) byName[p.name]!.id,
+    };
+    var bothRates = 0;
+    final orderIds = items.map((i) => i.orderId).toSet();
+    for (final id in orderIds) {
+      final lines = items.where((i) => i.orderId == id);
+      double base(bool reducedLine) => lines
+          .where((i) => reducedIds.contains(i.productId) == reducedLine)
+          .fold(0.0, (a, i) => a + i.lineTotal);
+      final taxes = taxLines.where((t) => t.orderId == id).toList();
+      for (final (rate, reducedLine) in [(full, false), (reduced, true)]) {
+        final t = taxes.where((t) => t.taxRateId == rate.id).firstOrNull;
+        final b = base(reducedLine);
+        if (b == 0) {
+          expect(t, isNull);
+        } else {
+          expect(t!.taxableAmount, closeTo(b, 0.005));
+          expect(t.taxAmount, closeTo(b * rate.rate, 0.006));
+        }
+      }
+      if (taxes.length == 2) bothRates++;
+    }
+    expect(bothRates, greaterThan(0), reason: 'some sale mixes 7% and 19%');
+
+    // The one-time 1.2.0 cleanup never takes them.
+    await clearDeadProductTaxesOnce(db, box);
+    expect(await db.taxDao.getAllProductTaxes(), own);
+  });
+
+  test('refused on a shop with data, checked inside the transaction', () async {
     // Data the offer check could have missed (written after it).
     await seedProduct(db, sku: 'MINE');
     await expectLater(load('US'), throwsA(isA<SampleShopRefused>()));
@@ -249,6 +330,41 @@ void main() {
     expect(s.defaultTaxId, (await db.taxDao.getAll()).single.id);
   });
 
+  test(
+      'a German load cut short before setup: finished with 19% as the '
+      'only default', () async {
+    await load('DE');
+    for (final k in box.keys.toList()) {
+      if (k != kSampleShopKey) await box.delete(k);
+    }
+    c.read(settingsProvider.notifier).reload();
+    await finishSampleShopSetup(
+        db: db,
+        settings: c.read(settingsProvider.notifier),
+        box: box,
+        shop: sampleShopFor('DE')!,
+        country: country('DE'));
+    final s = c.read(settingsProvider);
+    final rates = await db.taxDao.getActive();
+    expect(s.defaultTaxIds, [rates.first.id]);
+    expect(rates.first.name, 'MwSt. 19%');
+    expect((s.currencyCode, s.businessName), ('EUR', 'Eck-Café'));
+  });
+
+  test(
+      'killed part-way through the German load (product rates written): '
+      'nothing half loaded', () async {
+    await expectLater(
+      load('DE', afterOrder: (n) {
+        if (n == 3) throw StateError('killed');
+      }),
+      throwsStateError,
+    );
+    expect(await hasShopData(db), isFalse);
+    expect(await db.taxDao.getAllProductTaxes(), isEmpty);
+    expect(box.containsKey(kSampleShopKey), isFalse);
+  });
+
   test('a load clears the country hint a previous exit left', () async {
     await box.put(kSampleShopExitKey, 'PH');
     await load('PH');
@@ -261,10 +377,9 @@ void main() {
       await box.put(kAutoBackupEnabled, true);
       c.read(settingsProvider.notifier).reload();
       autoBackupLastError.value = null;
-      final zip =
-          await c.read(snapshotCoordinatorProvider).runAutoBackupIfDue(
-                now: now,
-              );
+      final zip = await c.read(snapshotCoordinatorProvider).runAutoBackupIfDue(
+            now: now,
+          );
       expect(zip, isNull);
       // It stopped before trying anything (no backup folder exists in
       // this test, so getting further would have recorded a failure).

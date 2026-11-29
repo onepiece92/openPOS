@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart';
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/core/app_version.dart';
 import 'package:pos_app/core/database/app_database.dart';
@@ -93,7 +94,10 @@ void main() {
       reset = state.factoryReset();
     });
     await pumpUntil(
-        tester, () => find.byType(OnboardingScreen).evaluate().isNotEmpty);
+        tester,
+        // Setup has decided (it reads the database once): the erased
+        // shop is empty, so it offers the sample shop too.
+        () => find.byType(SetupChoice).evaluate().isNotEmpty);
 
     await tester.runAsync(() => reset);
     final c = state.containerForTest;

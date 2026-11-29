@@ -34,7 +34,7 @@ class DangerSection extends ConsumerWidget {
         ),
         subtitle: const Text('Erase all data and restart onboarding'),
         trailing: Icon(Icons.chevron_right_rounded, color: cs.error),
-        onTap: () => _confirmReset(context, ref),
+        onTap: () => confirmReset(context, ref),
       ),
     );
   }
@@ -46,7 +46,10 @@ class DangerSection extends ConsumerWidget {
   /// `backups/auto`). Keeping them: one backup is taken first when the
   /// shop has data; if that fails the user is asked again. Deleting them:
   /// no backup is taken (it would be deleted with the rest).
-  Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
+  ///
+  /// Public so "Try a sample shop" on a shop with data can lead into the
+  /// very same confirms.
+  Future<void> confirmReset(BuildContext context, WidgetRef ref) async {
     DateTime? latest;
     var willBackUp = false;
     try {

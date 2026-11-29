@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart';
 import 'package:pos_app/app.dart';
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/core/app_version.dart';
@@ -18,7 +19,6 @@ import 'package:pos_app/core/providers/hive_provider.dart'
     show kWhatsNewSeenKey;
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/snapshot_service.dart';
-import 'package:pos_app/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:pos_app/features/settings/data/factory_reset.dart';
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 import 'package:pos_app/features/backup/data/open_failure_recovery.dart';
@@ -349,7 +349,10 @@ void main() {
       final state = tester.state<AppRootState>(find.byType(AppRoot));
       await tester.runAsync(() => tester.tap(find.text('Finish erasing')));
       await pumpUntil(
-          tester, () => find.byType(OnboardingScreen).evaluate().isNotEmpty);
+          tester,
+          // Setup has decided (it reads the database once): the erased
+          // shop is empty, so it offers the sample shop too.
+          () => find.byType(SetupChoice).evaluate().isNotEmpty);
       final fresh = state.containerForTest.read(databaseProvider);
       expect(await tester.runAsync(() => hasUserData(fresh)), isFalse);
       expect(real.containsKey(kFactoryResetPendingKey), isFalse);

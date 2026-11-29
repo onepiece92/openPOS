@@ -4,8 +4,11 @@ import 'package:drift/drift.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/product_taxes_live.dart'
+    show kProductTaxesLiveKey;
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/services/audit_service.dart';
+import 'package:pos_app/core/utils/percent.dart' show formatPercentNumber;
 import 'package:pos_app/features/backup/data/snapshot_providers.dart'
     show hasShopData;
 import 'package:pos_app/features/cart/data/place_order.dart';
@@ -128,6 +131,11 @@ Future<void> loadSampleShop({
   SampleOrderHook? afterOrder,
 }) async {
   await settings.setSampleShop(shop.code);
+  // The products' own rates are real overrides (the one-time cleanup of
+  // dead 1.2.0 rows must never take them): normally already set at launch.
+  if (box.get(kProductTaxesLiveKey) != true) {
+    await box.put(kProductTaxesLiveKey, true);
+  }
   try {
     await db.transaction(() => _seed(db, shop, country,
         now: now ?? DateTime.now(), afterOrder: afterOrder));
@@ -143,6 +151,17 @@ Future<void> loadSampleShop({
 (String, double) sampleTax(SampleShopData shop, CountryDefault country) =>
     (shop.taxName ?? country.taxName, shop.taxRate ?? country.taxRate);
 
+/// The currency code and symbol the sample shop of [shop] uses.
+(String, String) sampleCurrency(SampleShopData shop, CountryDefault country) =>
+    (shop.currency ?? country.currency, shop.symbol ?? country.symbol);
+
+/// The name of the sample's rate of [percent]: the plain tax name when the
+/// shop has one rate, else with its percent ("MwSt. 19%", "MwSt. 7%").
+String sampleRateName(SampleShopData shop, String taxName, double percent) =>
+    shop.ownRates.isEmpty
+        ? taxName
+        : '$taxName ${formatPercentNumber(percent)}%';
+
 Future<void> _seed(
   AppDatabase db,
   SampleShopData shop,
@@ -154,17 +173,28 @@ Future<void> _seed(
   final audit = AuditService(db);
 
   // ── Tax: the country's (or the sample's own) rate, exclusive, as setup
-  //    would create it; none for a 0% country.
+  //    would create it; none for a 0% country. It is created first (the
+  //    lowest id: the default). Then the products' own rates (Germany's
+  //    7%), which are no default: only the products that carry them use
+  //    them.
   final (taxName, taxPercent) = sampleTax(shop, country);
-  TaxRate? rate;
-  if (taxPercent > 0) {
+  Future<TaxRate> createRate(double percent) async {
     final id = await db.taxDao.upsertRate(TaxRatesCompanion.insert(
-      name: taxName,
-      rate: taxPercent / 100.0,
+      name: sampleRateName(shop, taxName, percent),
+      rate: percent / 100.0,
       inclusionType: const Value('exclusive'),
       roundingMode: const Value('half_up'),
     ));
-    rate = await db.taxDao.getById(id);
+    return (await db.taxDao.getById(id))!;
+  }
+
+  TaxRate? rate;
+  final ownRates = <double, TaxRate>{};
+  if (taxPercent > 0) {
+    rate = await createRate(taxPercent);
+    for (final pct in shop.ownRates) {
+      ownRates[pct] = await createRate(pct);
+    }
   }
 
   // ── Categories.
@@ -199,6 +229,15 @@ Future<void> _seed(
     )));
   }
 
+  // ── The products' own rates, as the product form saves them.
+  final productRates = <int, List<TaxRate>>{};
+  for (final (i, p) in shop.products.indexed) {
+    final own = p.taxable ? ownRates[p.rate] : null;
+    if (own == null) continue;
+    await db.taxDao.setProductTaxes(productIds[i], [own.id]);
+    productRates[productIds[i]] = [own];
+  }
+
   // ── Customers: names only.
   final customerIds = [
     for (final name in shop.customers)
@@ -226,6 +265,7 @@ Future<void> _seed(
       items: cart,
       session: session,
       selectedRates: [if (rate != null) rate],
+      productRates: productRates,
     );
     final orderId = await placeOrder(
       db,
@@ -279,8 +319,8 @@ Future<void> _backdateUndo(AppDatabase db, int orderId, DateTime at) async {
       .write(AuditLogCompanion(createdAt: Value(at)));
 }
 
-/// The settings setup saves, for the sample shop of [shop]: its name, the
-/// country's currency, country and timezone, its tax rate as the default,
+/// The settings setup saves, for the sample shop of [shop]: its name, its
+/// currency ([sampleCurrency]), country and timezone, its tax rate as the default,
 /// Taxes on when it has one, and setup complete (last, so the app opens on
 /// the POS only once the rest is saved). Reads the tax rate from the
 /// database, so it can also finish a load a kill interrupted after the
@@ -293,10 +333,13 @@ Future<void> finishSampleShopSetup({
   required SampleShopData shop,
   required CountryDefault country,
 }) async {
-  final rates = await db.taxDao.getAll();
+  // The shop's rate was created first; the products' own rates are no
+  // default.
+  final rates = await db.taxDao.getActive();
   final taxId = rates.isEmpty ? null : rates.first.id;
+  final (currency, symbol) = sampleCurrency(shop, country);
   await settings.setStoreProfile(name: shop.shopName);
-  await settings.setCurrency(symbol: country.symbol, code: country.currency);
+  await settings.setCurrency(symbol: symbol, code: currency);
   await settings.setLocale(
       countryCode: country.code, timezone: country.timezone);
   if (taxId != null) await settings.setDefaultTaxId(taxId);

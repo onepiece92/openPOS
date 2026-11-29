@@ -239,9 +239,14 @@ class _SampleCountryPickerState extends ConsumerState<SampleCountryPicker> {
   Widget _tile(CountryDefault c, ColorScheme cs, TextTheme tt) {
     final shop = sampleShopFor(c.code)!;
     final (taxName, taxRate) = sampleTax(shop, c);
+    final (currency, symbol) = sampleCurrency(shop, c);
     final selected = _picked == c.code;
-    final tax =
-        taxRate > 0 ? '$taxName ${formatPercentNumber(taxRate)}%' : 'No tax';
+    final tax = taxRate <= 0
+        ? 'No tax'
+        : [
+            '$taxName ${formatPercentNumber(taxRate)}%',
+            for (final r in shop.ownRates) '${formatPercentNumber(r)}%',
+          ].join(' / ');
     return ListTile(
       key: ValueKey('sample-country-${c.code}'),
       selected: selected,
@@ -250,8 +255,7 @@ class _SampleCountryPickerState extends ConsumerState<SampleCountryPicker> {
       title: Text(c.name,
           style: TextStyle(
               fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-      subtitle: Text(
-          '${shop.shopName}  •  ${c.currency} (${c.symbol})  •  $tax',
+      subtitle: Text('${shop.shopName}  •  $currency ($symbol)  •  $tax',
           style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
       trailing:
           selected ? Icon(Icons.check_circle_rounded, color: cs.primary) : null,

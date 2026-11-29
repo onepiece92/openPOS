@@ -1,4 +1,5 @@
 import 'package:pos_app/features/sample_shop/data/sample_in.dart';
+import 'package:pos_app/features/sample_shop/data/sample_de.dart';
 import 'package:pos_app/features/sample_shop/data/sample_ke.dart';
 import 'package:pos_app/features/sample_shop/data/sample_np.dart';
 import 'package:pos_app/features/sample_shop/data/sample_ph.dart';
@@ -10,12 +11,17 @@ import 'package:pos_app/features/sample_shop/data/sample_zw.dart';
 /// the sold units on top, so the counts read as written here).
 class SampleProduct {
   const SampleProduct(this.name, this.category, this.price,
-      {this.stock, this.taxable = true});
+      {this.stock, this.taxable = true, this.rate});
   final String name;
   final String category;
   final double price;
   final int? stock;
   final bool taxable;
+
+  /// The product's own tax rate (percent), in place of the shop's
+  /// ([SampleShopData.taxRate]), e.g. Germany's reduced 7%. Null: the
+  /// shop's rate. Ignored when not [taxable].
+  final double? rate;
 }
 
 /// A sample shop: plain const data, read only when the sample shop is
@@ -31,6 +37,8 @@ class SampleShopData {
     required this.customers,
     this.taxName,
     this.taxRate,
+    this.currency,
+    this.symbol,
   });
 
   /// ISO 3166 alpha-2, as in the country data.
@@ -45,6 +53,22 @@ class SampleShopData {
   final String? taxName;
   final double? taxRate;
 
+  /// Overrides the country data's currency code and symbol (Zimbabwe's
+  /// tuck shops price in US dollars).
+  final String? currency;
+  final String? symbol;
+
+  /// The products' own rates (percent) other than the shop's, in the
+  /// order they first appear.
+  List<double> get ownRates => [
+        for (final (i, p) in products.indexed)
+          if (p.taxable &&
+              p.rate != null &&
+              p.rate != taxRate &&
+              products.indexWhere((q) => q.taxable && q.rate == p.rate) == i)
+            p.rate!,
+      ];
+
   /// The categories, in the order they first appear in [products].
   List<String> get categories => [
         for (final (i, p) in products.indexed)
@@ -54,7 +78,7 @@ class SampleShopData {
 }
 
 /// The countries a sample shop exists for, in the order setup lists them.
-const kSampleShopCountries = ['US', 'PH', 'IN', 'ZW', 'KE', 'NP'];
+const kSampleShopCountries = ['US', 'PH', 'IN', 'ZW', 'KE', 'DE', 'NP'];
 
 /// The sample shop of [code], or null when there is none.
 SampleShopData? sampleShopFor(String code) => switch (code) {
@@ -63,6 +87,7 @@ SampleShopData? sampleShopFor(String code) => switch (code) {
       'IN' => kSampleShopIN,
       'ZW' => kSampleShopZW,
       'KE' => kSampleShopKE,
+      'DE' => kSampleShopDE,
       'NP' => kSampleShopNP,
       _ => null,
     };

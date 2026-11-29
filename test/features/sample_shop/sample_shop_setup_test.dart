@@ -85,13 +85,22 @@ void main() {
       'India',
       'Zimbabwe',
       'Kenya',
+      'Germany',
       'Nepal'
     ]) {
       expect(find.text(name), findsOneWidget);
     }
-    expect(find.text('Germany'), findsNothing);
-    final kenya = tester.widget<ListTile>(
-        find.byKey(const ValueKey('sample-country-KE')));
+    // Each tile says the shop, currency and tax it opens with.
+    expect(find.text('Corner Tuck Shop  •  USD (\$)  •  VAT 15.5%'),
+        findsOneWidget);
+    expect(
+        find.text('Eck-Café  •  EUR (€)  •  MwSt. 19% / 7%'), findsOneWidget);
+    expect(find.text('Corner Kirana  •  INR (₹)  •  GST 5%'), findsOneWidget);
+    expect(
+        find.text('Corner Shop  •  USD (\$)  •  Sales tax (example rate) 8%'),
+        findsOneWidget);
+    final kenya = tester
+        .widget<ListTile>(find.byKey(const ValueKey('sample-country-KE')));
     expect(kenya.selected, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('sample-country-NP')));
@@ -113,7 +122,8 @@ void main() {
         hasLength(kSampleOrderCount));
   });
 
-  testWidgets('a region outside the six: nothing pre-selected', (tester) async {
+  testWidgets('a region outside the seven: nothing pre-selected',
+      (tester) async {
     await pump(tester, region: 'GB');
     await tester.tap(find.text(kTrySampleShop));
     await tester.pumpAndSettle();
@@ -122,7 +132,8 @@ void main() {
     expect(open.onPressed, isNull);
   });
 
-  testWidgets('after "Start my real shop" the country is pre-filled, in '
+  testWidgets(
+      'after "Start my real shop" the country is pre-filled, in '
       'the sample picker and in the wizard', (tester) async {
     await box.put(kSampleShopExitKey, 'PH');
     await pump(tester, region: 'US');

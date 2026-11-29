@@ -1,10 +1,17 @@
 import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
 
-/// Zimbabwe: a corner tuck shop. The items whose tax treatment was still
-/// under review (eggs, mahewu, maputi, peanuts) are left out.
+/// Zimbabwe: a corner tuck shop, priced in US dollars (as tuck shops
+/// sell), with VAT 15.5% (the standard rate from 1 January 2026; the
+/// bundled country data has ZWG and no tax). Basic foods are not taxed.
+/// The items whose tax treatment was still under review (eggs, mahewu,
+/// maputi, peanuts) are left out.
 const kSampleShopZW = SampleShopData(
   code: 'ZW',
   shopName: 'Corner Tuck Shop',
+  currency: 'USD',
+  symbol: r'$',
+  taxName: 'VAT',
+  taxRate: 15.5,
   products: [
     SampleProduct('Bread, white loaf', 'Bakery', 1.00,
         stock: 12, taxable: false),
