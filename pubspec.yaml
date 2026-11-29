@@ -72,6 +72,7 @@ dependencies:
   http: ^1.6.0
   cryptography: 2.9.0 # XChaCha20-Poly1305 + Argon2id (pure Dart, for now)
   bip39_mnemonic: 4.1.0 # the 24 recovery words
+  unorm_dart: 0.3.4 # NFKC for passphrases (already pulled in by bip39_mnemonic)
   in_app_purchase_platform_interface: ^1.4.1
   in_app_purchase_storekit: 0.4.17 # StoreKit 2 (iOS)
 

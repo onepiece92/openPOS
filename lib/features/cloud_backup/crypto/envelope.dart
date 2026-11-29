@@ -40,6 +40,20 @@ Future<Uint8List> unwrapKey(
   }
 }
 
+/// A key check value: hex(HMAC-SHA256(mk, "openpos-kcv"))[:32]. Stored
+/// with the envelope and with the key cached on this device, so a cached
+/// key that does not belong to the account's envelope is never used.
+/// Reveals nothing about the key.
+Future<String> keyCheckOf(Uint8List mk) async {
+  final mac = await Hmac.sha256()
+      .calculateMac(utf8.encode('openpos-kcv'), secretKey: SecretKey(mk));
+  final hex = StringBuffer();
+  for (final b in mac.bytes) {
+    hex.write(b.toRadixString(16).padLeft(2, '0'));
+  }
+  return hex.toString().substring(0, 32);
+}
+
 const _aadPass = [0x70, 0x61, 0x73, 0x73]; // "pass"
 const _aadRec = [0x72, 0x65, 0x63]; // "rec"
 
@@ -51,6 +65,7 @@ class KeyEnvelope {
     required this.salt,
     required this.wrappedMkPass,
     required this.wrappedMkRecovery,
+    this.keyCheck,
     this.version = 1,
   });
 
@@ -58,6 +73,9 @@ class KeyEnvelope {
   final Uint8List salt;
   final Uint8List wrappedMkPass;
   final Uint8List wrappedMkRecovery;
+
+  /// [keyCheckOf] the master key; null on envelopes made before it existed.
+  final String? keyCheck;
   final int version;
 
   Map<String, dynamic> toJson() => {
@@ -66,6 +84,7 @@ class KeyEnvelope {
         'salt': base64.encode(salt),
         'wrapped_mk_pass': base64.encode(wrappedMkPass),
         'wrapped_mk_recovery': base64.encode(wrappedMkRecovery),
+        if (keyCheck != null) 'key_check': keyCheck,
         'version': version,
       };
 
@@ -75,6 +94,7 @@ class KeyEnvelope {
         salt: base64.decode(j['salt'] as String),
         wrappedMkPass: base64.decode(j['wrapped_mk_pass'] as String),
         wrappedMkRecovery: base64.decode(j['wrapped_mk_recovery'] as String),
+        keyCheck: j['key_check'] as String?,
         version: (j['version'] as int?) ?? 1,
       );
 }
@@ -100,35 +120,56 @@ class KeyManager {
     final recovery =
         Mnemonic.generate(Language.english, length: MnemonicLength.words24);
     final salt = randomBytes(16);
-    final kek = await kdf.derive(passphrase, salt, params);
+    final kek = await kdf.derive(normalizePassphrase(passphrase), salt, params);
     final env = KeyEnvelope(
       params: params,
       salt: salt,
       wrappedMkPass: await wrapKey(kek, mk, _aadPass),
       wrappedMkRecovery:
           await wrapKey(Uint8List.fromList(recovery.entropy), mk, _aadRec),
+      keyCheck: await keyCheckOf(mk),
     );
     return NewKeys(mk, recovery.words, env);
   }
 
+  /// Throws [UnsupportedKdfException] when the envelope's settings are
+  /// outside [KdfParams.withinBounds], [WrongSecretException] on a wrong
+  /// passphrase or a key that fails its check value.
   Future<Uint8List> unlockWithPassphrase(
       KeyEnvelope env, String passphrase) async {
-    final kek = await kdf.derive(passphrase, env.salt, env.params);
-    return unwrapKey(kek, env.wrappedMkPass, _aadPass);
+    env.params.check();
+    final kek =
+        await kdf.derive(normalizePassphrase(passphrase), env.salt, env.params);
+    return _checked(env, await unwrapKey(kek, env.wrappedMkPass, _aadPass));
   }
 
-  /// [words] are the 24 recovery words (any case, extra spaces allowed).
+  /// [words] are exactly the 24 recovery words (any case, extra spaces
+  /// allowed).
   Future<Uint8List> unlockWithRecovery(
       KeyEnvelope env, List<String> words) async {
+    final clean = [
+      for (final w in words)
+        if (w.trim().isNotEmpty) w.trim().toLowerCase()
+    ];
+    if (clean.length != 24) throw WrongSecretException();
     final Mnemonic m;
     try {
-      m = Mnemonic.fromWords(
-          words: words.map((w) => w.trim().toLowerCase()).toList());
+      m = Mnemonic.fromWords(words: clean);
     } catch (_) {
       throw WrongSecretException();
     }
-    return unwrapKey(
-        Uint8List.fromList(m.entropy), env.wrappedMkRecovery, _aadRec);
+    return _checked(
+        env,
+        await unwrapKey(
+            Uint8List.fromList(m.entropy), env.wrappedMkRecovery, _aadRec));
+  }
+
+  static Future<Uint8List> _checked(KeyEnvelope env, Uint8List mk) async {
+    final kcv = env.keyCheck;
+    if (kcv != null && await keyCheckOf(mk) != kcv) {
+      throw WrongSecretException();
+    }
+    return mk;
   }
 
   /// Passphrase change: only the pass wrap is replaced. No backup is touched.
@@ -136,13 +177,15 @@ class KeyManager {
       KeyEnvelope env, Uint8List mk, String newPassphrase,
       {KdfParams? params}) async {
     final p = params ?? env.params;
+    p.check();
     final salt = randomBytes(16);
-    final kek = await kdf.derive(newPassphrase, salt, p);
+    final kek = await kdf.derive(normalizePassphrase(newPassphrase), salt, p);
     return KeyEnvelope(
       params: p,
       salt: salt,
       wrappedMkPass: await wrapKey(kek, mk, _aadPass),
       wrappedMkRecovery: env.wrappedMkRecovery,
+      keyCheck: env.keyCheck ?? await keyCheckOf(mk),
       version: env.version,
     );
   }
