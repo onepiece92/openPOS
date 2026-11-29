@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:pos_app/core/database/daos/shifts_dao.dart';
 import 'package:pos_app/core/utils/currency_formatter.dart';
 import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
 
 /// Receipt columns for a paper width: 58mm prints 32, 80mm prints 48.
 int summaryColumnsFor(int paperMm) => paperMm == 58 ? 32 : 48;
@@ -34,6 +35,13 @@ String summaryRange(DateTime from, DateTime to) {
   return '${summaryTime(from)} to ${summaryTime(to)}';
 }
 
+/// A per-rate tax row's name: "CGST 9%", "VAT 13% incl.", or
+/// "Tax (unnamed)" for tax on orders that carry no rate rows.
+String shiftTaxRateLabel(ShiftTaxRate r) => r.isUnnamed
+    ? 'Tax (unnamed)'
+    : '${r.name} ${formatRatePercent(r.percent)}'
+        '${r.isInclusive ? ' incl.' : ''}';
+
 /// The plain-text end-of-day summary, at most [columns] wide (32 or 48).
 /// Pure: called once inside `ShiftsDao.closeShift` and stored; it is never
 /// rebuilt for a closed day.
@@ -44,8 +52,10 @@ String summaryRange(DateTime from, DateTime to) {
 /// the original sale, so for the same day the two can differ by a cent or
 /// two. Not aligned: the day close books money by event time.
 ///
-/// Money is shown with the shop's own symbol ([fmt]) and tax name
-/// ([taxName]). Amounts that come back out of the totals or the drawer are
+/// Money is shown with the shop's own symbol ([fmt]). The tax line is
+/// named after the one rate the day charged, "Tax" with one "(net)" row
+/// per rate under it when it charged several, and [taxName] when it
+/// charged none. Amounts that come back out of the totals or the drawer are
 /// shown negative.
 String buildShiftSummary(
   ShiftClose close, {
@@ -82,12 +92,29 @@ String buildShiftSummary(
   row('= Net sales', money(f.netSales));
   {
     // Keep "(net)" when a long tax name has to be cut.
-    final taxValue = money(f.netTax);
-    final room = columns - taxValue.length - 1 - ' (net)'.length;
-    final name = taxName.length <= room
-        ? taxName
-        : (room > 0 ? taxName.substring(0, room) : '');
-    row('$name (net)', taxValue);
+    void taxRow(String label, double value) {
+      final taxValue = money(value);
+      final room = columns - taxValue.length - 1 - ' (net)'.length;
+      final name = label.length <= room
+          ? label
+          : (room > 0 ? label.substring(0, room) : '');
+      row('$name (net)', taxValue);
+    }
+
+    // The day's own tax: one rate charged → its name; several → "Tax",
+    // with a row per rate under it; none → the shop's name for its tax.
+    final rates = f.taxByRate;
+    final label = rates.length >= 2
+        ? 'Tax'
+        : (rates.length == 1 && !rates.single.isUnnamed
+            ? rates.single.name
+            : taxName);
+    taxRow(label, f.netTax);
+    if (rates.length >= 2) {
+      for (final r in rates) {
+        taxRow(shiftTaxRateLabel(r), r.net);
+      }
+    }
   }
   // Tips already taken are money in the drawer whatever the Tips switch
   // says now, so the line shows whenever the window has any.

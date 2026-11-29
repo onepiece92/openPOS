@@ -57,8 +57,7 @@ abstract final class AppTheme {
   // Use for full-width primary action buttons (e.g. Checkout, Pay, Save).
   // Height should be enforced by a SizedBox(height: 56) at the call site.
 
-  static ButtonStyle ctaButtonStyle(ColorScheme cs) =>
-      FilledButton.styleFrom(
+  static ButtonStyle ctaButtonStyle(ColorScheme cs) => FilledButton.styleFrom(
         backgroundColor: brandOrange,
         foregroundColor: onBrandOrange,
         // Override shape only — textStyle/elevation inherited from filledButtonTheme
@@ -104,14 +103,12 @@ abstract final class AppTheme {
   // subtle captions). Prefer these over `textTheme.x.copyWith(...)` at call
   // sites so the look stays consistent across screens.
 
-  static TextStyle sectionLabel(BuildContext ctx) => Theme.of(ctx)
-      .textTheme
-      .labelSmall!
-      .copyWith(
-        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 1.2,
-      );
+  static TextStyle sectionLabel(BuildContext ctx) =>
+      Theme.of(ctx).textTheme.labelSmall!.copyWith(
+            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.2,
+          );
 
   static TextStyle subtleCaption(BuildContext ctx) => Theme.of(ctx)
       .textTheme
@@ -192,7 +189,6 @@ abstract final class AppTheme {
       style: TextButton.styleFrom(foregroundColor: matteBlack),
     ),
   );
-
 
   static ColorScheme _lightScheme() => const ColorScheme(
         brightness: Brightness.light,
@@ -291,48 +287,48 @@ abstract final class AppTheme {
     return base
         .apply(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback)
         .copyWith(
-      displayLarge: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 57,
-        fontWeight: FontWeight.w300,
-        letterSpacing: -1.0,
-      ),
-      headlineLarge: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
-      ),
-      titleLarge: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 22,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
-      ),
-      titleMedium: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
-      ),
-      titleSmall: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-      ),
-      labelLarge: const TextStyle(
-        fontFamily: _fontFamily,
-        fontFamilyFallback: _fontFallback,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.1,
-      ),
-    );
+          displayLarge: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 57,
+            fontWeight: FontWeight.w300,
+            letterSpacing: -1.0,
+          ),
+          headlineLarge: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 32,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
+          titleLarge: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
+          titleMedium: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+          titleSmall: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          labelLarge: const TextStyle(
+            fontFamily: _fontFamily,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.1,
+          ),
+        );
   }
 
   // ── Shared builder ────────────────────────────────────────────────────────
@@ -355,9 +351,8 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         foregroundColor: scheme.onSurface,
-        systemOverlayStyle: dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
+        systemOverlayStyle:
+            dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         titleTextStyle: tt.titleLarge?.copyWith(
           color: scheme.onSurface,
           fontSize: 20,
@@ -521,8 +516,7 @@ abstract final class AppTheme {
       // ── List tile ───────────────────────────────────────────────────────
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         iconColor: scheme.onSurfaceVariant,
       ),
 
@@ -537,9 +531,8 @@ abstract final class AppTheme {
 
       // ── Bottom sheet ────────────────────────────────────────────────────
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: dark
-            ? const Color(0xFF3C3D47)
-            : const Color(0xFFF5F5F8),
+        backgroundColor:
+            dark ? const Color(0xFF3C3D47) : const Color(0xFFF5F5F8),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),

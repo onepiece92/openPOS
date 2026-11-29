@@ -58,10 +58,14 @@ Future<int> placeOrder(
     };
     // Tax is an invoice-level figure, so a line has no tax of its own —
     // each taxable line stores its share, and the shares sum to the total.
-    final lineTax = prorateMoney(
-      summary.taxEnabled ? summary.taxAmount : 0,
-      [for (final item in cart) item.isTaxable ? item.lineSubtotal : 0.0],
-    );
+    // The calculator splits each rate over the lines that carry it; a
+    // summary built without lines (older callers) falls back to one split.
+    final lineTax = summary.lineTaxes.length == cart.length
+        ? summary.lineTaxes
+        : prorateMoney(
+            summary.taxEnabled ? summary.taxAmount : 0,
+            [for (final item in cart) item.isTaxable ? item.lineSubtotal : 0.0],
+          );
 
     // Gap-free: computed inside the transaction, never reused (voids keep it).
     final invoiceNo = await db.ordersDao.nextInvoiceNo(prefix: invoicePrefix);

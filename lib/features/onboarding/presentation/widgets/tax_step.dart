@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:pos_app/core/utils/percent.dart';
+import 'package:pos_app/shared/widgets/suggest_field.dart';
 
 class TaxStep extends StatelessWidget {
   const TaxStep({
@@ -9,11 +10,17 @@ class TaxStep extends StatelessWidget {
     required this.nameController,
     required this.rateController,
     required this.currencySymbol,
+    this.suggestedName,
+    this.suggestedRate,
   });
 
   final TextEditingController nameController;
   final TextEditingController rateController;
   final String currencySymbol;
+
+  /// The selected country's tax name and rate, offered as real defaults.
+  final String? suggestedName;
+  final String? suggestedRate;
 
   @override
   Widget build(BuildContext context) {
@@ -51,26 +58,27 @@ class TaxStep extends StatelessWidget {
             style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 32),
-          TextField(
+          SuggestField(
             controller: nameController,
+            suggestion: suggestedName,
             textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Tax name',
-              hintText: 'e.g. VAT, GST, Sales Tax',
               prefixIcon: Icon(Icons.label_rounded),
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 16),
-          TextField(
+          SuggestField(
             controller: rateController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            suggestion: suggestedRate,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(kPercentInputPattern),
             ],
             decoration: const InputDecoration(
               labelText: 'Tax rate (%)',
-              hintText: '13',
               prefixIcon: Icon(Icons.percent_rounded),
               border: OutlineInputBorder(),
               suffixText: '%',

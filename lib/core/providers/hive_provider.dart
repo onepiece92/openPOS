@@ -25,7 +25,12 @@ const _kOnboardingComplete = kOnboardingCompleteKey;
 /// Last version whose "What's new" was handled (see core/whats_new).
 const kWhatsNewSeenKey = 'whats_new_seen_version';
 const _kThemeMode = 'theme_mode'; // 'dark' | 'light' | 'system'
+/// The one default rate (1.2.0 and earlier). Still written — the first of
+/// [_kDefaultTaxIds] — so a downgrade keeps a default.
 const _kDefaultTaxId = 'default_tax_id';
+/// The rates switched on for new sales (List<int>). Missing on installs
+/// from before several taxes: read as `[default_tax_id]`.
+const _kDefaultTaxIds = 'default_tax_ids';
 const _kLowStockThreshold = 'low_stock_threshold';
 const kLoyaltyEnabled = 'loyalty_enabled';
 const kLoyaltyEarnRate =
@@ -106,7 +111,7 @@ class AppSettings {
   const AppSettings({
     this.onboardingComplete = false,
     this.themeMode = ThemeMode.system,
-    this.defaultTaxId,
+    this.defaultTaxIds = const [],
     this.lowStockThreshold = 5,
     this.loyaltyEnabled = false,
     this.loyaltyEarnRate = 1.0,
@@ -137,7 +142,12 @@ class AppSettings {
 
   final bool onboardingComplete;
   final ThemeMode themeMode;
-  final int? defaultTaxId;
+  /// Rates applied to new sales by default (the Tax Rates list toggles),
+  /// in the order they were switched on, no duplicates.
+  final List<int> defaultTaxIds;
+
+  /// The first default rate, or null: what 1.2.0 called the default.
+  int? get defaultTaxId => defaultTaxIds.isEmpty ? null : defaultTaxIds.first;
   final int lowStockThreshold;
   final bool loyaltyEnabled;
   final double loyaltyEarnRate; // pts per 1 currency unit spent
@@ -214,7 +224,7 @@ class AppSettings {
     return AppSettings(
       onboardingComplete: get(_kOnboardingComplete, false),
       themeMode: _themeModeFrom(get(_kThemeMode, 'system')),
-      defaultTaxId: box.get(_kDefaultTaxId) as int?,
+      defaultTaxIds: _defaultTaxIdsFrom(box),
       lowStockThreshold: get(_kLowStockThreshold, 5),
       loyaltyEnabled: loyalty,
       loyaltyEarnRate: num_(kLoyaltyEarnRate, 1.0),
@@ -256,8 +266,7 @@ class AppSettings {
   AppSettings copyWith({
     bool? onboardingComplete,
     ThemeMode? themeMode,
-    int? defaultTaxId,
-    bool clearDefaultTaxId = false,
+    List<int>? defaultTaxIds,
     int? lowStockThreshold,
     bool? loyaltyEnabled,
     double? loyaltyEarnRate,
@@ -291,8 +300,7 @@ class AppSettings {
       AppSettings(
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
         themeMode: themeMode ?? this.themeMode,
-        defaultTaxId:
-            clearDefaultTaxId ? null : (defaultTaxId ?? this.defaultTaxId),
+        defaultTaxIds: defaultTaxIds ?? this.defaultTaxIds,
         lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
         loyaltyEnabled: loyaltyEnabled ?? this.loyaltyEnabled,
         loyaltyEarnRate: loyaltyEarnRate ?? this.loyaltyEarnRate,
@@ -325,6 +333,19 @@ class AppSettings {
         businessType: businessType ?? this.businessType,
         sampleShop: clearSampleShop ? null : (sampleShop ?? this.sampleShop),
       );
+
+  static List<int> _defaultTaxIdsFrom(Box<dynamic> box) {
+    final raw = box.get(_kDefaultTaxIds);
+    if (raw is List) {
+      final out = <int>[];
+      for (final v in raw) {
+        if (v is int && !out.contains(v)) out.add(v);
+      }
+      return List.unmodifiable(out);
+    }
+    final legacy = box.get(_kDefaultTaxId);
+    return legacy is int ? List.unmodifiable([legacy]) : const [];
+  }
 
   static ThemeMode _themeModeFrom(String raw) => switch (raw) {
         'dark' => ThemeMode.dark,
@@ -380,13 +401,30 @@ class SettingsNotifier extends Notifier<AppSettings> {
       {_kThemeMode: AppSettings._themeModeTo(mode)});
 
   // Tax / stock
-  Future<void> setDefaultTaxId(int? id) => _write(
-      id == null
-          ? state.copyWith(clearDefaultTaxId: true)
-          : state.copyWith(defaultTaxId: id),
-      {_kDefaultTaxId: id});
-  Future<void> setLowStockThreshold(int v) =>
-      _write(state.copyWith(lowStockThreshold: v), {_kLowStockThreshold: v});
+  /// Makes [ids] the rates new sales start with (duplicates dropped). The
+  /// first is also kept under the 1.2.0 key, for a downgrade.
+  Future<void> setDefaultTaxIds(List<int> ids) {
+    final clean = List<int>.unmodifiable(<int>{...ids});
+    return _write(state.copyWith(defaultTaxIds: clean), {
+      _kDefaultTaxIds: [...clean],
+      _kDefaultTaxId: clean.isEmpty ? null : clean.first,
+    });
+  }
+
+  /// One rate's toggle on the Tax Rates list.
+  Future<void> setDefaultTax(int id, bool on) {
+    final current = state.defaultTaxIds;
+    if (on == current.contains(id)) return Future.value();
+    return setDefaultTaxIds(
+        on ? [...current, id] : [for (final x in current) if (x != id) x]);
+  }
+
+  /// The single-default setter of 1.2.0: [id] becomes the only default
+  /// (null: none). Setup uses it.
+  Future<void> setDefaultTaxId(int? id) =>
+      setDefaultTaxIds(id == null ? const [] : [id]);
+  Future<void> setLowStockThreshold(int v) => _write(
+      state.copyWith(lowStockThreshold: v), {_kLowStockThreshold: v});
 
   // Loyalty
   Future<void> setLoyaltyEnabled(bool v) =>
@@ -555,7 +593,10 @@ final onboardingCompleteProvider = _field((s) => s.onboardingComplete);
 /// App-wide ThemeMode (persisted).
 final themeModeProvider = _field((s) => s.themeMode);
 
-/// Store-wide default tax rate ID (null = no default set yet).
+/// The rates new sales start with (the toggles on the Tax Rates list).
+final defaultTaxIdsProvider = _field((s) => s.defaultTaxIds);
+
+/// The first default rate (null = none): the 1.2.0 single default.
 final defaultTaxIdProvider = _field((s) => s.defaultTaxId);
 
 /// Low-stock alert threshold (unit count). Default 5.

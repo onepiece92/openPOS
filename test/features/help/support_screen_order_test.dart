@@ -18,8 +18,6 @@ void main() {
     ));
 
     final expected = [
-      'WhatsApp Chat',
-      'Email Support',
       kFeedbackSupportRowTitle,
       if (storeReviewSupported) 'Rate Open POS',
       "What's new",
@@ -35,7 +33,15 @@ void main() {
     expect(find.text('Ordering App'), findsNothing);
     expect(find.text('Report a Bug'), findsNothing);
     expect(find.text('Request a Feature'), findsNothing);
-    // The email address is unchanged.
-    expect(find.text('support@rebuzzpos.com'), findsOneWidget);
+    expect(find.byKey(const ValueKey('support-whatsapp')), findsOneWidget);
+    expect(find.text('Chat on WhatsApp'), findsOneWidget);
+    expect(find.text('Or email support@rebuzzpos.com'), findsOneWidget);
+    expect(find.byKey(const ValueKey('support-offline-first-line')),
+        findsOneWidget);
+    // WhatsApp is the main button: above and larger than the email option.
+    final w = tester.getRect(find.byKey(const ValueKey('support-whatsapp')));
+    final e = tester.getRect(find.byKey(const ValueKey('support-email')));
+    expect(w.top, lessThan(e.top));
+    expect(w.height, greaterThan(e.height));
   });
 }

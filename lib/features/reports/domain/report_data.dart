@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/daos/orders_dao.dart' show TaxRateTotal;
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 
@@ -107,7 +108,12 @@ class ReportData {
     required this.chartHighlightIndex,
     this.taxLabel = genericTaxLabel,
     this.netTips = 0,
+    this.taxByRate = const [],
   });
+
+  /// [vatCollected] split per tax rate (the rows add up to it exactly).
+  /// The dashboard lists them only when there are two or more.
+  final List<TaxRateTotal> taxByRate;
 
   /// What the dashboard calls tax when the shop's own name for it is not
   /// unambiguous.
@@ -273,6 +279,7 @@ Future<ReportData> loadReport(
   final periodOrders = await db.ordersDao.completedOrdersInPeriod(from, to);
 
   final vatCollected = await db.ordersDao.vatCollectedForPeriod(from, to);
+  final taxByRate = await db.ordersDao.taxByRateForPeriod(from, to);
   final goods = sections.costProfit
       ? await db.ordersDao.costOfGoodsForPeriod(from, to)
       : null;
@@ -433,5 +440,6 @@ Future<ReportData> loadReport(
     chartHighlightIndex: chartHighlightIndex,
     taxLabel: taxLabel,
     netTips: netTips,
+    taxByRate: taxByRate,
   );
 }

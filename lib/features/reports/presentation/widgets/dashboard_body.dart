@@ -3,6 +3,7 @@ import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:intl/intl.dart';
 
 import 'package:pos_app/core/theme/tokens.dart';
+import 'package:pos_app/core/utils/percent.dart';
 import 'package:pos_app/features/reports/domain/report_data.dart';
 import 'package:pos_app/features/reports/presentation/widgets/kpi_card.dart';
 import 'package:pos_app/features/reports/presentation/widgets/mini_bar_chart.dart';
@@ -294,6 +295,46 @@ class DashboardBody extends StatelessWidget {
         if (i > 0) const SizedBox(height: 10),
         _kpiRow(cards[i], i + 1 < cards.length ? cards[i + 1] : null),
       ],
+      // Several rates in the period: what each one came to, under the
+      // tiles (the rows add up to the Collected figure exactly).
+      if (data.taxByRate.length >= 2)
+        Padding(
+          key: const ValueKey('tax-by-rate'),
+          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${data.taxLabel} Collected by rate',
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant)),
+              const SizedBox(height: 4),
+              for (final r in data.taxByRate)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          r.isUnnamed
+                              ? 'Tax (unnamed)'
+                              : '${r.name} ${formatRatePercent(r.percent)}'
+                                  '${r.isInclusive ? ' incl.' : ''}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Text('$symbol ${_fmt(r.amount)}',
+                          style: const TextStyle(
+                              fontSize: 13,
+                              fontFamily: AppFonts.mono,
+                              fontFamilyFallback: AppFonts.monoFallback)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       if (cost)
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),

@@ -66,8 +66,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Getting Started',
     title: 'Setting up your store',
-    description:
-        'Set your store name, currency, and tax.',
+    description: 'Set your store name, currency, and tax.',
     readTime: '2 min',
     icon: Icons.store_outlined,
     sections: [
@@ -86,18 +85,18 @@ final _articles = <_Article>[
           'Optionally add a tagline, tax registration number, phone and address, then tap "Save Profile".',
           'Back in Settings, tap "Currency" in the Currency section and pick your currency. All prices and totals show in your currency.',
         ],
-        tip:
-            'You can change these details any time from Settings.',
+        tip: 'You can change these details any time from Settings.',
       ),
       ArticleSection(
         heading: 'Set Your Tax Rates',
         steps: [
           'Taxes must be on (turn on Taxes in Features).',
           'The country you chose during setup gives you a starting tax name and rate. Change it to match your local tax.',
-          'Open "Tax" from the sidebar to see your tax rates. Tap "+" to add one, or a rate\'s ⋮ menu to edit it or set it as the default.',
+          'Open "Tax" from the sidebar to see your tax rates. Tap "+" to add one tax at a time, or a rate\'s ⋮ menu to edit it.',
           'Choose the "Inclusion type" from the dropdown: Exclusive (added on top) or Inclusive (embedded in price).',
-          'You can keep several rates, but a sale uses one rate for the whole cart. Pick it on the Cart screen with "+ Add Tax" or "Change Tax".',
-          'You can also choose the default rate in Settings → Tax → "Default Tax Rate".',
+          'Taxes are added side by side, each on the price. Switch on "Charge on top of other taxes" for a tax charged on the price plus the other taxes, like VAT on a service charge.',
+          'Each rate has a switch on the list: every rate switched on is added to new sales. Change them for one sale on the Cart screen with "+ Add Tax" or "Change Taxes".',
+          'A product can have its own rates ("Tax rates for this product" on its page). Its lines then use only those, whatever the sale has on.',
         ],
         tip:
             'Only products with "Apply tax" switched on are taxed at checkout.',
@@ -107,8 +106,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Getting Started',
     title: 'Turning features on or off',
-    description:
-        'Switch off the parts of the app your shop doesn\'t use.',
+    description: 'Switch off the parts of the app your shop doesn\'t use.',
     readTime: '1 min',
     icon: Icons.toggle_on_outlined,
     sections: [
@@ -147,7 +145,7 @@ final _articles = <_Article>[
       ArticleSection(
         heading: 'Tax, Cost & Stock',
         steps: [
-          'Switch on "Apply tax" to include the product in tax calculations (turn on Taxes in Features).',
+          'Switch on "Apply tax" to include the product in tax calculations (turn on Taxes in Features). Pick "Tax rates for this product" to give it its own rates, for example 7 % on food and 19 % on drinks; leave them all off to use the default taxes.',
           'Enter a "Purchase price" to see cost of goods and profit in Reports (turn on Cost and profit in Features).',
           'In the "Inventory" section, switch on "Track stock" and enter the stock quantity (turn on Stock tracking in Features).',
           'The stock count automatically decreases with each sale.',
@@ -196,7 +194,7 @@ final _articles = <_Article>[
           'Tap "Checkout • <total>" at the bottom.',
           'Select a payment method: Cash or Card.',
           'For cash payments, enter the amount received — the change is calculated automatically.',
-          'To add a tip, pick a percentage or enter an amount; it is kept apart from the sale in reports (turn on Tips in Features).',
+          'To add a tip, pick a percentage or enter an amount; it is kept apart from the sale in reports (turn on Tips in Features, then set the percentages in Tips in the sidebar).',
           'Tap "Confirm & Charge <total>" to complete the sale.',
         ],
       ),
@@ -215,8 +213,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Sales',
     title: 'Held tickets',
-    description:
-        'Park a sale and come back to it later without losing items.',
+    description: 'Park a sale and come back to it later without losing items.',
     readTime: '2 min',
     icon: Icons.bookmark_border_rounded,
     sections: [
@@ -253,8 +250,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Sales',
     title: 'Closing the day',
-    description:
-        'Count the cash drawer and save a summary of the day.',
+    description: 'Count the cash drawer and save a summary of the day.',
     readTime: '2 min',
     icon: Icons.lock_clock_outlined,
     sections: [
@@ -291,8 +287,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Inventory',
     title: 'Stock tracking',
-    description:
-        'Set stock levels, adjust them, and spot low stock.',
+    description: 'Set stock levels, adjust them, and spot low stock.',
     readTime: '3 min',
     icon: Icons.warehouse_outlined,
     sections: [
@@ -372,8 +367,7 @@ final _articles = <_Article>[
   const _Article(
     category: 'Reports',
     title: 'Understanding your reports',
-    description:
-        'Revenue, tax, profit, and top-selling products at a glance.',
+    description: 'Revenue, tax, profit, and top-selling products at a glance.',
     readTime: '2 min',
     icon: Icons.bar_chart_rounded,
     sections: [
@@ -482,8 +476,8 @@ class _ArticleCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         description,
-                        style: tt.bodySmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                        style:
+                            tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                       ),
                       const SizedBox(height: 8),
                       Row(

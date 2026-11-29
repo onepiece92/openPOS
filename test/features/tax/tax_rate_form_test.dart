@@ -2,11 +2,14 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
+import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/tax/presentation/tax_settings_screen.dart';
 
+import '../../_support/temp_hive.dart';
 import '../../_support/test_db.dart';
 
 /// Opening a tax rate and saving it untouched must not change it. The form
@@ -14,7 +17,11 @@ import '../../_support/test_db.dart';
 /// as 8.88 %.
 void main() {
   late AppDatabase db;
-  setUp(() => db = openInMemoryDatabase());
+  late Box<dynamic> settings;
+  setUp(() async {
+    db = openInMemoryDatabase();
+    settings = await openTempSettingsBox();
+  });
   tearDown(() => db.close());
 
   Future<TaxRate> create(double percent) async {
@@ -27,7 +34,10 @@ void main() {
 
   Future<void> pumpForm(WidgetTester tester, TaxRate existing) =>
       tester.pumpWidget(ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          settingsBoxProvider.overrideWithValue(settings),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(child: TaxRateForm(existing: existing)),

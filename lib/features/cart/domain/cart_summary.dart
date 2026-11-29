@@ -7,6 +7,7 @@ class TaxLine {
     required this.amount, // always computed (regardless of taxEnabled)
     required this.isInclusive,
     required this.taxableAmount,
+    this.isCompound = false,
   });
 
   final int taxRateId;
@@ -15,8 +16,13 @@ class TaxLine {
   final double amount;
   final bool isInclusive;
 
-  /// Net base this rate was applied to: the discounted value of the taxable
-  /// lines only. For inclusive rates this is the pre-tax portion.
+  /// "Charge on top of other taxes": charged on the net price plus the
+  /// side-by-side taxes.
+  final bool isCompound;
+
+  /// Base this rate was applied to: the net (pre-tax, discounted) value of
+  /// the taxable lines carrying it — plus the side-by-side taxes for a
+  /// compound rate.
   final double taxableAmount;
 }
 
@@ -28,6 +34,8 @@ class CartSummary {
     required this.orderDiscount,
     required this.loyaltyDiscount,
     required this.taxLines,
+    this.lineTaxes = const [],
+    this.taxNotices = const [],
     required this.taxAmount,
     required this.total,
     required this.taxEnabled,
@@ -40,6 +48,14 @@ class CartSummary {
   final double orderDiscount;
   final double loyaltyDiscount; // currency value of redeemed points
   final List<TaxLine> taxLines;
+
+  /// Each cart line's share of [taxAmount] (same order as the cart; zeros
+  /// when tax is off). They sum to [taxAmount] exactly.
+  final List<double> lineTaxes;
+
+  /// One line per rate that could not be charged ("Not charged: VAT can't
+  /// go with Service"), shown on the cart. Empty normally.
+  final List<String> taxNotices;
   final double taxAmount;
   final double total;
   final bool taxEnabled;

@@ -34,6 +34,8 @@ import 'package:pos_app/features/sample_shop/presentation/sample_shop_banner.dar
 import 'package:pos_app/features/settings/presentation/settings_screen.dart';
 import 'package:pos_app/features/settings/presentation/store_profile_edit_screen.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/features/tips/tips_screen.dart';
+import 'package:pos_app/features/loyalty/loyalty_screen.dart';
 import 'package:pos_app/features/tax/presentation/tax_settings_screen.dart';
 import 'package:pos_app/features/usage/presentation/usage_host.dart';
 import 'package:pos_app/features/usage/presentation/usage_route_counter.dart';
@@ -233,6 +235,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/reports',
         pageBuilder: (_, state) => _slide(state, const DashboardScreen()),
+      ),
+      GoRoute(
+        path: '/tips',
+        pageBuilder: (_, state) => _slide(state, const TipsScreen()),
+      ),
+      GoRoute(
+        path: '/loyalty',
+        pageBuilder: (_, state) => _slide(state, const LoyaltyScreen()),
       ),
       GoRoute(
         path: '/tax',

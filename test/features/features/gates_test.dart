@@ -73,6 +73,8 @@ void main() {
           (ref) => counted('tables', const Stream<List<PosTable>>.empty())),
       taxRatesStreamProvider.overrideWith(
           (ref) => counted('taxRates', const Stream<List<TaxRate>>.empty())),
+      productTaxesStreamProvider.overrideWith((ref) =>
+          counted('productTaxes', const Stream<Map<int, List<int>>>.empty())),
       cartCustomerProvider.overrideWith((ref) => counted('cartCustomer', null)),
       activeHeldOrdersProvider
           .overrideWith((ref) => counted('held', const <HeldOrder>[])),
@@ -193,29 +195,33 @@ void main() {
       await pump(tester, c, summary(c));
       expect(find.text('+ Add Tax'), findsNothing);
       expect(reads['taxRates'], isNull);
+      expect(reads['productTaxes'], isNull);
       expect(c.read(cartSummaryProvider).taxLines, isEmpty);
     });
     testWidgets('Taxes on: the summary watches the tax rates', (tester) async {
       final c = container(all);
       await pump(tester, c, summary(c));
       expect(reads['taxRates'], 1);
+      expect(reads['productTaxes'], 1);
     });
-    testWidgets(
-        'Taxes off: Settings has no Tax header or default-rate row (rates '
-        'unread); Invoice Prefix stays under Invoices', (tester) async {
-      await pump(tester, container(without(Feature.taxes)),
-          const SettingsScreen());
-      expect(find.text('Default Tax Rate'), findsNothing);
-      expect(find.text('TAX'), findsNothing);
-      expect(find.text('INVOICES'), findsOneWidget);
-      expect(find.text('Invoice Prefix'), findsOneWidget);
-      expect(reads['taxRates'], isNull);
-    });
-    testWidgets('Taxes on: the Tax section watches the rates', (tester) async {
-      await pump(tester, container(all), const SettingsScreen());
-      expect(find.text('Default Tax Rate'), findsOneWidget);
-      expect(reads['taxRates'], 1);
-    });
+    for (final on in [true, false]) {
+      testWidgets(
+          'Taxes ${on ? 'on' : 'off'}: Settings has no Tax header, default-rate, '
+          'tips or loyalty rows (rates unread); Invoice Prefix stays',
+          (tester) async {
+        await pump(tester, container(on ? all : without(Feature.taxes)),
+            const SettingsScreen());
+        expect(find.text('Default Tax Rate'), findsNothing);
+        expect(find.text('TAX'), findsNothing);
+        expect(find.text('TIPS'), findsNothing);
+        expect(find.text('Tip percentages'), findsNothing);
+        expect(find.text('LOYALTY'), findsNothing);
+        expect(find.text('Earn Rate'), findsNothing);
+        expect(find.text('INVOICES'), findsOneWidget);
+        expect(find.text('Invoice Prefix'), findsOneWidget);
+        expect(reads['taxRates'], isNull);
+      });
+    }
   });
 
   group('Loyalty (needs Customers) and Auto-print on Payment', () {

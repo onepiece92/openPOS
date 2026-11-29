@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/core/database/daos/orders_dao.dart' show TaxRateTotal;
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/reports/domain/report_data.dart';
 import 'package:pos_app/features/reports/presentation/widgets/dashboard_body.dart';
@@ -163,6 +164,31 @@ void main() {
       expect(find.text('Revenue (incl. VAT)'), findsOneWidget);
     });
 
+    testWidgets('two or more rates are listed under the tiles',
+        (tester) async {
+      await pump(
+          tester,
+          _report(taxByRate: const [
+            TaxRateTotal(
+                name: 'CGST', percent: 0.09, isInclusive: false, amount: 6.5),
+            TaxRateTotal(
+                name: 'SGST', percent: 0.09, isInclusive: true, amount: 6.5),
+          ]));
+      expect(find.text('Tax Collected by rate'), findsOneWidget);
+      expect(find.text('CGST 9%'), findsOneWidget);
+      expect(find.text('SGST 9% incl.'), findsOneWidget);
+    });
+
+    testWidgets('one rate lists nothing extra', (tester) async {
+      await pump(
+          tester,
+          _report(taxLabel: 'VAT', taxByRate: const [
+            TaxRateTotal(
+                name: 'VAT', percent: 0.13, isInclusive: false, amount: 13),
+          ]));
+      expect(find.byKey(const ValueKey('tax-by-rate')), findsNothing);
+    });
+
     testWidgets('falls back to the generic word', (tester) async {
       await pump(tester, data(null));
       expect(find.text('Tax Collected'), findsOneWidget);
@@ -172,8 +198,11 @@ void main() {
   });
 }
 
-ReportData _report({String taxLabel = ReportData.genericTaxLabel}) =>
+ReportData _report(
+        {String taxLabel = ReportData.genericTaxLabel,
+        List<TaxRateTotal> taxByRate = const []}) =>
     ReportData(
+      taxByRate: taxByRate,
       revenue: 113,
       vatCollected: 13,
       costOfGoods: 40,

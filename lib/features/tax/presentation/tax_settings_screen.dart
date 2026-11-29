@@ -10,14 +10,18 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/features/tax/domain/tax_mix.dart';
 
+/// Tax Rates: one row per rate, with a toggle for "apply to new sales".
+/// Every rate switched on here is on a new sale by default; the cart can
+/// change that for one sale, and a product can carry its own rates.
 class TaxSettingsScreen extends ConsumerWidget {
   const TaxSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final taxAsync = ref.watch(taxRatesStreamProvider);
-    final defaultTaxId = ref.watch(defaultTaxIdProvider);
+    final defaultIds = ref.watch(defaultTaxIdsProvider);
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -28,12 +32,27 @@ class TaxSettingsScreen extends ConsumerWidget {
             ? _TaxEmptyState(onAdd: () => _showForm(context, ref, null))
             : ListView.separated(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: rates.length,
+                itemCount: rates.length + 1,
                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 16),
                 itemBuilder: (_, i) {
-                  final t = rates[i];
-                  final isDefault = t.id == defaultTaxId;
+                  if (i == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Text(
+                        'Rates switched on are added to every new sale. '
+                        'You can change them on a sale, and give a product '
+                        'its own rates on its page.',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    );
+                  }
+                  final t = rates[i - 1];
+                  final isDefault = defaultIds.contains(t.id);
                   return ListTile(
+                    key: ValueKey('tax-rate-${t.id}'),
                     leading: CircleAvatar(
                       backgroundColor:
                           isDefault ? cs.primary : cs.surfaceContainerHighest,
@@ -46,64 +65,45 @@ class TaxSettingsScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    title: Row(
-                      children: [
-                        Text(t.name),
-                        if (isDefault) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Default',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(color: cs.onPrimaryContainer),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                    title: Text(t.name),
                     subtitle: Text(
-                      '${t.inclusionType == 'inclusive' ? 'Inclusive' : 'Exclusive'}'
+                      '${taxRateKindLabel(t)}'
                       ' · ${t.roundingMode.replaceAll('_', ' ')}',
                     ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (v) {
-                        if (v == 'edit') _showForm(context, ref, t);
-                        if (v == 'default') _setDefault(ref, t.id);
-                        if (v == 'deactivate') _toggleActive(ref, t);
-                      },
-                      itemBuilder: (_) => [
-                        if (!isDefault)
-                          const PopupMenuItem(
-                            value: 'default',
-                            child: ListTile(
-                              leading: Icon(Icons.star_rounded),
-                              title: Text('Set as default'),
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ),
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: ListTile(
-                            leading: Icon(Icons.edit_outlined),
-                            title: Text('Edit'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Switch(
+                          key: ValueKey('tax-default-${t.id}'),
+                          value: isDefault,
+                          onChanged: (v) =>
+                              _setDefault(context, ref, rates, t, v),
                         ),
-                        PopupMenuItem(
-                          value: 'deactivate',
-                          child: ListTile(
-                            leading: const Icon(Icons.toggle_off_outlined),
-                            title: Text(t.isActive ? 'Deactivate' : 'Activate'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
+                        PopupMenuButton<String>(
+                          onSelected: (v) {
+                            if (v == 'edit') _showForm(context, ref, t);
+                            if (v == 'deactivate') {
+                              _deactivate(context, ref, t);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'edit',
+                              child: ListTile(
+                                leading: Icon(Icons.edit_outlined),
+                                title: Text('Edit'),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'deactivate',
+                              child: ListTile(
+                                leading: Icon(Icons.toggle_off_outlined),
+                                title: Text('Deactivate'),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -120,16 +120,58 @@ class TaxSettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _setDefault(WidgetRef ref, int taxId) =>
-      ref.read(settingsProvider.notifier).setDefaultTaxId(taxId);
+  /// One rate's "apply to new sales" toggle. A rate that cannot be charged
+  /// with the others already on is refused with one line of text.
+  Future<void> _setDefault(BuildContext context, WidgetRef ref,
+      List<TaxRate> rates, TaxRate t, bool on) async {
+    if (on) {
+      final ids = ref.read(defaultTaxIdsProvider);
+      final problem = taxMixProblem(
+          [for (final r in rates) if (ids.contains(r.id) || r.id == t.id) r]);
+      if (problem != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(problem)));
+        return;
+      }
+    }
+    await ref.read(settingsProvider.notifier).setDefaultTax(t.id, on);
+  }
 
-  void _toggleActive(WidgetRef ref, TaxRate t) async {
-    await ref.read(databaseProvider).taxDao.upsertRate(
-          TaxRatesCompanion(
-            id: Value(t.id),
-            isActive: Value(!t.isActive),
-          ),
-        );
+  /// Takes the rate out of use: off new sales, and off every product that
+  /// had it as its own rate (those products go back to the default taxes).
+  Future<void> _deactivate(
+      BuildContext context, WidgetRef ref, TaxRate t) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final db = ref.read(databaseProvider);
+    final using = await db.taxDao.countProductsWithRate(t.id);
+    final isDefault = ref.read(defaultTaxIdsProvider).contains(t.id);
+    if (using > 0 || isDefault) {
+      if (!context.mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Turn off ${t.name}?'),
+          content: Text(deactivateRateQuestion(using, isDefault)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Turn off')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final settings = ref.read(settingsProvider.notifier);
+    final products = await db.taxDao.setRateActive(t.id, false,
+        alsoInside: () => settings.setDefaultTax(t.id, false));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(deactivatedRateMessage(t.name, products))));
   }
 
   void _showForm(BuildContext context, WidgetRef ref, TaxRate? existing) {
@@ -139,6 +181,45 @@ class TaxSettingsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Why [edited] (an existing rate with its new values) cannot be saved, or
+/// null: it would form an invalid mix with the default taxes it is among
+/// ([defaultIds]), or with the own rates of a product that has it.
+Future<String?> editedRateMixProblem(
+    AppDatabase db, TaxRate edited, List<int> defaultIds) async {
+  final active = {for (final r in await db.taxDao.getActive()) r.id: r};
+  active[edited.id] = edited;
+  List<TaxRate> pick(Iterable<int> ids) => [
+        for (final id in ids.toSet())
+          if (active[id] != null) active[id]!
+      ];
+  if (defaultIds.contains(edited.id)) {
+    final problem = taxMixProblem(pick(defaultIds));
+    if (problem != null) return problem;
+  }
+  final own = await db.taxDao.getAllProductTaxes();
+  for (final ids in own.values) {
+    if (!ids.contains(edited.id)) continue;
+    final problem = taxMixProblem(pick(ids));
+    if (problem != null) return '$problem (on a product\'s own rates)';
+  }
+  return null;
+}
+
+/// The confirm text before turning off a rate that is in use.
+String deactivateRateQuestion(int products, bool isDefault) => [
+      if (products > 0)
+        '${products == 1 ? '1 product' : '$products products'} will stop '
+            'using it.',
+      if (isDefault) 'It will no longer be added to new sales.',
+    ].join(' ');
+
+/// The snack bar after a rate is deactivated.
+String deactivatedRateMessage(String name, int products) => products == 0
+    ? '$name deactivated'
+    : '$name deactivated and removed from '
+        '${products == 1 ? '1 product' : '$products products'}. '
+        'A product with no rates of its own left uses the default taxes.';
 
 /// The add / edit sheet for one tax rate. Public so it can be pumped on its
 /// own in tests.
@@ -164,6 +245,8 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
       widget.existing?.inclusionType ?? 'exclusive';
   late String _roundingMode =
       widget.existing?.roundingMode ?? 'half_up';
+  late bool _compound = widget.existing?.isCompound ?? false;
+  String? _refusal;
 
   @override
   void dispose() {
@@ -176,12 +259,30 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
     if (!_formKey.currentState!.validate()) return;
     final rate = double.parse(_rateCtrl.text) / 100.0;
     final db = ref.read(databaseProvider);
+    final existing = widget.existing;
+    if (existing != null) {
+      final problem = await editedRateMixProblem(
+        db,
+        existing.copyWith(
+          name: _nameCtrl.text.trim(),
+          rate: rate,
+          inclusionType: _inclusionType,
+          isCompound: _compound,
+        ),
+        ref.read(defaultTaxIdsProvider),
+      );
+      if (problem != null) {
+        if (mounted) setState(() => _refusal = problem);
+        return;
+      }
+    }
     await db.taxDao.upsertRate(
       TaxRatesCompanion.insert(
         name: _nameCtrl.text.trim(),
         rate: rate,
         inclusionType: Value(_inclusionType),
         roundingMode: Value(_roundingMode),
+        isCompound: Value(_compound),
         id: widget.existing != null
             ? Value(widget.existing!.id)
             : const Value.absent(),
@@ -264,7 +365,26 @@ class TaxRateFormState extends ConsumerState<TaxRateForm> {
               ],
               onChanged: (v) => setState(() => _roundingMode = v!),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const ValueKey('tax-compound'),
+              contentPadding: EdgeInsets.zero,
+              value: _compound,
+              title: const Text('Charge on top of other taxes'),
+              subtitle: const Text(
+                  'Tax on the price plus the other taxes, like VAT on a '
+                  'service charge'),
+              onChanged: (v) => setState(() => _compound = v),
+            ),
+            if (_refusal != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(_refusal!,
+                    key: const ValueKey('tax-edit-refusal'),
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.error)),
+              ),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: _save,
               child: Text(widget.existing == null ? 'Add Rate' : 'Save Changes'),

@@ -38,6 +38,12 @@ final taxRatesStreamProvider = StreamProvider<List<TaxRate>>((ref) {
   return ref.watch(databaseProvider).taxDao.watchActive();
 });
 
+/// Every product's own tax rates (product id → rate ids), live. Products
+/// without any are absent. Only read while Taxes is on.
+final productTaxesStreamProvider = StreamProvider<Map<int, List<int>>>((ref) {
+  return ref.watch(databaseProvider).taxDao.watchAllProductTaxes();
+});
+
 /// How far back the sell screen's "most sold" ranking looks.
 const mostSoldWindow = Duration(days: 90);
 
