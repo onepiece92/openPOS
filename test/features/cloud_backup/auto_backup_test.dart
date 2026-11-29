@@ -272,6 +272,7 @@ void main() {
         cloudSnapshotProvider.overrideWithValue((dir) async =>
             File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
         cloudBackgroundSchedulerProvider.overrideWithValue(bg),
+        cloudShopIsEmptyProvider.overrideWithValue(() async => false),
       ]);
       await settings.put(kFeaturesKey, {Feature.cloudBackup.name: true});
     });
@@ -288,7 +289,8 @@ void main() {
           .createKeys('a good passphrase', params: KdfParams.testing);
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] = base64.encode(keys.masterKey);
+      store.items[CloudSecrets.masterKey] =
+          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await status.setAccess('upload');
     }
@@ -423,14 +425,16 @@ void main() {
           .createKeys('a good passphrase', params: KdfParams.testing);
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] = base64.encode(keys.masterKey);
+      store.items[CloudSecrets.masterKey] =
+          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await status.setAccess('upload');
     }
 
     final closeDay = find.byKey(const ValueKey('close-day'));
 
-    Future<void> pumpHost(WidgetTester tester) async {
+    Future<void> pumpHost(WidgetTester tester,
+        {Future<File> Function(Directory)? snapshot}) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           settingsBoxProvider.overrideWithValue(settings),
@@ -441,10 +445,12 @@ void main() {
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
           cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
           cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
-          cloudSnapshotProvider.overrideWithValue((dir) async =>
-              File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
+          cloudSnapshotProvider.overrideWithValue(snapshot ??
+              (dir) async => File('${dir.path}/snap.zip')
+                ..writeAsBytesSync(Uint8List(5000))),
           cloudLastChangeProvider.overrideWith((_) => Stream.value(null)),
           cloudBackgroundSchedulerProvider.overrideWithValue(bg),
+          cloudShopIsEmptyProvider.overrideWithValue(() async => false),
         ],
         child: MaterialApp(
           builder: (_, child) => cloudBackupHost(child: child!),
@@ -577,6 +583,36 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('turning the switch off stops a running upload',
+        (tester) async {
+      await setFeature(true);
+      await tester.runAsync(signedInUnlocked);
+      await status.backedUp(DateTime.now());
+      final gate = Completer<void>();
+      await pumpHost(tester, snapshot: (dir) async {
+        await gate.future;
+        return File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000));
+      });
+      final c = tester.container();
+      late Future<({bool ran, String? error})> run;
+      await tester.runAsync(() async {
+        run = runCloudBackup(c);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      expect(c.read(cloudUploadStateProvider).running, isTrue);
+      await c
+          .read(settingsProvider.notifier)
+          .setFeature(Feature.cloudBackup, false);
+      await tester.pump();
+      expect(c.read(cloudUploadStateProvider).cancelRequested, isTrue);
+      gate.complete();
+      final r = await tester.runAsync(() => run);
+      expect(r!.error, kCloudStopped);
+      expect(server.uploadKinds, isEmpty);
+      expect(server.backups, isEmpty);
+      await unmount(tester);
+    });
+
     for (final (name, android) in [
       ('Android', true),
       ('offline build', false)
@@ -617,6 +653,7 @@ void main() {
           cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
           cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
           cloudBackgroundSchedulerProvider.overrideWithValue(bg),
+          cloudShopIsEmptyProvider.overrideWithValue(() async => false),
         ],
         child: MaterialApp(
             home: Scaffold(

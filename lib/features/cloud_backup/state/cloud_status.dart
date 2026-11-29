@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -20,11 +22,50 @@ const kCloudAutoKeys = [
   kCloudAutoRetryAtKey,
   kCloudAutoPendingKey,
 ];
+
+/// When the device last sent its subscription to verify-purchase on its
+/// own (app start).
+const kCloudLastVerifyKey = 'cloud_backup_last_verify_at';
+
+/// A note on the last backup ("without receipt photos").
+const kCloudLastNoteKey = 'cloud_backup_last_note';
+
+/// This device has made or restored a cloud backup for this account.
+/// Until then, automatic backup never uploads over an account that
+/// already has backups (an empty new phone would bury the real shop).
+const kCloudDeviceHistoryKey = 'cloud_backup_device_history';
+
+/// The account has backups and this device none: automatic backup waits
+/// for the user to restore or to choose to back up anyway.
+const kCloudRestoreFirstKey = 'cloud_backup_restore_first';
+
+/// When a shop setting last changed (for the icon's "changes not backed
+/// up yet"; settings have no timestamps of their own).
+const kCloudSettingsChangedAtKey = 'cloud_backup_settings_changed_at';
+
 const kCloudStatusKeys = [
   kCloudAccessCacheKey,
   kCloudLastBackupAtKey,
   kCloudLastErrorKey,
+  kCloudLastVerifyKey,
+  kCloudLastNoteKey,
+  kCloudDeviceHistoryKey,
+  kCloudRestoreFirstKey,
+  kCloudSettingsChangedAtKey,
   ...kCloudAutoKeys,
+];
+
+/// This install's identity for Cloud backup (not secret, kept across a
+/// restore, gone with a factory reset).
+const kCloudDeviceIdKey = 'cloud_backup_device_id';
+const kCloudDeviceNameKey = 'cloud_backup_device_name';
+
+/// Everything Cloud backup keeps in the settings box for THIS device; a
+/// restore puts these back as they were (see cloudBackupKeysAfterRestore).
+const kCloudDeviceKeys = [
+  ...kCloudStatusKeys,
+  kCloudDeviceIdKey,
+  kCloudDeviceNameKey
 ];
 
 /// Short reasons the icon shows.
@@ -44,6 +85,22 @@ class CloudStatusCache {
 
   /// Signed in with an active, verified subscription.
   bool get subscribed => access == 'upload';
+  String? get lastNote => box.get(kCloudLastNoteKey) as String?;
+  bool get deviceHasHistory => box.get(kCloudDeviceHistoryKey) == true;
+  bool get restoreFirst => box.get(kCloudRestoreFirstKey) == true;
+
+  /// Made or restored a cloud backup: automatic backup may run.
+  Future<void> markDeviceHistory() async {
+    if (!deviceHasHistory) await box.put(kCloudDeviceHistoryKey, true);
+    if (restoreFirst) await box.delete(kCloudRestoreFirstKey);
+  }
+
+  Future<void> setRestoreFirst(bool v) async {
+    if (v == restoreFirst) return;
+    v
+        ? await box.put(kCloudRestoreFirstKey, true)
+        : await box.delete(kCloudRestoreFirstKey);
+  }
 
   Future<void> setAccess(String a) async {
     if (access != a) await box.put(kCloudAccessCacheKey, a);
@@ -51,11 +108,20 @@ class CloudStatusCache {
 
   /// Any successful upload (a tap or automatic): also ends automatic
   /// backup's failure back-off and its closed-day flag.
-  Future<void> backedUp(DateTime at) async {
+  /// [at] is when the snapshot was STARTED: a change made while it was
+  /// being written counts as not backed up. [note]: shown with it.
+  Future<void> backedUp(DateTime at, {String? note}) async {
     await box.put(kCloudLastBackupAtKey, at.toUtc().toIso8601String());
-    for (final k in [kCloudLastErrorKey, ...kCloudAutoKeys]) {
+    for (final k in [
+      kCloudLastErrorKey,
+      kCloudRestoreFirstKey,
+      ...kCloudAutoKeys,
+      if (note == null) kCloudLastNoteKey,
+    ]) {
       if (box.containsKey(k)) await box.delete(k);
     }
+    if (note != null) await box.put(kCloudLastNoteKey, note);
+    if (!deviceHasHistory) await box.put(kCloudDeviceHistoryKey, true);
   }
 
   Future<void> failed(String reason) => box.put(kCloudLastErrorKey, reason);
@@ -72,15 +138,44 @@ class CloudStatusCache {
 /// so only one runs at a time. In memory only.
 class CloudUploadState extends ChangeNotifier {
   bool _running = false;
+  bool _cancel = false;
   String? phase;
   double? fraction;
 
   bool get running => _running;
 
+  /// Someone asked the running upload to stop (the switch went off, a
+  /// restore from a file is starting). The upload checks this between
+  /// steps and chunks and aborts its server session.
+  bool get cancelRequested => _cancel;
+
+  void requestCancel() {
+    if (_running) _cancel = true;
+  }
+
+  /// Asks a running upload to stop and waits (at most [timeout]) for it.
+  Future<void> cancelAndWait(
+      {Duration timeout = const Duration(seconds: 30)}) async {
+    if (!_running) return;
+    requestCancel();
+    final done = Completer<void>();
+    void check() {
+      if (!_running && !done.isCompleted) done.complete();
+    }
+
+    addListener(check);
+    try {
+      await done.future.timeout(timeout, onTimeout: () {});
+    } finally {
+      removeListener(check);
+    }
+  }
+
   /// Claims the one upload slot, synchronously. False when one is running.
   bool tryBegin() {
     if (_running) return false;
     _running = true;
+    _cancel = false;
     phase = null;
     fraction = null;
     notifyListeners();
@@ -95,6 +190,7 @@ class CloudUploadState extends ChangeNotifier {
 
   void end() {
     _running = false;
+    _cancel = false;
     phase = null;
     fraction = null;
     notifyListeners();

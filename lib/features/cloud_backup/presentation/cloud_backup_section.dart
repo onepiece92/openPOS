@@ -8,6 +8,10 @@ import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/presentation/key_setup_page.dart';
 import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_restore_keys.dart';
+import 'package:pos_app/features/cloud_backup/crypto/kdf.dart'
+    show UnsupportedKdfException;
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 
@@ -31,6 +35,8 @@ const kCloudSetKey = 'Set a passphrase';
 const kCloudUnlock = 'Unlock';
 const kCloudUseWords = 'Use recovery words instead';
 const kCloudWrongSecret = 'That passphrase or those words did not unlock it.';
+const kCloudUnlockFailed = "Couldn't unlock. Check the connection and try "
+    'again.';
 const kCloudBackUpNow = 'Back up now';
 const kCloudReadOnly = 'Your subscription has ended. You can still restore '
     'your cloud backups for a while, but not add new ones.';
@@ -79,7 +85,9 @@ class CloudBackupSection extends ConsumerWidget {
             ..._body(context, c, restoreZip),
             if (c.busy) ...[
               const SizedBox(height: 12),
-              Text(c.progress!, style: tt.bodySmall),
+              Semantics(
+                  liveRegion: true,
+                  child: Text(c.progress!, style: tt.bodySmall)),
               const SizedBox(height: 4),
               LinearProgressIndicator(value: c.fraction),
             ],
@@ -180,12 +188,30 @@ List<Widget> _body(BuildContext context, CloudController c,
               style: tt.bodySmall?.copyWith(color: cs.error)),
         ],
         const SizedBox(height: 8),
-        FilledButton.icon(
-          key: const ValueKey('cloud-back-up-now'),
-          icon: const Icon(Icons.cloud_upload_outlined),
-          onPressed: c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
-          label: const Text(kCloudBackUpNow),
-        ),
+        if (c.access.canUpload && c.needsRestoreChoice)
+          _RestoreFirst(c: c, restoreZip: restoreZip)
+        else
+          FilledButton.icon(
+            key: const ValueKey('cloud-back-up-now'),
+            icon: const Icon(Icons.cloud_upload_outlined),
+            onPressed:
+                c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
+            label: const Text(kCloudBackUpNow),
+          ),
+        if (c.tooLarge) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            key: const ValueKey('cloud-back-up-no-photos'),
+            onPressed: c.busy ? null : () => c.backUpNow(includePhotos: false),
+            child: const Text(kCloudBackUpNoPhotos),
+          ),
+        ],
+        if (c.quotaFull) ...[
+          const SizedBox(height: 8),
+          Text(cloudQuotaLine(c.usedBytes, c.quotaBytes),
+              key: const ValueKey('cloud-quota-full'),
+              style: tt.bodySmall?.copyWith(color: cs.error)),
+        ],
         if (c.access.canUpload) ...[
           const SizedBox(height: 8),
           Text(kCloudAutoLine,
@@ -193,14 +219,245 @@ List<Widget> _body(BuildContext context, CloudController c,
           Text(cloudLastBackupLine(c.status?.lastBackupAt),
               key: const ValueKey('cloud-last-backup'),
               style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          if (c.status?.lastNote case final note?)
+            Text(note,
+                key: const ValueKey('cloud-last-note'),
+                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         ],
+        _DeviceLine(c: c),
         const SizedBox(height: 8),
         if (c.backups.isEmpty)
           muted(kCloudNoBackups)
         else
-          for (final b in c.backups)
-            _BackupRow(c: c, backup: b, restoreZip: restoreZip),
+          for (final group in groupBackupsByDevice(c.backups, c.deviceId)) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                  group.thisDevice ? '${group.name} (This device)' : group.name,
+                  key: ValueKey('cloud-device-group-${group.id ?? 'none'}'),
+                  style: tt.labelLarge),
+            ),
+            for (final b in group.backups)
+              _BackupRow(c: c, backup: b, restoreZip: restoreZip),
+          ],
       ];
+  }
+}
+
+const kCloudBackUpNoPhotos = 'Back up without receipt photos';
+const kCloudRestoreLatest = 'Restore latest';
+const kCloudBackUpAnyway = 'Start backing up this device anyway';
+const kCloudBackUpAnywayConfirm = 'Back up this device anyway?';
+const kCloudBackUpAnywayBody = 'Its backups are kept apart from the ones '
+    'already in your account, which stay as they are. Automatic backup '
+    'then runs on this device too.';
+
+String _mb(int b) => '${(b / (1024 * 1024)).toStringAsFixed(0)} MB';
+String _space(int b) => b >= 1024 * 1024 * 1024
+    ? '${(b / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB'
+    : _mb(b);
+
+/// "Cloud space full: 1.9 GB of 2.0 GB used. Delete old backups below."
+String cloudQuotaLine(int? used, int? quota) {
+  final what = used != null && quota != null
+      ? ': ${_space(used)} of ${_space(quota)} used'
+      : '';
+  return 'Your cloud space is full$what. Delete old backups below.';
+}
+
+/// Backups in groups by the device that made them: this device first,
+/// then the others by their newest backup.
+List<({String? id, String name, bool thisDevice, List<RemoteBackup> backups})>
+    groupBackupsByDevice(List<RemoteBackup> all, String? thisDeviceId) {
+  final groups = <String,
+      ({
+    String? id,
+    String name,
+    bool thisDevice,
+    List<RemoteBackup> backups
+  })>{};
+  for (final b in all) {
+    final key = b.deviceId ?? '\u0000${b.deviceName ?? ''}';
+    groups
+        .putIfAbsent(
+            key,
+            () => (
+                  id: b.deviceId,
+                  name: b.deviceName ?? 'Unnamed device',
+                  thisDevice: b.deviceId != null && b.deviceId == thisDeviceId,
+                  backups: <RemoteBackup>[],
+                ))
+        .backups
+        .add(b);
+  }
+  final list = groups.values.toList()
+    ..sort((a, b) {
+      if (a.thisDevice != b.thisDevice) return a.thisDevice ? -1 : 1;
+      return b.backups.first.createdAt.compareTo(a.backups.first.createdAt);
+    });
+  return list;
+}
+
+/// A new (or reset) device on an account that already has backups.
+class _RestoreFirst extends StatelessWidget {
+  const _RestoreFirst({required this.c, required this.restoreZip});
+  final CloudController c;
+  final Future<void> Function(File zip) restoreZip;
+
+  Future<void> _anyway(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(kCloudBackUpAnywayConfirm),
+        content: const Text(kCloudBackUpAnywayBody),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const ValueKey('cloud-back-up-anyway-confirm'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Back up')),
+        ],
+      ),
+    );
+    if (ok == true) await c.backUpNow(firstUpload: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Column(
+      key: const ValueKey('cloud-restore-first'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(kCloudRestoreFirstTitle, style: tt.titleSmall),
+        const SizedBox(height: 4),
+        Text(kCloudRestoreFirstBody, style: tt.bodySmall),
+        const SizedBox(height: 8),
+        FilledButton(
+          key: const ValueKey('cloud-restore-latest'),
+          onPressed: c.busy
+              ? null
+              : () =>
+                  restoreCloudBackup(context, c, c.backups.first, restoreZip),
+          child: const Text(kCloudRestoreLatest),
+        ),
+        TextButton(
+          key: const ValueKey('cloud-back-up-anyway'),
+          onPressed: c.busy ? null : () => _anyway(context),
+          child: const Text(kCloudBackUpAnyway),
+        ),
+      ],
+    );
+  }
+}
+
+/// "This device: iPhone" with Rename.
+class _DeviceLine extends StatelessWidget {
+  const _DeviceLine({required this.c});
+  final CloudController c;
+
+  Future<void> _rename(BuildContext context) async {
+    final name = await showDialog<String>(
+        context: context, builder: (_) => _RenameDialog(current: c.deviceName));
+    if (name != null) await c.renameDevice(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Row(children: [
+      Expanded(
+        child: Text('This device: ${c.deviceName}',
+            key: const ValueKey('cloud-device-name'),
+            style: tt.bodySmall,
+            overflow: TextOverflow.ellipsis),
+      ),
+      TextButton(
+          key: const ValueKey('cloud-rename-device'),
+          onPressed: () => _rename(context),
+          child: const Text('Rename')),
+    ]);
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.current});
+  final String current;
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _name = TextEditingController(text: widget.current);
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Device name'),
+        content: TextField(
+          key: const ValueKey('cloud-device-name-field'),
+          controller: _name,
+          autofocus: true,
+          maxLength: kCloudDeviceNameMax,
+          decoration: const InputDecoration(
+              helperText: 'Shown next to this device\'s cloud backups'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const ValueKey('cloud-device-name-save'),
+              onPressed: () => Navigator.pop(context, _name.text),
+              child: const Text('Save')),
+        ],
+      );
+}
+
+/// Restore one cloud backup: confirm (device, date, "from another
+/// device"), download and decrypt, then the app's own restore.
+Future<void> restoreCloudBackup(BuildContext context, CloudController c,
+    RemoteBackup b, Future<void> Function(File zip) restoreZip) async {
+  final other = b.deviceId == null || b.deviceId != c.deviceId;
+  final when = DateFormat.yMMMd().add_jm().format(b.createdAt);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Restore this cloud backup?'),
+      content: Text(
+        [
+          '${b.deviceName ?? 'Unnamed device'}, $when',
+          if (other) 'This backup is from another device.',
+          'It replaces everything in Open POS on this device.',
+        ].join('\n\n'),
+        key: const ValueKey('cloud-restore-confirm-text'),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel')),
+        FilledButton(
+            key: const ValueKey('cloud-restore-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Restore')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final zip = await c.download(b);
+  if (zip == null) return;
+  cloudRestoreFromCloud = true;
+  try {
+    await restoreZip(zip);
+  } finally {
+    cloudRestoreFromCloud = false;
+    await c.discard(zip);
   }
 }
 
@@ -222,6 +479,33 @@ class _BackupRow extends StatelessWidget {
   final RemoteBackup backup;
   final Future<void> Function(File zip) restoreZip;
 
+  Future<void> _delete(BuildContext context) async {
+    final when = DateFormat.yMMMd().add_jm().format(backup.createdAt);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this cloud backup?'),
+        content: Text('${backup.deviceName ?? 'Unnamed device'}, $when\n\n'
+            'It is deleted for good. Backups on this device are not '
+            'affected.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('cloud-delete-backup-confirm'),
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error,
+                foregroundColor: Theme.of(ctx).colorScheme.onError),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await c.deleteBackup(backup);
+  }
+
   @override
   Widget build(BuildContext context) {
     final when = DateFormat.yMMMd().add_jm().format(backup.createdAt);
@@ -233,22 +517,22 @@ class _BackupRow extends StatelessWidget {
       subtitle: Text([
         _size(backup.sizeBytes),
         if (backup.kind == 'auto') 'automatic',
-        if (backup.deviceLabel != null) backup.deviceLabel!,
       ].join(' · ')),
-      trailing: TextButton(
-        onPressed: c.busy
-            ? null
-            : () async {
-                final zip = await c.download(backup);
-                if (zip == null) return;
-                try {
-                  await restoreZip(zip);
-                } finally {
-                  await c.discard(zip);
-                }
-              },
-        child: const Text('Restore'),
-      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        TextButton(
+          key: ValueKey('cloud-restore-${backup.id}'),
+          onPressed: c.busy
+              ? null
+              : () => restoreCloudBackup(context, c, backup, restoreZip),
+          child: const Text('Restore'),
+        ),
+        IconButton(
+          key: ValueKey('cloud-delete-backup-${backup.id}'),
+          tooltip: 'Delete',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: c.busy ? null : () => _delete(context),
+        ),
+      ]),
     );
   }
 }
@@ -343,6 +627,7 @@ class _CodeDialogState extends State<_CodeDialog> {
             key: const ValueKey('cloud-delete-code'),
             controller: _code,
             keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Code'),
           ),
@@ -386,6 +671,7 @@ class _EmailFormState extends State<_EmailForm> {
             key: const ValueKey('cloud-email'),
             controller: _email,
             keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
             autocorrect: false,
             decoration: const InputDecoration(labelText: 'Email'),
           ),
@@ -428,6 +714,7 @@ class _CodeFormState extends State<_CodeForm> {
             key: const ValueKey('cloud-code'),
             controller: _code,
             keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
             decoration: const InputDecoration(labelText: 'Code'),
           ),
           const SizedBox(height: 8),
@@ -517,6 +804,11 @@ class _UnlockFormState extends State<_UnlockForm> {
       await unlock();
     } on WrongSecretException {
       if (mounted) setState(() => _problem = kCloudWrongSecret);
+    } on UnsupportedKdfException catch (e) {
+      if (mounted) setState(() => _problem = e.message);
+    } catch (e) {
+      debugPrint('Cloud backup unlock: ${e.runtimeType}');
+      if (mounted) setState(() => _problem = kCloudUnlockFailed);
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -528,6 +820,11 @@ class _UnlockFormState extends State<_UnlockForm> {
     if (text == null) return;
     final words =
         text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.length != 24) {
+      setState(() => _problem =
+          'Enter all 24 recovery words (you entered ${words.length}).');
+      return;
+    }
     await _run(() => widget.c.unlockWithRecovery(words));
   }
 
@@ -539,6 +836,8 @@ class _UnlockFormState extends State<_UnlockForm> {
             key: const ValueKey('cloud-unlock-pass'),
             controller: _pass,
             obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
             decoration:
                 InputDecoration(labelText: 'Passphrase', errorText: _problem),
           ),
@@ -581,6 +880,8 @@ class _WordsDialogState extends State<_WordsDialog> {
           minLines: 3,
           maxLines: 6,
           autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.visiblePassword,
           decoration: const InputDecoration(
               hintText: 'The 24 words, in order, separated by spaces'),
         ),

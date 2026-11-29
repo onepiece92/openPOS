@@ -72,28 +72,57 @@ class RemoteBackup {
     required this.sizeBytes,
     required this.kind,
     required this.createdAt,
-    this.deviceLabel,
+    this.deviceId,
+    this.deviceName,
+    this.schemaVersion,
   });
   final String id;
   final String objectPath;
   final int sizeBytes;
   final String kind; // auto | manual
   final DateTime createdAt;
-  final String? deviceLabel;
 
-  factory RemoteBackup.fromJson(Map<String, dynamic> j) => RemoteBackup(
-        id: j['id'] as String,
-        objectPath: j['object_path'] as String,
-        sizeBytes: (j['size_bytes'] as num).toInt(),
-        kind: (j['kind'] as String?) ?? 'manual',
-        createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
-        deviceLabel: j['device_label'] as String?,
-      );
+  /// The install that made it (see CloudDevice), when the server knows.
+  final String? deviceId;
+  final String? deviceName;
+
+  /// The Open POS database version it was made with, when the server
+  /// lists it: checked before anything is downloaded.
+  final int? schemaVersion;
+
+  /// [userId] builds the object path when the listing leaves it out
+  /// (`<user>/<id>.opcb`, as the server names every object).
+  factory RemoteBackup.fromJson(Map<String, dynamic> j, {String? userId}) {
+    final id = j['id'] as String;
+    final sv = j['schema_version'];
+    return RemoteBackup(
+      id: id,
+      objectPath: (j['object_path'] as String?) ?? '$userId/$id.opcb',
+      sizeBytes: (j['size_bytes'] as num).toInt(),
+      kind: (j['kind'] as String?) ?? 'manual',
+      createdAt: DateTime.parse(j['created_at'] as String).toLocal(),
+      deviceId: j['device_id'] as String?,
+      deviceName:
+          (j['device_name'] as String?) ?? (j['device_label'] as String?),
+      schemaVersion: sv is num ? sv.toInt() : null,
+    );
+  }
+}
+
+/// The account's backups and how much of its space they use.
+class BackupList {
+  const BackupList(this.backups, {this.usedBytes, this.quotaBytes});
+  final List<RemoteBackup> backups;
+  final int? usedBytes;
+  final int? quotaBytes;
 }
 
 class UploadTicket {
-  UploadTicket(this.backupId, this.objectPath);
-  final String backupId;
+  UploadTicket(this.uploadId, this.objectPath);
+
+  /// The upload session's id (it becomes the backup's id): what
+  /// finish-upload and abort-upload take.
+  final String uploadId;
   final String objectPath;
 }
 

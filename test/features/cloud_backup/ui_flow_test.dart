@@ -148,7 +148,7 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('key-pass-again')), 'too short');
     await tap(tester, find.byKey(const ValueKey('key-continue')));
-    expect(find.text('Use at least 10 characters.'), findsOneWidget);
+    expect(find.text('Use at least 12 characters.'), findsWidgets);
     await tester.enterText(
         find.byKey(const ValueKey('key-pass')), 'a good passphrase');
     await tester.enterText(
@@ -191,8 +191,18 @@ void main() {
     await waitFor(tester, find.text('Restore'));
     expect(server.backups, hasLength(1));
 
-    // Restore: download, decrypt, then the app's own restore.
+    // Restore: confirm (which device, when), download, decrypt, then the
+    // app's own restore.
     await tap(tester, find.text('Restore'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<Text>(
+                find.byKey(const ValueKey('cloud-restore-confirm-text')))
+            .data,
+        isNot(contains('another device')),
+        reason: 'made here');
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
     await pumpUntil(tester, () => restored.isNotEmpty);
     expect(restored.single, zipBytes);
 

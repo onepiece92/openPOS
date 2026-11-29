@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/envelope.dart'
+    show keyCheckOf;
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 
@@ -40,6 +42,27 @@ class FakeSupabase {
   /// The `kind` of every begin-upload, in order.
   final uploadKinds = <String>[];
 
+  /// Every begin-upload body, in order.
+  final beginBodies = <Map<String, dynamic>>[];
+
+  /// abort-upload calls, by upload id.
+  final aborted = <String>[];
+
+  /// The account's space (2 GiB, as the server).
+  int quotaBytes = 2147483648;
+
+  /// TUS: the next upload-create fails (500).
+  bool failTusCreate = false;
+
+  /// Called when a TUS upload is created (before any chunk).
+  void Function()? onTusCreate;
+
+  /// The server's clock for pending-session expiry.
+  DateTime Function() now = DateTime.now;
+
+  int get usageBytes =>
+      backups.fold(0, (n, b) => n + (b['size_bytes'] as num).toInt());
+
   /// When set, the next authed request answers 401 (an expired token the
   /// client must refresh).
   bool expireNextToken = false;
@@ -51,6 +74,8 @@ class FakeSupabase {
   final _tus = <String, BytesBuilder>{};
   final _tusTarget = <String, String>{};
   final _pending = <String, String>{}; // backup id -> object path
+  final _pendingMeta = <String, Map<String, dynamic>>{};
+  final _finished = <String>{};
 
   int get count => requests.length;
   List<String> get paths =>
@@ -122,6 +147,11 @@ class FakeSupabase {
     if (r.url.host == 'ref.storage.supabase.co') {
       if (!_authOk(r)) return _err(401, 'unauthorized', 'Bad token.');
       if (r.method == 'POST') {
+        if (failTusCreate) {
+          failTusCreate = false;
+          return http.Response('', 500);
+        }
+        onTusCreate?.call();
         final meta = _tusMeta(r.headers['Upload-Metadata']!);
         final id = 'up${_tus.length}';
         _tus[id] = BytesBuilder();
@@ -160,58 +190,178 @@ class FakeSupabase {
     if (path == '/rest/v1/rpc/my_access') return _json(access);
     if (path == '/rest/v1/key_envelopes') {
       if (r.method == 'GET') return _json([if (envelope != null) envelope]);
+      // Insert only: no upsert, no update.
+      if (r.method != 'POST' ||
+          r.url.queryParameters.containsKey('on_conflict') ||
+          (r.headers['Prefer'] ?? '').contains('merge-duplicates')) {
+        return _err(403, '42501', 'permission denied');
+      }
       final b = body();
       if (b['user_id'] != kFakeUserId) return _err(403, '42501', 'RLS');
-      envelope = b;
+      final kcv = b['key_check'];
+      if (kcv != null && !RegExp(r'^[0-9a-f]{0,128}$').hasMatch('$kcv')) {
+        return _err(400, '23514', 'key_check');
+      }
+      if (envelope != null) {
+        return _json({
+          'code': '23505',
+          'message': 'duplicate key value violates unique constraint'
+        }, 409);
+      }
+      final at = now().toUtc().toIso8601String();
+      envelope = {...b, 'created_at': at, 'updated_at': at};
       return http.Response('', 201);
-    }
-    if (path == '/rest/v1/backups') {
-      final rows = [...backups]..sort((a, b) =>
-          (b['created_at'] as String).compareTo(a['created_at'] as String));
-      return _json(rows);
-    }
-    if (path.startsWith('/storage/v1/object/sign/backups/')) {
-      final obj = path.substring('/storage/v1/object/sign/backups/'.length);
-      if (access == 'none') return _err(400, 'not_found', 'Object not found');
-      return _json({'signedURL': '/object/download/backups/$obj?token=signed'});
     }
     if (path.startsWith('/functions/v1/')) {
       final fn = path.substring('/functions/v1/'.length);
       switch (fn) {
         case 'begin-upload':
+          final b = body();
+          beginBodies.add(b);
+          final kind = b['kind'];
+          final deviceId = b['device_id'];
+          final rawName = b['device_name'];
+          final name = rawName == null ? null : '$rawName'.trim();
+          if ((kind != 'auto' && kind != 'manual') ||
+              deviceId is! String ||
+              !_uuid.hasMatch(deviceId) ||
+              (name != null && (name.isEmpty || name.length > 60))) {
+            return _err(400, 'bad_request', 'Bad request.');
+          }
+          if (access == 'read') {
+            return _err(402, 'read_only', 'Your subscription has lapsed.');
+          }
           if (access != 'upload') {
             return _err(402, 'not_entitled',
                 'A Cloud Backup subscription is needed to upload.');
           }
-          uploadKinds.add(body()['kind'] as String);
+          // Stale pending sessions (over 10 min) are expired first.
+          _pendingMeta.removeWhere((id, m) {
+            final old = now().difference(m['at'] as DateTime) >
+                const Duration(minutes: 10);
+            if (old) _pending.remove(id);
+            return old;
+          });
+          if (_pending.isNotEmpty) {
+            return _err(409, 'too_many_pending',
+                'Another upload is still in progress.');
+          }
+          final size = (b['size_bytes'] as num).toInt();
+          if (size > 262144000) {
+            return _err(413, 'too_large', 'This backup is larger than 250 MB.');
+          }
+          if (usageBytes + size > quotaBytes) {
+            return _json({
+              'error': 'over_quota',
+              'message': 'Your cloud space (2 GB) is full.',
+              'used_bytes': usageBytes,
+              'quota_bytes': quotaBytes,
+            }, 413);
+          }
+          uploadKinds.add(kind as String);
           final id =
-              'b${backups.length + _pending.length + 1}0000000-0000-0000-0000-000000000000'
+              'b${backups.length + _pending.length + _finished.length + aborted.length + 1}0000000-0000-0000-0000-000000000000'
                   .substring(0, 36);
           final objectPath = '$kFakeUserId/$id.opcb';
           _pending[id] = objectPath;
+          _pendingMeta[id] = {
+            'at': now(),
+            'kind': kind,
+            'device_id': deviceId,
+            'device_name': name,
+          };
           return _json({
             'backup_id': id,
+            'bucket': 'backups',
             'object_path': objectPath,
-            'bucket': 'backups'
+            'declared_size': size,
+            'expires_at':
+                now().add(const Duration(hours: 24)).toUtc().toIso8601String(),
+            'content_type': 'application/octet-stream',
+            'device_id': deviceId,
+            'device_name': name,
           });
         case 'finish-upload':
           final id = body()['backup_id'] as String;
           final objectPath = _pending.remove(id);
+          final meta = _pendingMeta.remove(id);
           if (objectPath == null || !objects.containsKey(objectPath)) {
             return _err(
                 409, 'object_missing', 'The file has not finished uploading.');
           }
+          _finished.add(id);
           final row = {
             'id': id,
             'object_path': objectPath,
             'size_bytes': objects[objectPath]!.length,
-            'kind': 'manual',
-            'device_label': 'iPhone or iPad',
+            'kind': meta?['kind'] ?? 'manual',
+            'tier': 'daily',
+            'device_id': meta?['device_id'],
+            'device_name': meta?['device_name'],
             'created_at': DateTime.utc(2026, 11, 27, 10, backups.length)
                 .toIso8601String(),
           };
           backups.add(row);
           return _json({'backup': row, 'pruned': []});
+        case 'abort-upload':
+          final id = body()['upload_id'];
+          if (id is! String) return _err(400, 'bad_request', 'Bad upload_id.');
+          if (_finished.contains(id)) {
+            return _err(409, 'session_not_pending', 'Already finished.');
+          }
+          if (_pending.remove(id) == null && !aborted.contains(id)) {
+            return _err(404, 'not_found', 'Upload not found.');
+          }
+          _pendingMeta.remove(id);
+          aborted.add(id);
+          return _json({'aborted': true, 'upload_id': id});
+        case 'delete-backup':
+          final id = body()['backup_id'];
+          if (id is! String) return _err(400, 'bad_request', 'Bad backup_id.');
+          final i = backups.indexWhere((b) => b['id'] == id);
+          if (i < 0) return _err(404, 'not_found', 'Backup not found.');
+          final row = backups.removeAt(i);
+          objects.remove(row['object_path'] ?? '$kFakeUserId/$id.opcb');
+          return _json({'deleted': true, 'backup_id': id});
+        case 'list-backups':
+          final dl = body()['download_id'];
+          if (dl != null) {
+            if (access == 'none') {
+              return _err(402, 'not_entitled', 'A subscription is needed.');
+            }
+            final row = backups.where((b) => b['id'] == dl).firstOrNull;
+            if (row == null) return _err(404, 'not_found', 'Backup not found.');
+            final obj = row['object_path'] ?? '$kFakeUserId/$dl.opcb';
+            return _json({
+              'url':
+                  '$kFakeUrl/storage/v1/object/download/backups/$obj?token=signed',
+              'expires_in': 60,
+            });
+          }
+          final rows = [
+            for (final b in backups)
+              {
+                'id': b['id'],
+                'size_bytes': b['size_bytes'],
+                'kind': b['kind'] ?? 'manual',
+                'tier': b['tier'] ?? 'daily',
+                'device_id': b['device_id'],
+                'device_name': b['device_name'] ?? b['device_label'],
+                'created_at': b['created_at'],
+                if (b.containsKey('schema_version'))
+                  'schema_version': b['schema_version'],
+              }
+          ]..sort((a, b) =>
+              (b['created_at'] as String).compareTo(a['created_at'] as String));
+          return _json({
+            'access': access,
+            'backups': rows,
+            'usage_bytes': usageBytes,
+            'quota_bytes': quotaBytes,
+            'max_backup_bytes': 262144000,
+            'entitlements': [],
+            'read_only_until': null,
+          });
         case 'verify-purchase':
           verifyPurchases++;
           final b = body();
@@ -237,6 +387,12 @@ class FakeSupabase {
     }
     return _err(404, 'not_found', 'No route $path');
   }
+
+  static final _uuid =
+      RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+
+  /// Pending upload sessions (begun, not finished or aborted).
+  int get pendingCount => _pending.length;
 
   bool _authOk(http.Request r) {
     if (expireNextToken) {
@@ -325,3 +481,18 @@ class FakeBilling implements BillingService {
   @override
   void dispose() => _out.close();
 }
+
+/// The Keychain entry the controller caches an unlocked key as:
+/// {user_id, mk, key_check}.
+Future<String> cachedKeyEntry(Uint8List mk,
+        {String userId = kFakeUserId}) async =>
+    jsonEncode({
+      'user_id': userId,
+      'mk': base64.encode(mk),
+      'key_check': await keyCheckOf(mk),
+    });
+
+/// The key in a cached entry, or null.
+Uint8List? cachedKeyOf(String? entry) => entry == null
+    ? null
+    : base64.decode((jsonDecode(entry) as Map)['mk'] as String);

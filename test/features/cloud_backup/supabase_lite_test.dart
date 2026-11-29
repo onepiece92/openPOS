@@ -121,8 +121,12 @@ void main() {
     });
 
     test('Edge Functions carry the JWT and the anon key', () async {
-      final t = await c.invoke('begin-upload',
-          {'size_bytes': 10, 'kind': 'manual', 'device_label': 'x'});
+      final t = await c.invoke('begin-upload', {
+        'size_bytes': 10,
+        'kind': 'manual',
+        'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
+        'device_name': 'x',
+      });
       expect(t['object_path'], startsWith('$kFakeUserId/'));
       final r = server.requests.last;
       expect(r.url.toString(), '$kFakeUrl/functions/v1/begin-upload');
@@ -131,9 +135,13 @@ void main() {
     });
 
     test('a function error becomes its code and plain message', () async {
-      server.access = 'read';
+      server.access = 'none';
       await expectLater(
-          c.invoke('begin-upload', {'size_bytes': 1, 'kind': 'manual'}),
+          c.invoke('begin-upload', {
+            'size_bytes': 1,
+            'kind': 'manual',
+            'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
+          }),
           throwsA(isA<CloudApiException>()
               .having((e) => e.code, 'code', 'not_entitled')
               .having((e) => e.status, 'status', 402)));
@@ -161,25 +169,40 @@ void main() {
       }
     });
 
-    test('key envelope: upsert own row, read it back', () async {
+    test('key envelope: inserted once with its key check, read back', () async {
       expect(await c.fetchEnvelope(), isNull);
       final keys = await const KeyManager()
           .createKeys('a long passphrase', params: KdfParams.testing);
       await c.saveEnvelope(keys.envelope);
-      final post = server.requests.last;
-      expect(post.url.queryParameters['on_conflict'], 'user_id');
-      expect(post.headers['Prefer'], contains('merge-duplicates'));
+      final post = server.requests.last as http.Request;
+      // Insert once: no upsert, and the key check value goes with it.
+      expect(post.url.queryParameters.containsKey('on_conflict'), isFalse);
+      expect(post.headers['Prefer'], isNot(contains('merge-duplicates')));
+      expect(
+          (jsonDecode(post.body) as Map)['key_check'], keys.envelope.keyCheck);
+      expect(keys.envelope.keyCheck, matches(RegExp(r'^[0-9a-f]{32}$')));
       final back = await c.fetchEnvelope();
-      expect(back!.wrappedMkPass, keys.envelope.wrappedMkPass);
       expect(server.requests.last.url.queryParameters['user_id'],
           'eq.$kFakeUserId');
+      expect(back!.wrappedMkPass, keys.envelope.wrappedMkPass);
+      expect(back.keyCheck, keys.envelope.keyCheck);
+      // A second envelope (another device got there first) is refused.
+      await expectLater(c.saveEnvelope(keys.envelope),
+          throwsA(isA<EnvelopeExistsException>()));
     });
 
     test('signed URL download streams the object to a file', () async {
       final dir = Directory.systemTemp.createTempSync('cloud_dl');
       addTearDown(() => dir.deleteSync(recursive: true));
       server.objects['$kFakeUserId/b.opcb'] = Uint8List.fromList([1, 2, 3]);
-      final url = await c.signedDownloadUrl('$kFakeUserId/b.opcb');
+      server.backups.add({
+        'id': 'b',
+        'object_path': '$kFakeUserId/b.opcb',
+        'size_bytes': 3,
+        'kind': 'manual',
+        'created_at': '2026-11-27T10:00:00Z',
+      });
+      final url = await c.downloadUrl('b');
       expect(url.toString(),
           '$kFakeUrl/storage/v1/object/download/backups/$kFakeUserId/b.opcb?token=signed');
       final f = File('${dir.path}/b.opcb');

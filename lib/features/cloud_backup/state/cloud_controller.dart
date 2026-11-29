@@ -4,15 +4,18 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/crypto/passphrase_strength.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/data/tus.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
@@ -52,10 +55,27 @@ const kCloudOffline =
     "Couldn't reach Cloud backup. Check the connection and try again.";
 const kCloudPurchaseUnconfirmed =
     "We couldn't confirm the purchase yet. Try Restore purchases.";
-const kMinPassphraseLength = 10;
 const kCloudNeedsSubscription = 'An active subscription is needed to back up.';
 const kCloudLockedBody =
     'Enter your passphrase to use your cloud backups on this device.';
+const kCloudAlreadySetUp = 'Cloud backup was already set up on another '
+    'device; enter that passphrase or your recovery words.';
+const kCloudRestoreFirstTitle = 'Restore your shop first?';
+const kCloudRestoreFirstBody = 'This account already has cloud backups, '
+    'and this device has not made or restored one yet. Restore the latest '
+    'to bring your shop here, or start backing up this device anyway.';
+const kCloudNewerBackup = 'This backup was made by a newer version of Open '
+    'POS. Update the app to restore it.';
+const kCloudTooLarge = 'This backup is over 250 MB with receipt photos.';
+const kCloudNoPhotosNote = 'Backed up without receipt photos (over 250 MB).';
+const kCloudStopped = 'The backup was stopped.';
+
+/// The largest encrypted backup the server takes (250 MiB).
+const kCloudMaxBackupBytes = 262144000;
+
+/// The encrypted size of a [plain]-byte zip, rounded up: the header, the
+/// wrapped key and metadata, and one 16-byte tag per 64 KiB chunk.
+int estimateCipherBytes(int plain) => plain + (plain ~/ 65536 + 1) * 16 + 4096;
 
 /// Settings-box key: this install has written Cloud backup items to the
 /// Keychain. Keychain items outlive an uninstall on iOS, so a fresh
@@ -93,6 +113,8 @@ class CloudController extends ChangeNotifier {
     required this.sync,
     required this.workDir,
     required this.makeSnapshot,
+    this.makeSnapshotNoPhotos,
+    this.device,
     required this.keychainOwned,
     required this.markKeychainOwned,
     this.status,
@@ -102,6 +124,7 @@ class CloudController extends ChangeNotifier {
     this.kdfParams = KdfParams.standard,
     this.crypto = const BackupCrypto(),
     this.deviceLabel = 'iPhone or iPad',
+    this.maxBackupBytes = kCloudMaxBackupBytes,
   })  : keys = keys ?? const KeyManager(kdf: IsolateKdf()),
         uploadState = uploadState ?? CloudUploadState() {
     _syncSub = sync.results.listen(_onVerified);
@@ -117,6 +140,12 @@ class CloudController extends ChangeNotifier {
   /// Writes a full Open POS backup zip into the given folder (the app's
   /// existing snapshot code).
   final Future<File> Function(Directory dir) makeSnapshot;
+
+  /// The same without receipt photos (null: [makeSnapshot]).
+  final Future<File> Function(Directory dir)? makeSnapshotNoPhotos;
+
+  /// This install's id and name (null in tests: [deviceLabel]).
+  final CloudDevice? device;
   final bool Function() keychainOwned;
   final Future<void> Function() markKeychainOwned;
 
@@ -131,11 +160,31 @@ class CloudController extends ChangeNotifier {
   final BackupCrypto crypto;
   final String deviceLabel;
 
+  /// The largest encrypted backup the server takes.
+  final int maxBackupBytes;
+
   CloudStage stage = CloudStage.starting;
   CloudAccess access = CloudAccess.none;
   KeyEnvelope? envelope;
   Uint8List? _mk;
+
+  /// [keyCheckOf] the cached key.
+  String? _mkCheck;
   List<RemoteBackup> backups = const [];
+
+  /// The account's space, from the last listing.
+  int? usedBytes;
+  int? quotaBytes;
+
+  /// The last upload was refused: the cloud space is full.
+  bool quotaFull = false;
+
+  /// The last manual backup was over 250 MB with receipt photos.
+  bool tooLarge = false;
+
+  /// A backup made or restored here this session (when there is no
+  /// [status] to remember it).
+  bool _history = false;
   List<Plan>? plans;
   String? pendingEmail;
   String? error;
@@ -156,6 +205,31 @@ class CloudController extends ChangeNotifier {
 
   String? get email => api.email ?? pendingEmail;
   bool get isUnlocked => _mk != null;
+
+  /// Always set: without a [device] (tests) one for this controller.
+  String get deviceId =>
+      device?.id ?? (_fallbackDeviceId ??= const Uuid().v4());
+  String? _fallbackDeviceId;
+  String get deviceName => device?.name ?? deviceLabel;
+
+  /// This device has made or restored a cloud backup for this account.
+  bool get deviceHasHistory => _history || (status?.deviceHasHistory ?? false);
+
+  /// The account has backups and this device none of its own: automatic
+  /// backup waits, and the screen asks "Restore your shop first?".
+  bool get needsRestoreChoice => !deviceHasHistory && backups.isNotEmpty;
+
+  /// A cloud backup was handed to the app's restore.
+  Future<void> markRestored() async {
+    _history = true;
+    await status?.markDeviceHistory();
+    _notify();
+  }
+
+  Future<void> renameDevice(String name) async {
+    await device?.setName(name);
+    _notify();
+  }
 
   void _set(CloudStage s, {String? err}) {
     stage = s;
@@ -181,9 +255,12 @@ class CloudController extends ChangeNotifier {
         await store.deleteAll();
       }
       final s = await api.loadSession();
-      if (s == null) return _set(CloudStage.signedOut);
-      final mk = await store.read(CloudSecrets.masterKey);
-      _mk = mk == null ? null : base64.decode(mk);
+      if (s == null) {
+        // No sign-in: no key may stay behind.
+        await store.delete(CloudSecrets.masterKey);
+        return _set(CloudStage.signedOut);
+      }
+      await _loadCachedKey(s.userId);
     } catch (_) {
       return _set(CloudStage.signedOut);
     }
@@ -206,7 +283,9 @@ class CloudController extends ChangeNotifier {
     if (e == null) return;
     await _guard(() async {
       await markKeychainOwned();
-      await api.verifyCode(e, code.trim());
+      final s = await api.verifyCode(e, code.trim());
+      // A key cached for another account is dropped here.
+      await _loadCachedKey(s.userId);
       await refresh();
       // Signed in: the store's subscription (if any) goes to the server,
       // and Transaction.updates are followed from now on.
@@ -226,16 +305,19 @@ class CloudController extends ChangeNotifier {
       access = await api.myAccess();
       await status?.setAccess(access.name);
       envelope = await api.fetchEnvelope();
+      // The cached key must be this envelope's key.
+      if (_mk != null && !await _keyMatches(envelope)) await _dropKey();
       if (envelope == null) {
         if (!access.canUpload) return _set(CloudStage.subscribe);
         return _set(CloudStage.setPassphrase);
       }
       if (!access.canRestore) return _set(CloudStage.subscribe);
       if (_mk == null) return _set(CloudStage.locked);
-      backups = await api.listBackups();
+      _takeList(await api.listBackups());
       _set(CloudStage.ready);
     } on CloudApiException catch (e) {
       if (api.session == null) {
+        await _dropKey();
         return _set(CloudStage.signedOut, err: e.message);
       }
       _set(CloudStage.unreachable, err: e.message);
@@ -282,21 +364,34 @@ class CloudController extends ChangeNotifier {
 
   // ── keys ──────────────────────────────────────────────────────────────
 
-  static String? passphraseProblem(String p) => p.length < kMinPassphraseLength
-      ? 'Use at least $kMinPassphraseLength characters.'
-      : null;
+  static String? passphraseProblem(String p) => checkPassphrase(p).problem;
 
   /// Makes the keys on this device. Nothing leaves it until [commitKeys].
   Future<NewKeys> createKeys(String passphrase) =>
       keys.createKeys(passphrase, params: kdfParams);
 
   /// Saves the wrapped key (never the passphrase or the words) and unlocks.
-  Future<void> commitKeys(NewKeys k) => _guard(() async {
+  ///
+  /// The server takes one envelope per account, ever: when another device
+  /// got there first, its envelope is fetched and this device has to
+  /// unlock it (stage [CloudStage.locked], [kCloudAlreadySetUp]).
+  Future<void> commitKeys(NewKeys k) async {
+    var raced = false;
+    await _guard(() async {
+      try {
         await api.saveEnvelope(k.envelope);
-        envelope = k.envelope;
-        await _cacheKey(k.masterKey);
-        await refresh();
-      });
+      } on EnvelopeExistsException {
+        raced = true;
+        envelope = await api.fetchEnvelope();
+        await _dropKey();
+        return;
+      }
+      envelope = k.envelope;
+      await _cacheKey(k.masterKey);
+      await refresh();
+    });
+    if (raced) _set(CloudStage.locked, err: kCloudAlreadySetUp);
+  }
 
   Future<void> unlockWithPassphrase(String passphrase) async {
     final mk = await keys.unlockWithPassphrase(envelope!, passphrase);
@@ -310,9 +405,60 @@ class CloudController extends ChangeNotifier {
     await refresh();
   }
 
+  /// The key is cached with the account it belongs to and its check
+  /// value: {user_id, mk, key_check}.
   Future<void> _cacheKey(Uint8List mk) async {
+    final uid = api.userId;
+    if (uid == null) return;
     _mk = mk;
-    await store.write(CloudSecrets.masterKey, base64.encode(mk));
+    _mkCheck = await keyCheckOf(mk);
+    await store.write(
+        CloudSecrets.masterKey,
+        jsonEncode(
+            {'user_id': uid, 'mk': base64.encode(mk), 'key_check': _mkCheck}));
+  }
+
+  /// Reads the cached key; drops it unless it is [userId]'s.
+  Future<void> _loadCachedKey(String userId) async {
+    _mk = null;
+    _mkCheck = null;
+    final raw = await store.read(CloudSecrets.masterKey);
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final mk = base64.decode(j['mk'] as String);
+      final kcv = j['key_check'] as String?;
+      if (j['user_id'] == userId &&
+          mk.length == 32 &&
+          kcv != null &&
+          kcv == await keyCheckOf(mk)) {
+        _mk = mk;
+        _mkCheck = kcv;
+        return;
+      }
+    } catch (_) {/* an old or damaged entry: dropped below */}
+    await store.delete(CloudSecrets.masterKey);
+  }
+
+  Future<bool> _keyMatches(KeyEnvelope? env) async {
+    if (env == null) return false;
+    final want = env.keyCheck;
+    if (want == null) return true; // an envelope from before key checks
+    return want == (_mkCheck ??= await keyCheckOf(_mk!));
+  }
+
+  Future<void> _dropKey() async {
+    _mk = null;
+    _mkCheck = null;
+    try {
+      await store.delete(CloudSecrets.masterKey);
+    } catch (_) {}
+  }
+
+  void _takeList(BackupList l) {
+    backups = l.backups;
+    usedBytes = l.usedBytes ?? usedBytes;
+    quotaBytes = l.quotaBytes ?? quotaBytes;
   }
 
   // ── backup and restore ────────────────────────────────────────────────
@@ -326,11 +472,18 @@ class CloudController extends ChangeNotifier {
   /// Makes a full Open POS backup, encrypts it on this device and uploads
   /// the ciphertext. Plain files are deleted as soon as they are encrypted.
   ///
-  /// THE upload: the Cloud backup screen, the sales-screen icon and any
+  /// THE upload: the Cloud backup screen, the sales-screen icon and
   /// automatic backup all come here. Only one runs at a time
   /// ([uploadState]); [claimed] means the caller already took the slot.
-  /// Returns whether a backup was stored.
-  Future<bool> backUpNow({bool claimed = false, String kind = 'manual'}) async {
+  /// [includePhotos] false leaves receipt photos out (over 250 MB).
+  /// [firstUpload]: the user chose to back up this device although the
+  /// account already has backups. Returns whether a backup was stored.
+  Future<bool> backUpNow({
+    bool claimed = false,
+    String kind = 'manual',
+    bool includePhotos = true,
+    bool firstUpload = false,
+  }) async {
     if (!claimed && !uploadState.tryBegin()) return false;
     var stored = false;
     try {
@@ -341,6 +494,19 @@ class CloudController extends ChangeNotifier {
         _notify();
         return false;
       }
+      if (needsRestoreChoice && !firstUpload) {
+        error = kCloudRestoreFirstBody;
+        await status?.setRestoreFirst(true);
+        _notify();
+        return false;
+      }
+      quotaFull = false;
+      tooLarge = false;
+      // The snapshot's START: anything changed while it is written is
+      // newer than this backup.
+      final started = DateTime.now();
+      String? note;
+      String? uploadId;
       await _guard(() async {
         final dir = await _work();
         File? zip;
@@ -348,7 +514,27 @@ class CloudController extends ChangeNotifier {
             p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}.opcb'));
         try {
           _progress('Making the backup', null);
-          zip = await makeSnapshot(dir);
+          zip = await (includePhotos
+              ? makeSnapshot(dir)
+              : (makeSnapshotNoPhotos ?? makeSnapshot)(dir));
+          _stopIfAsked();
+          if (estimateCipherBytes(await zip.length()) > maxBackupBytes) {
+            if (!includePhotos || kind != 'auto') {
+              tooLarge = includePhotos;
+              throw UploadException(includePhotos
+                  ? kCloudTooLarge
+                  : 'This backup is over 250 MB even without receipt photos.');
+            }
+            // Automatic: the same backup without the photos, and a note.
+            await zip.delete();
+            zip = null;
+            zip = await (makeSnapshotNoPhotos ?? makeSnapshot)(dir);
+            if (estimateCipherBytes(await zip.length()) > maxBackupBytes) {
+              throw UploadException(
+                  'This backup is over 250 MB even without receipt photos.');
+            }
+            note = kCloudNoPhotosNote;
+          }
           _progress('Encrypting', null);
           await crypto.encryptFile(
               src: zip,
@@ -358,29 +544,51 @@ class CloudController extends ChangeNotifier {
               schemaVersion: schemaVersion);
           await zip.delete();
           zip = null;
-          final t = await api.invoke('begin-upload', {
-            'size_bytes': await out.length(),
-            'kind': kind,
-            'device_label': deviceLabel,
-          });
+          _stopIfAsked();
+          final Map<String, dynamic> t;
+          try {
+            t = await api.invoke('begin-upload', {
+              'size_bytes': await out.length(),
+              'kind': kind,
+              'device_id': deviceId,
+              'device_name': deviceName,
+            });
+          } on CloudApiException catch (e) {
+            if (e.code == 'over_quota') {
+              quotaFull = true;
+              int? n(Object? v) => v is num ? v.toInt() : null;
+              usedBytes = n(e.details?['used_bytes']) ?? usedBytes;
+              quotaBytes = n(e.details?['quota_bytes']) ?? quotaBytes;
+            }
+            rethrow;
+          }
           final ticket = UploadTicket(
-              t['backup_id'] as String, t['object_path'] as String);
+              (t['upload_id'] ?? t['backup_id']) as String,
+              t['object_path'] as String);
+          uploadId = ticket.uploadId;
           _progress('Uploading', 0);
           await TusUploader(
             client: api.httpClient,
             accessToken: api.accessToken,
             anonKey: api.config.anonKey,
             endpoint: api.config.tusEndpoint,
+            cancelled: () => uploadState.cancelRequested,
           ).upload(out, ticket.objectPath,
               onProgress: (s, total) =>
                   _progress('Uploading', total == 0 ? 1 : s / total));
-          await api.invoke('finish-upload', {'backup_id': ticket.backupId});
+          _stopIfAsked();
+          await api.invoke('finish-upload', {'backup_id': ticket.uploadId});
+          uploadId = null;
           stored = true;
-          await status?.backedUp(DateTime.now());
-          backups = await api.listBackups();
+          _history = true;
+          await status?.backedUp(started, note: note);
+          _takeList(await api.listBackups());
         } finally {
           if (zip != null && await zip.exists()) await zip.delete();
           if (await out.exists()) await out.delete();
+          // Failed or stopped after the server opened a session: close it.
+          final id = uploadId;
+          if (id != null) await api.abortUpload(id);
         }
       });
       if (!stored) {
@@ -393,11 +601,30 @@ class CloudController extends ChangeNotifier {
     }
   }
 
+  void _stopIfAsked() {
+    if (uploadState.cancelRequested) throw UploadCancelledException();
+  }
+
+  /// Removes one cloud backup for good (after the user confirmed).
+  Future<void> deleteBackup(RemoteBackup b) => _guard(() async {
+        await api.deleteBackup(b.id);
+        quotaFull = false;
+        _takeList(await api.listBackups());
+      });
+
   /// Downloads and decrypts [b] into a plain Open POS backup zip, for the
   /// app's own restore. Delete it with [discard] afterwards.
   Future<File?> download(RemoteBackup b) async {
     final mk = _mk;
     if (mk == null || !access.canRestore) return null;
+    // Refused before a byte is downloaded when the listing says it is
+    // from a newer app.
+    final sv = b.schemaVersion, mine = schemaVersion;
+    if (sv != null && mine != null && sv > mine) {
+      error = kCloudNewerBackup;
+      _notify();
+      return null;
+    }
     File? zip;
     await _guard(() async {
       final dir = await _work();
@@ -405,7 +632,7 @@ class CloudController extends ChangeNotifier {
       final plain = File(p.join(dir.path, 'cloud-restore-${b.id}.zip'));
       try {
         _progress('Downloading', null);
-        final url = await api.signedDownloadUrl(b.objectPath);
+        final url = await api.downloadUrl(b.id);
         await api.download(url, enc,
             onProgress: (r, t) =>
                 _progress('Downloading', t == null || t == 0 ? null : r / t));
@@ -447,7 +674,8 @@ class CloudController extends ChangeNotifier {
       error = kCloudOffline;
     } catch (e) {
       error = kCloudOffline;
-      debugPrint('Cloud backup: $e');
+      // The type only: an error's text can carry a URL or a token.
+      debugPrint('Cloud backup: ${e.runtimeType}');
     } finally {
       progress = null;
       fraction = null;
@@ -504,6 +732,8 @@ class CloudController extends ChangeNotifier {
     access = CloudAccess.none;
     backups = const [];
     pendingEmail = null;
+    _mkCheck = null;
+    _history = false;
     await eraseCloudLocalState(store: store, workDir: workDir);
   }
 

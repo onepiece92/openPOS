@@ -102,11 +102,18 @@ void main() {
     expect(store.reads, 0, reason: 'erasing reads nothing');
   });
 
-  test('a Keychain that will not clear leaves the reset unfinished', () async {
+  test(
+      'a Keychain that will not clear: tried twice, then the reset goes on '
+      'and the items are left orphaned for the next start to wipe', () async {
     debugCloudBuildOverride = true;
     debugCloudPlatform = 'ios';
-    debugCloudSecureStore = _StuckStore();
-    await expectLater(reset(), throwsA(isA<StateError>()));
+    final stuck = _StuckStore();
+    debugCloudSecureStore = stuck;
+    await reset(); // no throw: the reset never loops on its error screen
+    expect(stuck.attempts, 2);
+    final settings = Hive.box<dynamic>('settings');
+    expect(settings.get('cloud_backup_keychain_owned'), isNull,
+        reason: 'not owned: the next Cloud backup start wipes them first');
   });
 
   test(
@@ -155,6 +162,10 @@ void main() {
 }
 
 class _StuckStore extends MemorySecureStore {
+  int attempts = 0;
   @override
-  Future<void> deleteAll() async => throw StateError('locked');
+  Future<void> deleteAll() async {
+    attempts++;
+    throw StateError('locked');
+  }
 }

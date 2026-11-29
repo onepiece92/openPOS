@@ -74,9 +74,17 @@ class SupabaseLite {
       return _session =
           CloudSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
-      await _store.delete(CloudSecrets.session);
+      await _dropSession();
       return _session = null;
     }
+  }
+
+  /// The session is gone (revoked, unreadable, signed out): the cached
+  /// key goes with it, so it can never be used by another sign-in.
+  Future<void> _dropSession() async {
+    _session = null;
+    await _store.delete(CloudSecrets.session);
+    await _store.delete(CloudSecrets.masterKey);
   }
 
   Future<void> _save(CloudSession s) async {
@@ -128,9 +136,9 @@ class SupabaseLite {
               headers: _anon,
               body: jsonEncode({'refresh_token': s.refreshToken}));
           if (r.statusCode == 400 || r.statusCode == 401) {
-            // The refresh token was revoked or used up: signed out.
-            _session = null;
-            await _store.delete(CloudSecrets.session);
+            // The refresh token was revoked or used up: signed out, and
+            // the cached key goes too.
+            await _dropSession();
           }
           _check(r);
           final next = CloudSession.fromGoTrue(_json(r), _now());
@@ -141,19 +149,24 @@ class SupabaseLite {
         }
       }();
 
-  /// Revokes the session on the server (best effort) and forgets it here.
+  /// Revokes the session on the server (best effort) and forgets it here,
+  /// with the cached key. An expired access token is refreshed first, so
+  /// the logout is not refused and the refresh token really is revoked.
   Future<void> signOut() async {
     final s = _session;
     if (s != null) {
       try {
+        final token =
+            s.expiresAt.isAfter(_now().add(const Duration(seconds: 60)))
+                ? s.accessToken
+                : (await _refresh()).accessToken;
         await _http.post(_u('/auth/v1/logout'), headers: {
           ..._anon,
-          'Authorization': 'Bearer ${s.accessToken}',
+          'Authorization': 'Bearer $token',
         });
       } catch (_) {/* offline: the local sign-out still happens */}
     }
-    _session = null;
-    await _store.delete(CloudSecrets.session);
+    await _dropSession();
   }
 
   /// Forgets the session without any request (factory reset).
@@ -211,36 +224,53 @@ class SupabaseLite {
         : KeyEnvelope.fromJson(Map<String, dynamic>.from(rows.first as Map));
   }
 
+  /// Saves the account's key envelope. Insert only, once: the server
+  /// refuses a second one, and [EnvelopeExistsException] says another
+  /// device set it up first.
   Future<void> saveEnvelope(KeyEnvelope e) async {
     final r = await _authed('POST', '/rest/v1/key_envelopes',
-        query: {'on_conflict': 'user_id'},
-        headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'},
+        headers: {'Prefer': 'return=minimal'},
         body: {'user_id': _uid(), ...e.toJson()});
+    if (r.statusCode == 409) throw const EnvelopeExistsException();
     _check(r);
   }
 
-  Future<List<RemoteBackup>> listBackups() async {
-    final r = await _authed('GET', '/rest/v1/backups', query: {
-      'select': 'id,object_path,size_bytes,kind,device_label,created_at',
-      'order': 'created_at.desc',
-    });
-    _check(r);
-    return [
-      for (final row in jsonDecode(r.body) as List)
-        RemoteBackup.fromJson(Map<String, dynamic>.from(row as Map)),
-    ];
+  /// The account's backups, newest first, with its space use
+  /// (list-backups).
+  Future<BackupList> listBackups() async {
+    final j = await invoke('list-backups');
+    final uid = userId;
+    int? n(Object? v) => v is num ? v.toInt() : null;
+    return BackupList(
+      [
+        for (final row in (j['backups'] as List? ?? const []))
+          RemoteBackup.fromJson(Map<String, dynamic>.from(row as Map),
+              userId: uid),
+      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      usedBytes: n(j['usage_bytes'] ?? j['used_bytes']),
+      quotaBytes: n(j['quota_bytes']),
+    );
   }
 
-  /// A short-lived signed URL for one backup object.
-  Future<Uri> signedDownloadUrl(String objectPath) async {
-    final r = await _authed(
-        'POST', '/storage/v1/object/sign/${CloudConfig.bucket}/$objectPath',
-        body: {'expiresIn': CloudConfig.downloadUrlSeconds});
-    _check(r);
-    final signed = (_json(r)['signedURL'] ?? _json(r)['signedUrl']) as String;
-    return Uri.parse(signed.startsWith('http')
-        ? signed
-        : '${config.supabaseUrl}/storage/v1$signed');
+  /// Ends an upload session that will not finish (failed or cancelled),
+  /// so it does not hold space or count as in progress. Best effort.
+  Future<void> abortUpload(String uploadId) async {
+    try {
+      await invoke('abort-upload', {'upload_id': uploadId});
+    } catch (_) {/* the server expires stale sessions itself */}
+  }
+
+  Future<void> deleteBackup(String backupId) =>
+      invoke('delete-backup', {'backup_id': backupId});
+
+  /// A 60-second signed download URL for one backup (list-backups with
+  /// `download_id`).
+  Future<Uri> downloadUrl(String backupId) async {
+    final j = await invoke('list-backups', {'download_id': backupId});
+    final url = j['url'] as String;
+    return Uri.parse(url.startsWith('http')
+        ? url
+        : '${config.supabaseUrl}/storage/v1${url.startsWith('/') ? '' : '/'}$url');
   }
 
   /// Streams a signed-URL download to [dest]; deletes the partial file on
@@ -304,20 +334,36 @@ class SupabaseLite {
             (j['message'] ?? j['msg'] ?? j['error_description'])?.toString();
       }
     } catch (_) {}
+    Map<String, dynamic>? details;
+    try {
+      final j = jsonDecode(r.body);
+      if (j is Map) details = Map<String, dynamic>.from(j);
+    } catch (_) {}
     throw CloudApiException(
         r.statusCode,
         _errorCode(r) ?? 'http_${r.statusCode}',
-        message ?? 'The cloud service answered ${r.statusCode}.');
+        message ?? 'The cloud service answered ${r.statusCode}.',
+        details);
   }
 }
 
 /// A refused or failed cloud request. [message] is plain and safe to show.
 class CloudApiException implements Exception {
-  const CloudApiException(this.status, this.code, this.message);
+  const CloudApiException(this.status, this.code, this.message, [this.details]);
   final int status;
   final String code;
   final String message;
 
+  /// The whole error body (e.g. over_quota's used_bytes and quota_bytes).
+  final Map<String, dynamic>? details;
+
   @override
   String toString() => message;
+}
+
+/// The account already has a key envelope (set up on another device).
+class EnvelopeExistsException extends CloudApiException {
+  const EnvelopeExistsException()
+      : super(409, 'envelope_exists',
+            'Cloud backup was already set up on another device.');
 }

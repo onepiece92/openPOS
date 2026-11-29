@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/crypto/passphrase_strength.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 
 const kKeySetupTitle = 'Set a passphrase';
@@ -15,6 +16,12 @@ const kKeyWordsTitle = 'Your recovery words';
 const kKeyWordsBody = 'Write these 24 words down, in order, and keep them '
     'somewhere safe. They are shown only once.';
 const kKeyWordsDone = 'I wrote them down';
+const kKeyNoScreenshot = "Write them on paper. Don't take a screenshot or "
+    'save them in photos, notes or email: anyone who sees them can open '
+    'your backups.';
+const kKeyGenerate = 'Generate a passphrase';
+const kKeyGeneratedNote = 'Write this passphrase down too. You need it to '
+    'unlock your backups on a new device.';
 const kKeyCheckTitle = 'Check your words';
 const kKeyCreating = 'Making your key. This can take a few seconds…';
 
@@ -38,6 +45,30 @@ class _KeySetupPageState extends State<KeySetupPage> {
   final _checks = List.generate(3, (_) => TextEditingController());
   _Step _step = _Step.passphrase;
   String? _problem;
+  bool _show = false;
+  PassphraseVerdict _verdict = checkPassphrase('');
+
+  @override
+  void initState() {
+    super.initState();
+    _pass.addListener(() {
+      final v = checkPassphrase(_pass.text);
+      if (v.score != _verdict.score || v.problem != _verdict.problem) {
+        setState(() => _verdict = v);
+      }
+    });
+  }
+
+  void _generate() {
+    final p = generatePassphrase(widget._random);
+    _pass.text = p;
+    _again.text = p;
+    setState(() {
+      _show = true;
+      _problem = null;
+    });
+  }
+
   NewKeys? _keys;
   late List<int> _asked;
 
@@ -87,6 +118,12 @@ class _KeySetupPageState extends State<KeySetupPage> {
     });
     await widget.controller.commitKeys(_keys!);
     if (!mounted) return;
+    // Another device set it up first: back to the screen, which asks for
+    // that device's passphrase.
+    if (widget.controller.stage == CloudStage.locked) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (widget.controller.error != null) {
       setState(() {
         _problem = widget.controller.error;
@@ -118,17 +155,56 @@ class _KeySetupPageState extends State<KeySetupPage> {
           TextField(
             key: const ValueKey('key-pass'),
             controller: _pass,
-            obscureText: true,
-            decoration: const InputDecoration(
+            obscureText: !_show,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(
                 labelText: 'Passphrase',
-                helperText: 'At least $kMinPassphraseLength characters'),
+                helperText: 'At least $kMinPassphraseLength characters: '
+                    'three or more words, or a mix of letters, numbers '
+                    'and symbols',
+                helperMaxLines: 2,
+                suffixIcon: IconButton(
+                  tooltip: _show ? 'Hide' : 'Show',
+                  icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _show = !_show),
+                )),
           ),
+          const SizedBox(height: 8),
+          Semantics(
+            label: 'Passphrase strength: ${_strengthLabel(_verdict)}',
+            child: LinearProgressIndicator(
+              key: const ValueKey('key-meter'),
+              value: _pass.text.isEmpty ? 0 : max(0.05, _verdict.score),
+              color: switch (_verdict.strength) {
+                PassphraseStrength.tooWeak => cs.error,
+                PassphraseStrength.fair => cs.tertiary,
+                PassphraseStrength.strong => cs.primary,
+              },
+            ),
+          ),
+          if (_pass.text.isNotEmpty)
+            Text(_strengthLabel(_verdict),
+                key: const ValueKey('key-meter-label'), style: tt.bodySmall),
           TextField(
             key: const ValueKey('key-pass-again'),
             controller: _again,
-            obscureText: true,
+            obscureText: !_show,
+            enableSuggestions: false,
+            autocorrect: false,
             decoration: const InputDecoration(labelText: 'Passphrase again'),
           ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('key-generate'),
+              icon: const Icon(Icons.casino_outlined),
+              onPressed: _generate,
+              label: const Text(kKeyGenerate),
+            ),
+          ),
+          if (_show && _pass.text.isNotEmpty && _pass.text == _again.text)
+            Text(kKeyGeneratedNote, style: tt.bodySmall),
           problem,
           const SizedBox(height: 16),
           FilledButton(
@@ -151,6 +227,10 @@ class _KeySetupPageState extends State<KeySetupPage> {
           Text(kKeyWordsTitle, style: tt.titleMedium),
           const SizedBox(height: 8),
           Text(kKeyWordsBody, style: tt.bodyMedium),
+          const SizedBox(height: 8),
+          Text(kKeyNoScreenshot,
+              key: const ValueKey('key-no-screenshot'),
+              style: tt.bodySmall?.copyWith(color: cs.error)),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -177,6 +257,7 @@ class _KeySetupPageState extends State<KeySetupPage> {
               key: ValueKey('key-check-$i'),
               controller: _checks[i],
               autocorrect: false,
+              enableSuggestions: false,
               decoration: InputDecoration(labelText: 'Word ${_asked[i] + 1}'),
             ),
           problem,
@@ -196,3 +277,9 @@ class _KeySetupPageState extends State<KeySetupPage> {
     );
   }
 }
+
+String _strengthLabel(PassphraseVerdict v) => switch (v.strength) {
+      PassphraseStrength.tooWeak => v.problem ?? 'Too weak',
+      PassphraseStrength.fair => 'Fair',
+      PassphraseStrength.strong => 'Strong',
+    };

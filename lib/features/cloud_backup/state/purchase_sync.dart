@@ -7,10 +7,6 @@ import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
-/// Settings-box key: when the device last sent its subscription to
-/// verify-purchase on its own (app start).
-const kCloudLastVerifyKey = 'cloud_backup_last_verify_at';
-
 /// The outcome of one verify-purchase call: null message = verified.
 typedef VerifyResult = ({bool ok, String? message});
 
@@ -80,7 +76,7 @@ class CloudPurchaseSync {
       final e = await billing.latestEntitlement();
       if (e != null) await verify(e);
     } catch (e) {
-      debugPrint('Cloud backup: entitlement check failed: $e');
+      debugPrint('Cloud backup: entitlement check failed (${e.runtimeType})');
     }
   }
 

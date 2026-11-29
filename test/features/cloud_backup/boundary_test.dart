@@ -59,7 +59,7 @@ void main() {
   test('every public function of the entry point starts with the guard', () {
     final src = File(entry).readAsStringSync();
     final fns = RegExp(
-            r'^(?:Widget\??|String\?|Future<void>|List<RouteBase>|void) (\w+)\(',
+            r'^(?:Widget\??|String\?|Future<void>|List<RouteBase>|void|Map<String, Object\?>\?) (\w+)\(',
             multiLine: true)
         .allMatches(src)
         .toList();
@@ -73,6 +73,9 @@ void main() {
       'cloudBackupSettingsRow',
       'cloudBackupResetNote',
       'eraseCloudBackupLocalState',
+      'cloudBackupKeysBeforeRestore',
+      'cloudBackupKeysAfterRestore',
+      'cloudBackupStopUpload',
     ]);
     for (final m in fns) {
       final open =

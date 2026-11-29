@@ -13,6 +13,8 @@ import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
 import 'fake_supabase.dart';
@@ -24,8 +26,15 @@ Uint8List fakeZip() {
 }
 
 class Harness {
-  Harness({String access = 'upload', CloudConfig config = kFakeConfig})
-      : server = FakeSupabase(access: access) {
+  Harness({
+    String access = 'upload',
+    CloudConfig config = kFakeConfig,
+    CloudStatusCache? status,
+    CloudDevice? device,
+    Future<File> Function(Directory)? makeSnapshot,
+    Future<File> Function(Directory)? makeSnapshotNoPhotos,
+    int maxBackupBytes = kCloudMaxBackupBytes,
+  }) : server = FakeSupabase(access: access) {
     work = Directory.systemTemp.createTempSync('cloud_work');
     api = SupabaseLite(
         config: config,
@@ -44,8 +53,13 @@ class Harness {
       store: store,
       sync: sync,
       workDir: () async => work,
-      makeSnapshot: (dir) async =>
-          File('${dir.path}/snap.zip')..writeAsBytesSync(zip),
+      makeSnapshot: makeSnapshot ??
+          (dir) async => File('${dir.path}/snap.zip')..writeAsBytesSync(zip),
+      makeSnapshotNoPhotos: makeSnapshotNoPhotos,
+      device: device,
+      status: status,
+      uploadState: uploadState,
+      maxBackupBytes: maxBackupBytes,
       keychainOwned: () => owned,
       markKeychainOwned: () async => owned = true,
       schemaVersion: 16,
@@ -55,6 +69,7 @@ class Harness {
   }
 
   final FakeSupabase server;
+  final uploadState = CloudUploadState();
   final store = MemorySecureStore();
   final billing = FakeBilling();
   final zip = fakeZip();
@@ -73,11 +88,15 @@ class Harness {
   }
 
   /// A device already signed in (the session in the store).
-  void signedIn({Uint8List? masterKey}) {
-    store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-    if (masterKey != null) {
-      store.items[CloudSecrets.masterKey] = base64.encode(masterKey);
-    }
+  void signedIn() =>
+      store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
+
+  /// Signed in with [masterKey] cached on this device.
+  Future<void> signedInWithKey(Uint8List masterKey,
+      {String userId = kFakeUserId}) async {
+    signedIn();
+    store.items[CloudSecrets.masterKey] =
+        await cachedKeyEntry(masterKey, userId: userId);
   }
 
   Future<NewKeys> envelopeOnServer() async {
@@ -113,7 +132,7 @@ void main() {
 
     test('a reinstall erases Keychain items an earlier install left', () async {
       h = Harness()..owned = false;
-      h.signedIn(masterKey: randomBytes(32));
+      await h.signedInWithKey(randomBytes(32));
       await h.controller.start();
       expect(h.store.items, isEmpty);
       expect(h.controller.stage, CloudStage.signedOut);
@@ -158,7 +177,7 @@ void main() {
         () async {
       h = Harness(access: 'read');
       final k = await h.envelopeOnServer();
-      h.signedIn(masterKey: k.masterKey);
+      await h.signedInWithKey(k.masterKey);
       await h.controller.start();
       expect(h.controller.stage, CloudStage.ready);
       expect(h.controller.access.canUpload, isFalse);
@@ -244,7 +263,7 @@ void main() {
     expect(h.store.items[CloudSecrets.masterKey], isNull);
     await h.controller.unlockWithRecovery(k.recoveryWords);
     expect(h.controller.stage, CloudStage.ready);
-    expect(base64.decode(h.store.items[CloudSecrets.masterKey]!), k.masterKey);
+    expect(cachedKeyOf(h.store.items[CloudSecrets.masterKey]), k.masterKey);
   });
 
   test('Restore purchases sends the transaction to verify-purchase', () async {
@@ -262,7 +281,7 @@ void main() {
       'does this device', () async {
     h = Harness();
     final k = await h.envelopeOnServer();
-    h.signedIn(masterKey: k.masterKey);
+    await h.signedInWithKey(k.masterKey);
     await h.controller.start();
     await h.controller.backUpNow();
     expect(h.server.backups, hasLength(1));
@@ -285,7 +304,7 @@ void main() {
 
   test('eraseCloudLocalState: Keychain items and the work folder go', () async {
     h = Harness();
-    h.signedIn(masterKey: randomBytes(32));
+    await h.signedInWithKey(randomBytes(32));
     File('${h.work.path}/pending.opcb').writeAsBytesSync([1]);
     await eraseCloudLocalState(store: h.store, workDir: () async => h.work);
     expect(h.store.items, isEmpty);

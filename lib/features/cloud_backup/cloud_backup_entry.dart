@@ -30,6 +30,7 @@ import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_restore_keys.dart';
 
 /// Added to the factory reset's confirm text while Cloud backup is on.
 const kCloudResetNote = 'Cloud backup: this signs you out on this device. '
@@ -125,6 +126,10 @@ class _HostState extends ConsumerState<_Host> {
   /// too. (Off from the start: nothing was ever set up, nothing is sent.)
   void _stop({required bool turnedOff}) {
     final bg = _background;
+    // Switched off: an upload under way stops and its session is aborted.
+    if (turnedOff && ref.exists(cloudUploadStateProvider)) {
+      ref.read(cloudUploadStateProvider).requestCancel();
+    }
     _openCheck?.cancel();
     _openCheck = null;
     _lifecycle?.dispose();
@@ -200,14 +205,63 @@ String? cloudBackupResetNote(WidgetRef ref) {
 /// device (factory reset and Start fresh). Server data is not touched.
 /// Runs whether the feature is on or off (something may be left from when
 /// it was on); deleting reads nothing. Throws if it could not be erased.
+///
+/// A Keychain that will not erase is tried once more, then left: the reset
+/// goes on (it must never loop on its error screen), and since the reset
+/// also drops the "Keychain owned" flag, the next Cloud backup start wipes
+/// whatever is left before reading anything.
 Future<void> eraseCloudBackupLocalState() async {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
-  await eraseCloudLocalState(store: cloudSecureStore, workDir: cloudWorkDir);
+  for (var attempt = 1;; attempt++) {
+    try {
+      await eraseCloudLocalState(
+          store: cloudSecureStore, workDir: cloudWorkDir);
+      break;
+    } catch (e) {
+      if (attempt >= 2) {
+        debugPrint('Cloud backup: Keychain not erased (${e.runtimeType}); '
+            'it is wiped at the next start');
+        if (Hive.isBoxOpen('settings')) {
+          await Hive.box<dynamic>('settings').delete(kCloudKeychainOwnedKey);
+        }
+        break;
+      }
+    }
+  }
   // No automatic backup is left waiting for this device (local only).
   await cloudBackgroundScheduler.cancel();
   if (Hive.isBoxOpen('settings')) {
     await CloudStatusCache(Hive.box<dynamic>('settings')).clear();
   }
+}
+
+/// This device's Cloud backup keys, read just before a restore replaces
+/// the settings box (app_root.dart). Null outside a cloud build on iOS.
+Map<String, Object?>? cloudBackupKeysBeforeRestore() {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return null;
+  return cloudKeysBeforeRestore(
+      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null);
+}
+
+/// Puts this device's Cloud backup keys back after a restore (or its
+/// rollback), and withdraws the iOS background request when the switch
+/// ends up off. Never throws.
+Future<void> cloudBackupKeysAfterRestore(Map<String, Object?>? before) async {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
+  if (before == null) return;
+  final on = await cloudKeysAfterRestore(
+      Hive.isBoxOpen('settings') ? Hive.box<dynamic>('settings') : null,
+      before);
+  if (!on) await cloudBackgroundScheduler.cancel();
+}
+
+/// A restore from a file is about to replace the data: a cloud upload
+/// still running is stopped (its server session aborted), and this waits
+/// for it to end.
+Future<void> cloudBackupStopUpload(ProviderContainer container) async {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
+  if (!container.exists(cloudUploadStateProvider)) return;
+  await container.read(cloudUploadStateProvider).cancelAndWait();
 }
 
 /// Builds the cloud UI only while the feature is on; switched off, the

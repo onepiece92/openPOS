@@ -124,8 +124,10 @@ class AutoCloudBackup {
     required this.keyOnDevice,
     required this.run,
     required this.background,
+    Future<bool> Function()? shopIsEmpty,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  })  : shopIsEmpty = shopIsEmpty ?? (() async => false),
+        _now = now ?? DateTime.now;
 
   /// The Cloud backup switch.
   final bool Function() isOn;
@@ -142,25 +144,33 @@ class AutoCloudBackup {
   /// THE upload, as an automatic backup.
   final Future<CloudRunOutcome> Function() run;
   final CloudBackgroundScheduler background;
+
+  /// No orders and no products: nothing worth backing up, and uploading
+  /// it could bury a real shop's backups. Local query only.
+  final Future<bool> Function() shopIsEmpty;
   final DateTime Function() _now;
 
   bool _checking = false;
   bool _cancelled = false;
 
-  bool get _eligible => isOn() && status.subscribed;
+  /// On, subscribed, and not waiting for the user's "restore first?"
+  /// answer.
+  bool get _eligible => isOn() && status.subscribed && !status.restoreFirst;
 
   Future<AutoBackupResult> trigger(AutoBackupTrigger t) async {
     if (!_eligible) {
       await _withdraw();
       return AutoBackupResult.ineligible;
     }
+    // A closed day is remembered even when something else is running, so
+    // it still goes up afterwards.
+    if (t == AutoBackupTrigger.closeDay) await schedule.markPending();
     // Two triggers at once (open + resume): the second one waits its turn
     // by not running at all.
     if (_checking || isUploading()) return AutoBackupResult.busy;
     _checking = true;
     try {
       final now = _now();
-      if (t == AutoBackupTrigger.closeDay) await schedule.markPending();
       if (!schedule.due(status.lastBackupAt, now)) {
         if (t == AutoBackupTrigger.background) await plan();
         return AutoBackupResult.notDue;
@@ -173,6 +183,7 @@ class AutoCloudBackup {
         await _withdraw();
         return AutoBackupResult.ineligible;
       }
+      if (await shopIsEmpty()) return AutoBackupResult.ineligible;
       final outcome = await run();
       switch (outcome) {
         case CloudRunOutcome.ignored:

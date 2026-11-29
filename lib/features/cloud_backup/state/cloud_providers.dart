@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'package:pos_app/core/database/app_database.dart' show AppDatabase;
+import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/temp_files.dart';
@@ -19,6 +20,7 @@ import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
@@ -88,6 +90,17 @@ final cloudSnapshotProvider = Provider<Future<File> Function(Directory)>(
     (ref) => (dir) =>
         ref.read(snapshotCoordinatorProvider).create(dir, includePhotos: true));
 
+/// The same without receipt photos, for a backup over 250 MB. Null: the
+/// one above (tests).
+final cloudSnapshotNoPhotosProvider =
+    Provider<Future<File> Function(Directory)?>((ref) => (dir) => ref
+        .read(snapshotCoordinatorProvider)
+        .create(dir, includePhotos: false));
+
+/// This install's id and name.
+final cloudDeviceProvider =
+    Provider<CloudDevice>((ref) => CloudDevice(ref.watch(settingsBoxProvider)));
+
 /// The local status cache (settings box): no Keychain, no network.
 final cloudStatusCacheProvider = Provider<CloudStatusCache>(
     (ref) => CloudStatusCache(ref.watch(settingsBoxProvider)));
@@ -144,6 +157,8 @@ final cloudControllerProvider =
     sync: ref.watch(cloudPurchaseSyncProvider),
     workDir: ref.read(cloudWorkDirProvider),
     makeSnapshot: ref.read(cloudSnapshotProvider),
+    makeSnapshotNoPhotos: ref.read(cloudSnapshotNoPhotosProvider),
+    device: ref.read(cloudDeviceProvider),
     keychainOwned: () => settings.get(kCloudKeychainOwnedKey) == true,
     markKeychainOwned: () => settings.put(kCloudKeychainOwnedKey, true),
     status: ref.read(cloudStatusCacheProvider),
@@ -283,6 +298,23 @@ final cloudAutoBackupProvider = Provider.autoDispose<AutoCloudBackup>((ref) {
     ))
         .outcome,
     background: ref.read(cloudBackgroundSchedulerProvider),
+    shopIsEmpty: ref.read(cloudShopIsEmptyProvider),
     now: ref.read(cloudClockProvider),
   );
+});
+
+/// No orders and no products in the shop (one local query).
+final cloudShopIsEmptyProvider = Provider<Future<bool> Function()>((ref) {
+  return () async {
+    try {
+      final row = await ref
+          .read(databaseProvider)
+          .customSelect('SELECT (SELECT COUNT(*) FROM orders) + '
+              '(SELECT COUNT(*) FROM products) AS n')
+          .getSingle();
+      return row.read<int>('n') == 0;
+    } catch (_) {
+      return true; // unreadable: do not upload it
+    }
+  };
 });

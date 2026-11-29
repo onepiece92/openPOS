@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,23 +72,72 @@ class CloudNavItem extends ConsumerWidget {
   }
 }
 
-/// The newest local change a cloud backup would carry: a sale, a product
-/// edit or anything in the activity log. One local query, re-run by Drift
-/// when those tables change.
+/// Settings that are bookkeeping, not the shop: changing them is not a
+/// change a backup would need to carry.
+bool _isBookkeepingKey(Object? key) =>
+    key is String &&
+    (key.startsWith('cloud_backup_') ||
+        key.startsWith('review_') ||
+        key == kAutoBackupLastAt ||
+        key == kWhatsNewSeenKey);
+
+/// The newest local change a cloud backup would carry: a sale, a product,
+/// customer, expense or day-close change, anything in the activity log,
+/// or a settings change. Local only: one query, re-run by Drift when those
+/// tables change, plus the settings box's own change events.
 final cloudLastChangeProvider = StreamProvider.autoDispose<DateTime?>((ref) {
   final db = ref.watch(databaseProvider);
-  return db
+  final settings = ref.watch(settingsBoxProvider);
+  final out = StreamController<DateTime?>();
+  DateTime? fromDb;
+  DateTime? fromSettings =
+      DateTime.tryParse('${settings.get(kCloudSettingsChangedAtKey)}')
+          ?.toLocal();
+  void emit() {
+    final a = fromDb, b = fromSettings;
+    out.add(a == null ? b : (b == null || a.isAfter(b) ? a : b));
+  }
+
+  final dbSub = db
       .customSelect(
         'SELECT MAX(t) AS t FROM ('
         'SELECT MAX(created_at) AS t FROM orders '
         'UNION ALL SELECT MAX(updated_at) FROM orders '
         'UNION ALL SELECT MAX(updated_at) FROM products '
+        'UNION ALL SELECT MAX(updated_at) FROM customers '
+        'UNION ALL SELECT MAX(created_at) FROM expenses '
+        'UNION ALL SELECT MAX(opened_at) FROM shifts '
+        'UNION ALL SELECT MAX(closed_at) FROM shifts '
         'UNION ALL SELECT MAX(created_at) FROM audit_log)',
         variables: const <Variable<Object>>[],
-        readsFrom: {db.orders, db.products, db.auditLog},
+        readsFrom: {
+          db.orders,
+          db.products,
+          db.customers,
+          db.expenses,
+          db.shifts,
+          db.auditLog
+        },
       )
       .watchSingle()
-      .map((row) => row.read<DateTime?>('t'));
+      .map((row) => row.read<DateTime?>('t'))
+      .listen((t) {
+        fromDb = t;
+        emit();
+      }, onError: out.addError);
+  final settingsSub = settings.watch().listen((e) {
+    if (_isBookkeepingKey(e.key)) return;
+    final now = DateTime.now();
+    fromSettings = now;
+    settings.put(kCloudSettingsChangedAtKey, now.toUtc().toIso8601String());
+    emit();
+  });
+  ref.onDispose(() {
+    dbSub.cancel();
+    settingsSub.cancel();
+    out.close();
+  });
+  return out.stream;
 });
 
 /// What the sales-screen icon shows.

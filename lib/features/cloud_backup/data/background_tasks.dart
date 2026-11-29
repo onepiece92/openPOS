@@ -43,7 +43,7 @@ class IosBackgroundScheduler implements CloudBackgroundScheduler {
     try {
       await _channel.invokeMethod<Object?>(method, args);
     } on PlatformException catch (e) {
-      debugPrint('Cloud backup background: $method: ${e.message}');
+      debugPrint('Cloud backup background: $method: ${e.code}');
     } on MissingPluginException {/* not on iOS, or in a test */}
   }
 

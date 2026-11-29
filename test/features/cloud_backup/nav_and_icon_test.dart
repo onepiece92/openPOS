@@ -318,7 +318,8 @@ void main() {
           .createKeys('a good passphrase', params: KdfParams.testing);
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] = base64.encode(keys.masterKey);
+      store.items[CloudSecrets.masterKey] =
+          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await setFeature(true);
       await CloudStatusCache(settings).setAccess('upload');
