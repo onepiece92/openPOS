@@ -8,6 +8,14 @@ import 'package:pos_app/features/cart/presentation/providers/held_orders_notifie
 const kCartClearedMessage = 'Cart cleared';
 const kCartClearedUndo = 'Undo';
 
+/// Undo after Delete, when lines were added since: the ticket comes back
+/// with its items, the cart keeps what is in it.
+const kCartUndoTicketOnly =
+    "Ticket restored; the cart isn't empty, so its items are in the ticket";
+
+/// Undo when the ticket was paid since: nothing comes back.
+const kCartUndoSold = 'That ticket was already paid, so nothing was restored';
+
 /// Undo was tapped but the cart has lines again: nothing is replaced.
 const kCartUndoNotEmpty = "Cart isn't empty — can't undo";
 
@@ -55,6 +63,8 @@ Future<void> clearCartWithUndo(BuildContext context, WidgetRef ref) async {
   final cart = ref.read(cartProvider.notifier);
   final held = ref.read(heldOrdersProvider.notifier);
   final messenger = ScaffoldMessenger.maybeOf(context);
+  // Read before the dialog: a screen reader keeps the Undo up until used.
+  final accessible = MediaQuery.maybeOf(context)?.accessibleNavigation ?? false;
 
   // Only a ticket that is still stored and not being paid is asked about.
   final ticketId = ref.read(cartSessionProvider).heldTicketId;
@@ -91,7 +101,9 @@ Future<void> clearCartWithUndo(BuildContext context, WidgetRef ref) async {
     // The cart may have changed while the dialog was open.
     if (ref.read(cartProvider).isEmpty) return;
     if (ref.read(cartSessionProvider).heldTicketId != ticketId) return;
-    deleted = choice == ClearChoice.deleteTicket;
+    // Being paid or sold while the dialog was open: it is not ours to
+    // delete any more, and the cart is simply cleared.
+    deleted = choice == ClearChoice.deleteTicket && held.isResumable(ticketId!);
   }
 
   final before = cart.snapshot();
@@ -108,26 +120,35 @@ Future<void> clearCartWithUndo(BuildContext context, WidgetRef ref) async {
     duration: kCartClearedUndoFor,
     // Undo is the point of the message: it must not stay up waiting for
     // a tap on platforms that keep action SnackBars open.
-    persist: false,
+    persist: deleted && accessible,
     action: SnackBarAction(
       label: kCartClearedUndo,
       onPressed: () {
         if (epoch != _undoEpoch) return; // a sale or resume came between
         _undoBar = null;
-        if (cart.itemCount > 0) {
+        void say(String text) {
           if (messenger.mounted) {
-            messenger
-                .showSnackBar(const SnackBar(content: Text(kCartUndoNotEmpty)));
+            messenger.showSnackBar(SnackBar(content: Text(text)));
           }
+        }
+
+        final id = before.session.heldTicketId;
+        // A sold ticket never comes back, and neither does its cart.
+        if (id != null && held.wasSold(id)) {
+          say(kCartUndoSold);
           return;
         }
         // A deleted ticket comes back first (refused when it was sold since),
-        // then the link is kept only if the ticket is on file and not paid.
-        if (deleted) held.restoreDeleted(ticket!);
-        final id = before.session.heldTicketId;
-        cart.restoreSnapshot(id == null || held.isResumable(id)
-            ? before
-            : before.withoutHeldTicket());
+        // whatever the cart holds now.
+        final ticketBack = deleted && held.restoreDeleted(ticket!);
+        if (cart.itemCount > 0) {
+          say(ticketBack ? kCartUndoTicketOnly : kCartUndoNotEmpty);
+          return;
+        }
+        // The link is kept only if the ticket is on file and not being paid;
+        // otherwise the cart comes back on its own, with a fresh number.
+        cart.restoreSnapshot(before,
+            unlink: id != null && !held.isResumable(id));
       },
     ),
   ));

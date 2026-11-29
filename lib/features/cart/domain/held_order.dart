@@ -15,6 +15,7 @@ class HeldOrder {
     this.taxEnabled = true,
     this.taxRateIds,
     this.archivedAt,
+    this.customLabel = false,
   });
 
   final String id;
@@ -43,10 +44,19 @@ class HeldOrder {
 
   final DateTime? archivedAt;
 
+  /// True when [label] was hand-picked and never changes by itself; false
+  /// when it is the automatic one (customer name, else "Ticket N"), which
+  /// follows the customer. Stored only when true: a ticket saved without it
+  /// is read by [HeldOrder.fromJson] from what its label looks like.
+  final bool customLabel;
+
   bool get isArchived => archivedAt != null;
 
   HeldOrder copyWith(
-          {DateTime? archivedAt, bool clearArchived = false, String? label}) =>
+          {DateTime? archivedAt,
+          bool clearArchived = false,
+          String? label,
+          bool? customLabel}) =>
       HeldOrder(
         id: id,
         ticketNumber: ticketNumber,
@@ -61,6 +71,7 @@ class HeldOrder {
         taxEnabled: taxEnabled,
         taxRateIds: taxRateIds,
         archivedAt: clearArchived ? null : (archivedAt ?? this.archivedAt),
+        customLabel: customLabel ?? this.customLabel,
       );
 
   int get itemCount => items.fold(0, (s, i) => s + i.quantity);
@@ -70,6 +81,7 @@ class HeldOrder {
         'id': id,
         'ticketNumber': ticketNumber,
         'label': label,
+        if (customLabel) 'customLabel': true,
         'createdAt': createdAt.toIso8601String(),
         if (customerName != null) 'customerName': customerName,
         if (customerId != null) 'customerId': customerId,
@@ -93,10 +105,23 @@ class HeldOrder {
             .toList(),
       };
 
-  factory HeldOrder.fromJson(Map<String, dynamic> json) => HeldOrder(
+  factory HeldOrder.fromJson(Map<String, dynamic> json) {
+    final number = json['ticketNumber'] as String? ?? _legacyNumber(json);
+    final label = json['label'] as String;
+    // No flag (a ticket saved before names were hand-picked): automatic
+    // when the label is the customer's name or "Ticket N", else hand-picked.
+    final custom = json['customLabel'] as bool? ??
+        (label != json['customerName'] && label != 'Ticket $number');
+    return HeldOrder._fromJson(json, number, label, custom);
+  }
+
+  factory HeldOrder._fromJson(Map<String, dynamic> json, String number,
+          String label, bool custom) =>
+      HeldOrder(
         id: json['id'] as String,
-        ticketNumber: json['ticketNumber'] as String? ?? _legacyNumber(json),
-        label: json['label'] as String,
+        ticketNumber: number,
+        customLabel: custom,
+        label: label,
         createdAt: DateTime.parse(json['createdAt'] as String),
         customerName: json['customerName'] as String?,
         customerId: json['customerId'] as int?,
@@ -251,6 +276,7 @@ ResumeCheck checkHeldOrder(
       id: ticket.id,
       ticketNumber: ticket.ticketNumber,
       label: ticket.label,
+      customLabel: ticket.customLabel,
       createdAt: ticket.createdAt,
       items: items,
       customerName: dropCustomer ? null : ticket.customerName,

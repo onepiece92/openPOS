@@ -178,6 +178,70 @@ void main() {
     });
   });
 
+  group('automatic vs hand-picked labels', () {
+    String stored(String id, Map<String, dynamic> extra) => jsonEncode({
+          'id': id,
+          'ticketNumber': id,
+          'createdAt': DateTime(2026).toIso8601String(),
+          'items': <dynamic>[],
+          ...extra,
+        });
+
+    test('automatic follows the customer in, and out again', () {
+      addLine();
+      final t = held().holdCurrentCart();
+      expect(t.customLabel, isFalse);
+      final named = held().update(t.id,
+          items: t.items, customerName: 'Anna', customerId: 1);
+      expect(named.label, 'Anna');
+      final cleared = held().update(t.id, items: t.items);
+      expect(cleared.label, 'Ticket ${t.ticketNumber}');
+    });
+
+    test('hand-picked never changes', () {
+      addLine();
+      final t = held().holdCurrentCart(name: 'Rush');
+      expect(t.customLabel, isTrue);
+      expect(
+          held().update(t.id, items: t.items, customerName: 'Anna').label,
+          'Rush');
+      expect(held().update(t.id, items: t.items).label, 'Rush');
+      expect(HeldOrder.fromJson(t.toJson()).customLabel, isTrue);
+    });
+
+    test('rename to empty goes back to automatic', () {
+      addLine();
+      final t = held().holdCurrentCart(name: 'Rush');
+      final r = held().rename(t.id, '')!;
+      expect(r.customLabel, isFalse);
+      expect(r.label, 'Ticket ${t.ticketNumber}');
+    });
+
+    test('old tickets without the flag: auto when it matches, else custom',
+        () {
+      final a = HeldOrder.fromJson(jsonDecode(stored('#0001',
+          {'label': 'Anna', 'customerName': 'Anna'})) as Map<String, dynamic>);
+      final b = HeldOrder.fromJson(
+          jsonDecode(stored('#0002', {'label': 'Ticket #0002'}))
+              as Map<String, dynamic>);
+      final d = HeldOrder.fromJson(
+          jsonDecode(stored('#0003', {'label': 'Window', 'customerName': 'Bo'}))
+              as Map<String, dynamic>);
+      expect(a.customLabel, isFalse);
+      expect(b.customLabel, isFalse);
+      expect(d.customLabel, isTrue);
+      expect(a.toJson().containsKey('customLabel'), isFalse);
+      expect(d.toJson()['customLabel'], isTrue);
+    });
+
+    test('rename refused while being paid: the sheet says why', () async {
+      addLine();
+      final t = held().holdCurrentCart();
+      await held().beginPayment(t.id);
+      expect(held().rename(t.id, 'X'), isNull);
+    });
+  });
+
   // ── Part A: UI ─────────────────────────────────────────────────────────────
 
   group('names (UI)', () {
@@ -330,6 +394,25 @@ void main() {
       await settle(tester);
       expect(c.read(heldOrdersProvider).single.label, 'Corner');
       expect(c.read(heldOrdersProvider), hasLength(1));
+    });
+
+    testWidgets('Name action refused while the ticket is being paid',
+        (tester) async {
+      addLine();
+      await pumpBar(tester);
+      await tester.tap(find.byKey(const ValueKey('checkout-save')));
+      await settle(tester);
+      final t = c.read(heldOrdersProvider).single;
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      await tester.runAsync(() async {
+        await held().beginPayment(t.id);
+      });
+      await tester.enterText(
+          find.byKey(const ValueKey('ticket-name-field')), 'Late');
+      await tester.tap(find.byKey(const ValueKey('ticket-name-confirm')));
+      await settle(tester);
+      expect(find.text(kRenameBusyMessage), findsOneWidget);
     });
 
     testWidgets('long-press holds with a name', (tester) async {
@@ -531,8 +614,9 @@ void main() {
       await tester.pump();
       expect(heldBox.containsKey(t.id), isFalse);
       expect(c.read(heldOrdersProvider), isEmpty);
-      expect(c.read(cartSessionProvider).heldTicketId, isNull,
-          reason: 'the restored cart is not linked to a sold ticket');
+      expect(c.read(cartProvider), isEmpty,
+          reason: 'a sold ticket brings back neither ticket nor cart');
+      expect(c.read(cartSessionProvider).heldTicketId, isNull);
       await tester.pump(const Duration(seconds: 6));
       await settle(tester);
     });
@@ -551,10 +635,157 @@ void main() {
       await tester.tap(find.text(kCartClearedUndo));
       await tester.pump();
       expect(heldBox.containsKey(t.id), isFalse);
+      expect(c.read(cartProvider), isEmpty,
+          reason: 'a sold ticket brings back no cart lines');
       expect(c.read(cartSessionProvider).heldTicketId, isNull);
       await tester.pump(const Duration(seconds: 6));
       await settle(tester);
     });
+
+    testWidgets('Undo after Delete with lines added: the ticket still comes back',
+        (tester) async {
+      final t = openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('clear-delete-ticket')));
+      await settle(tester);
+      addLine();
+      await tester.tap(find.text(kCartClearedUndo));
+      await tester.pump();
+      expect(heldBox.containsKey(t.id), isTrue);
+      expect(c.read(heldOrdersProvider).single.label, 'Tea order');
+      expect(qtys(c.read(cartProvider)), [2], reason: 'cart not replaced');
+      expect(c.read(cartSessionProvider).heldTicketId, isNull);
+      await settle(tester);
+      expect(find.text(kCartUndoTicketOnly), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+    });
+
+    testWidgets('Undo after Keep with lines added: cart is not replaced',
+        (tester) async {
+      openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('clear-keep-ticket')));
+      await settle(tester);
+      addLine();
+      await tester.tap(find.text(kCartClearedUndo));
+      await tester.pump();
+      await settle(tester);
+      expect(find.text(kCartUndoNotEmpty), findsOneWidget);
+      expect(qtys(c.read(cartProvider)), [2]);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+    });
+
+    testWidgets('a ticket being paid while the dialog is open is not deleted',
+        (tester) async {
+      final t = openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.runAsync(() async {
+        await held().beginPayment(t.id);
+      });
+      await tester.tap(find.byKey(const ValueKey('clear-delete-ticket')));
+      await settle(tester);
+      expect(heldBox.containsKey(t.id), isTrue, reason: 'still marked paying');
+      expect(c.read(cartProvider), isEmpty);
+      expect(find.text(kCartClearedMessage), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+    });
+
+    testWidgets('cancelCartUndo (a sale) withdraws Undo after Delete',
+        (tester) async {
+      final t = openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('clear-delete-ticket')));
+      await settle(tester);
+      await tester.runAsync(() async {
+        await held().paymentDone(t.id);
+      });
+      cancelCartUndo();
+      await settle(tester);
+      expect(find.text(kCartClearedUndo), findsNothing);
+      expect(c.read(cartProvider), isEmpty);
+      expect(heldBox.containsKey(t.id), isFalse);
+    });
+
+    testWidgets('numbers: Delete + Undo keeps the ticket number',
+        (tester) async {
+      final t = openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('clear-delete-ticket')));
+      await settle(tester);
+      await tester.tap(find.text(kCartClearedUndo));
+      await tester.pump();
+      expect(c.read(cartSessionProvider).ticketNumber, t.ticketNumber);
+      expect(c.read(cartSessionProvider).heldTicketId, t.id);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+    });
+
+    testWidgets('numbers: Keep, delete by hand, Undo takes a fresh number',
+        (tester) async {
+      final t = openTicket();
+      await entryPoints['app bar icon']!(tester);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('clear-keep-ticket')));
+      await settle(tester);
+      held().delete(t.id);
+      await tester.tap(find.text(kCartClearedUndo));
+      await tester.pump();
+      final s = c.read(cartSessionProvider);
+      expect(qtys(c.read(cartProvider)), [2]);
+      expect(s.heldTicketId, isNull);
+      expect(s.ticketNumber, isNot(t.ticketNumber));
+      int n(String x) => int.parse(x.replaceAll(RegExp(r'[^0-9]'), ''));
+      expect(n(s.ticketNumber), greaterThan(n(t.ticketNumber)));
+      // Saving it mints a ticket under that new number.
+      expect(held().holdCurrentCart().ticketNumber, s.ticketNumber);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+    });
+
+    for (final accessible in [false, true]) {
+      testWidgets(
+          'Delete snackbar ${accessible ? 'stays up with a screen reader' : 'times out otherwise'}',
+          (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(accessibleNavigation: accessible);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        openTicket();
+        await entryPoints['app bar icon']!(tester);
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('clear-delete-ticket')));
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(kCartClearedUndo),
+            accessible ? findsOneWidget : findsNothing);
+      });
+    }
+
+    for (final e in entryPoints.entries) {
+      testWidgets('${e.key}: plain cart, Undo puts the cart back',
+          (tester) async {
+        addLine();
+        final items = c.read(cartProvider);
+        await e.value(tester);
+        await settle(tester);
+        expect(find.text('Clear cart?'), findsNothing);
+        expect(c.read(cartProvider), isEmpty);
+        await tester.tap(find.text(kCartClearedUndo));
+        await tester.pump();
+        expect(c.read(cartProvider), items);
+        await tester.pump(const Duration(seconds: 6));
+        await settle(tester);
+      });
+    }
 
     test('a ticket being paid is not offered for deletion', () async {
       final t = openTicket();

@@ -399,7 +399,8 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
       initial: ticket.label,
     );
     if (name == null) return;
-    notifier.rename(ticket.id, name);
+    if (!context.mounted) return;
+    renameTicket(ScaffoldMessenger.maybeOf(context), notifier, ticket.id, name);
   }
 
   void _resume(

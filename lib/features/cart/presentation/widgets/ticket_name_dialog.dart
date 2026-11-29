@@ -166,8 +166,22 @@ Future<void> saveCartAsTicket(BuildContext context, WidgetRef ref,
           initial: ticket.label,
         );
         if (name == null) return;
-        held.rename(ticket.id, name);
+        renameTicket(messenger, held, ticket.id, name);
       },
     ),
   ));
+}
+
+const kRenameBusyMessage = "Can't rename while it's being paid";
+
+/// Renames ticket [id]; when that is refused the cashier is told why.
+void renameTicket(ScaffoldMessengerState? messenger, HeldOrdersNotifier held,
+    String id, String name) {
+  if (held.rename(id, name) != null) return;
+  if (messenger == null || !messenger.mounted) return;
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+      content: Text(held.wasSold(id) || !held.isStored(id)
+          ? kTicketGoneMessage
+          : kRenameBusyMessage)));
 }

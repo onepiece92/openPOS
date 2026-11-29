@@ -250,12 +250,14 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
     // never reissued. A clock-derived key collides when two tickets are saved
     // inside the same millisecond, silently overwriting the first.
     final id = ticketNumber;
+    final auto = customerName ?? 'Ticket $ticketNumber';
     final ticket = HeldOrder(
+      customLabel: label != null && label != auto,
       id: id,
       ticketNumber: ticketNumber,
       // Derived from the ticket's own number, never from the list length —
       // a length-based counter reuses numbers as soon as one is archived.
-      label: label ?? customerName ?? 'Ticket $ticketNumber',
+      label: label ?? auto,
       createdAt: now,
       items: items,
       customerName: customerName,
@@ -288,15 +290,15 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
   }) {
     // From the box, not the list: a ticket being paid is not listed.
     final existing = _ticket(id) ?? state.firstWhere((t) => t.id == id);
-    // Auto-labelled tickets follow their customer; hand-picked labels stick.
-    final wasAutoLabelled = existing.label == existing.customerName;
+    // An automatic label follows the customer both ways (added: their name;
+    // removed: "Ticket N"); a hand-picked one never changes by itself.
+    final auto = customerName ?? 'Ticket ${existing.ticketNumber}';
+    final custom = label != null ? label != auto : existing.customLabel;
     final updated = HeldOrder(
       id: existing.id,
       ticketNumber: existing.ticketNumber,
-      label: label ??
-          (wasAutoLabelled && customerName != null
-              ? customerName
-              : existing.label),
+      customLabel: custom,
+      label: label ?? (custom ? existing.label : auto),
       createdAt: existing.createdAt,
       items: items,
       customerName: customerName,
@@ -391,8 +393,10 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
   HeldOrder? rename(String id, String name) {
     final existing = _ticket(id);
     if (existing == null || !isResumable(id)) return null;
+    final picked = cleanTicketName(name);
+    final auto = autoLabelOf(existing);
     final renamed = existing.copyWith(
-        label: cleanTicketName(name) ?? autoLabelOf(existing));
+        label: picked ?? auto, customLabel: picked != null && picked != auto);
     _write(renamed);
     state = _loadAll();
     return renamed;
@@ -505,6 +509,12 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
 
   /// Whether ticket [id] is still stored and not being (or already) paid:
   /// a cart may be bound to it again.
+  /// Whether ticket [id] is in the box (it may be marked as being paid).
+  bool isStored(String id) => _box.containsKey(id);
+
+  /// Whether ticket [id] was deleted by this run because its sale is saved.
+  bool wasSold(String id) => _sold.contains(id);
+
   bool isResumable(String id) =>
       _box.containsKey(id) && _raw(id)?[_kPayingField] == null;
 
