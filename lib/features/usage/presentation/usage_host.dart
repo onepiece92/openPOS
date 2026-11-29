@@ -122,7 +122,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     if (!ref.read(onboardingCompleteProvider)) return;
     // Nothing is counted: nothing to disclose yet. Switching counting on
     // later shows it then (the listener in build).
-    if (!ref.read(featureOnProvider(Feature.usageCounting))) return;
+    if (!ref.read(usageCountingActiveProvider)) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     _disclosing = true;
@@ -175,7 +175,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     // So is Usage counting being switched on later (in Features or Usage
     // summary): disclosed then, not at the next launch. After the frame,
     // like the restart notice, in case the switch flips mid-build.
-    ref.listen(featureOnProvider(Feature.usageCounting), (was, on) {
+    ref.listen(usageCountingActiveProvider, (was, on) {
       if (on && was == false) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _maybeDisclose());
         WidgetsBinding.instance.ensureVisualUpdate();

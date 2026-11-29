@@ -104,28 +104,25 @@ class CountryStep extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? cs.onPrimary
-                                : cs.onSurfaceVariant,
+                            color:
+                                isSelected ? cs.onPrimary : cs.onSurfaceVariant,
                           ),
                         ),
                       ),
                       title: Text(
                         c.name,
                         style: TextStyle(
-                          fontWeight: isSelected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
                       subtitle: Text(
                         '${c.currency} (${c.symbol})  •  ${c.taxName} ${c.taxRate}%',
-                        style: tt.labelSmall
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                        style:
+                            tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
                       ),
                       trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded,
-                              color: cs.primary)
+                          ? Icon(Icons.check_circle_rounded, color: cs.primary)
                           : null,
                       onTap: () => onSelect(c),
                     );

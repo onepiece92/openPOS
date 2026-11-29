@@ -214,8 +214,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               value: _selection.businessType,
-              onChanged: (v) => setState(() =>
-                  _selection = _selection.withBusinessType(v ?? false)),
+              onChanged: (v) => setState(
+                  () => _selection = _selection.withBusinessType(v ?? false)),
               title: const Text('Business type'),
             ),
           header(kUsagePreviewHeading),

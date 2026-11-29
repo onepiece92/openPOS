@@ -22,6 +22,7 @@ class AuditService {
     Object? oldValue,
     Object? newValue,
     Map<String, Object?>? metadata,
+    DateTime? at,
   }) async {
     await _db.auditDao.log(
       AuditLogCompanion.insert(
@@ -31,6 +32,8 @@ class AuditService {
         oldValue: Value(oldValue != null ? jsonEncode(oldValue) : null),
         newValue: Value(newValue != null ? jsonEncode(newValue) : null),
         metadata: Value(metadata != null ? jsonEncode(metadata) : null),
+        // Omitted: the column's default (now).
+        createdAt: at == null ? const Value.absent() : Value(at),
       ),
     );
   }
@@ -41,12 +44,15 @@ class AuditService {
   /// same key is written on the ticket before the sale, so after a kill the
   /// ticket can be matched to this entry (same transaction as the order)
   /// and removed instead of being sold twice. See `HeldOrdersNotifier`.
+  /// [at]: when, for a sale placed with a backdated clock (the sample
+  /// shop); omitted means now.
   Future<void> orderPlaced(
     int orderId, {
     required double total,
     required String paymentMethod,
     double tip = 0,
     String? saleKey,
+    DateTime? at,
   }) =>
       log(
         entityType: 'order',
@@ -58,6 +64,7 @@ class AuditService {
           'payment_method': paymentMethod,
         },
         metadata: saleKey == null ? null : {kSaleKeyField: saleKey},
+        at: at,
       );
 
   /// [tip] is the tip that was still with the shop and is handed back.

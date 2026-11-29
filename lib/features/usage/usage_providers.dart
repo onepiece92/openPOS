@@ -31,7 +31,7 @@ import 'package:pos_app/features/usage/usage_constants.dart';
 final usageCounterProvider = Provider<UsageCounter>((ref) {
   var on = kUsageCountingDefaultOn;
   try {
-    on = ref.read(featureOnProvider(Feature.usageCounting));
+    on = ref.read(usageCountingActiveProvider);
   } catch (_) {/* no settings box */}
   final c = UsageCounter(
     countingOn: on,
@@ -41,12 +41,18 @@ final usageCounterProvider = Provider<UsageCounter>((ref) {
         .setFeature(Feature.usageCounting, v),
   );
   try {
-    ref.listen(featureOnProvider(Feature.usageCounting),
-        (_, on) => c.countingEnabled = on);
+    ref.listen(usageCountingActiveProvider, (_, on) => c.countingEnabled = on);
   } catch (_) {/* no settings box */}
   ref.onDispose(c.dispose);
   return c;
 });
+
+/// Whether anything is counted: the Usage counting switch, and not the
+/// sample shop (counting is paused while it is loaded; its practice is not
+/// real use).
+final usageCountingActiveProvider = Provider<bool>((ref) =>
+    ref.watch(featureOnProvider(Feature.usageCounting)) &&
+    ref.watch(sampleShopProvider) == null);
 
 extension UsageRecording on Ref {
   void recordUsage(UsageEvent e) => read(usageCounterProvider).record(e);

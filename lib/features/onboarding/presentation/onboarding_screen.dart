@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/utils/percent.dart';
 import 'package:pos_app/features/onboarding/data/country_repository.dart';
 import 'package:pos_app/features/onboarding/domain/country_default.dart';
@@ -16,7 +17,21 @@ import 'package:pos_app/features/onboarding/presentation/widgets/country_step.da
 import 'package:pos_app/features/onboarding/presentation/widgets/tax_step.dart';
 import 'package:pos_app/features/onboarding/presentation/widgets/wizard_header.dart';
 import 'package:pos_app/features/onboarding/presentation/widgets/wizard_nav_bar.dart';
+import 'package:pos_app/core/providers/database_provider.dart';
+import 'package:pos_app/features/backup/data/snapshot_providers.dart'
+    show hasShopData;
+import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
+import 'package:pos_app/features/sample_shop/data/sample_shop_loader.dart'
+    show finishSampleShopSetup;
+import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart';
+import 'package:pos_app/features/settings/data/factory_reset.dart'
+    show sampleExitCountry;
 
+/// Setup. On an empty shop ([hasShopData] false) it first offers
+/// [kSetUpMyShop] (the wizard, [SetupWizard]) or [kTrySampleShop] (the
+/// sample shop's country, then the POS loaded with it); a shop with data
+/// goes straight to the wizard. A sample shop a kill left half set up
+/// (data saved, setup not) is finished here.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -24,7 +39,87 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
+enum _SetupMode { deciding, choose, wizard, sample }
+
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  var _mode = _SetupMode.deciding;
+
+  @override
+  void initState() {
+    super.initState();
+    _decide();
+  }
+
+  Future<void> _decide() async {
+    var hasData = true;
+    try {
+      hasData = await hasShopData(ref.read(databaseProvider));
+    } catch (_) {/* unreadable: the plain wizard, the safe side */}
+    if (!mounted) return;
+    final sample = ref.read(settingsProvider).sampleShop;
+    if (sample != null && hasData && await _resumeSample(sample)) return;
+    if (!mounted) return;
+    setState(() => _mode = hasData ? _SetupMode.wizard : _SetupMode.choose);
+  }
+
+  /// The sample shop's data is saved but setup is not: save it now.
+  Future<bool> _resumeSample(String code) async {
+    final shop = sampleShopFor(code);
+    if (shop == null) return false;
+    try {
+      final country =
+          (await CountryRepository.load()).firstWhere((c) => c.code == code);
+      await finishSampleShopSetup(
+        db: ref.read(databaseProvider),
+        settings: ref.read(settingsProvider.notifier),
+        box: ref.read(settingsBoxProvider),
+        shop: shop,
+        country: country,
+      );
+    } catch (_) {
+      return false;
+    }
+    if (mounted) context.go('/pos');
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_mode) {
+        _SetupMode.deciding =>
+          Scaffold(backgroundColor: Theme.of(context).colorScheme.surface),
+        _SetupMode.choose => SetupChoice(
+            onSetUp: () => setState(() => _mode = _SetupMode.wizard),
+            onTrySample: () => setState(() => _mode = _SetupMode.sample),
+          ),
+        _SetupMode.wizard => const SetupWizard(),
+        _SetupMode.sample => SampleCountryPicker(
+            preferred: _preferredSampleCountry(),
+            onBack: () => setState(() => _mode = _SetupMode.choose),
+            onRefused: () => setState(() => _mode = _SetupMode.wizard),
+            onLoaded: () => context.go('/pos'),
+          ),
+      };
+
+  /// The country already chosen: the sample a "Start my real shop" left,
+  /// else the one picked in the wizard, else the device region's.
+  String? _preferredSampleCountry() =>
+      sampleExitCountry(ref.read(settingsBoxProvider)) ??
+      ref.read(onboardingNotifierProvider).country?.code ??
+      normalizeRegion(ref.read(deviceRegionProvider)) ??
+      'US';
+}
+
+/// The setup wizard (business type, features, name, country, tax,
+/// confirm). Shown by [OnboardingScreen] after "Set up my shop", or at once
+/// when the shop already has data.
+class SetupWizard extends ConsumerStatefulWidget {
+  const SetupWizard({super.key});
+
+  @override
+  ConsumerState<SetupWizard> createState() => _SetupWizardState();
+}
+
+class _SetupWizardState extends ConsumerState<SetupWizard> {
   final _pageController = PageController();
   final _businessNameCtrl = TextEditingController();
   final _taxNameCtrl = TextEditingController();
@@ -64,7 +159,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     // Pre-select the device region's country (the US when the locale has
     // no region). A region that isn't in the data: nothing pre-selected,
     // and the step asks the shopkeeper to pick.
-    final initial = countryForRegion(countries, ref.read(deviceRegionProvider));
+    // After "Start my real shop": the sample's country comes first.
+    final hint = sampleExitCountry(ref.read(settingsBoxProvider));
+    final initial = (hint == null
+            ? null
+            : countries.where((c) => c.code == hint).firstOrNull) ??
+        countryForRegion(countries, ref.read(deviceRegionProvider));
     // A late load never overwrites a country or tax already chosen.
     if (initial != null) {
       if (ref

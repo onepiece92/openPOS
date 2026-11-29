@@ -37,10 +37,15 @@ class _GatedAudit extends AuditService {
     required String paymentMethod,
     double tip = 0,
     String? saleKey,
+    DateTime? at,
   }) async {
     await gate.future;
     return super.orderPlaced(orderId,
-        total: total, paymentMethod: paymentMethod, tip: tip, saleKey: saleKey);
+        total: total,
+        paymentMethod: paymentMethod,
+        tip: tip,
+        saleKey: saleKey,
+        at: at);
   }
 }
 

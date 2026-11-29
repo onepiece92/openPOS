@@ -5,8 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/app_version.dart';
 import 'package:pos_app/core/providers/feature_flags.dart';
-import 'package:pos_app/core/utils/invoice_prefix.dart'
-    show invoicePrefixError;
+import 'package:pos_app/core/utils/invoice_prefix.dart' show invoicePrefixError;
 
 export 'package:pos_app/core/providers/feature_flags.dart';
 
@@ -29,19 +28,23 @@ const _kThemeMode = 'theme_mode'; // 'dark' | 'light' | 'system'
 const _kDefaultTaxId = 'default_tax_id';
 const _kLowStockThreshold = 'low_stock_threshold';
 const kLoyaltyEnabled = 'loyalty_enabled';
-const kLoyaltyEarnRate = 'loyalty_earn_rate'; // pts earned per 1 currency unit spent
+const kLoyaltyEarnRate =
+    'loyalty_earn_rate'; // pts earned per 1 currency unit spent
 const kLoyaltyPointValue = 'loyalty_point_value'; // currency value of 1 pt
 
 // Feature switches (see feature_flags.dart; `features_v1` is kFeaturesKey).
 /// When Stock tracking was last switched off (ISO-8601). Kept after it is
 /// switched back on, for the recount line, until that line is dismissed.
 const kStockOffSince = 'stock_off_since';
+
 /// The one-time "New: turn features on or off" drawer line was dismissed
 /// (or setup showed the suggested features).
 const kFeaturesIntroSeen = 'features_intro_seen';
+
 /// Setup was skipped before its suggestions step (a fresh install): the
 /// drawer line is the neutral one, not "New: …".
 const kFeaturesIntroFresh = 'features_intro_fresh';
+
 /// `BusinessType.name` chosen in setup (lib/features/onboarding/domain).
 const kBusinessType = 'business_type';
 
@@ -72,13 +75,20 @@ const kTimezone = 'timezone';
 // bookkeeping, not user-facing settings, so they stay out of AppSettings).
 const kReviewFirstLaunchAt = 'review_first_launch_at'; // ISO-8601
 const kReviewLastPromptAt = 'review_last_prompt_at'; // ISO-8601
-const kReviewLastPromptVersion = 'review_last_prompt_version'; // kAppVersionFull, e.g. '1.1.0+10'
+const kReviewLastPromptVersion =
+    'review_last_prompt_version'; // kAppVersionFull, e.g. '1.1.0+10'
 
 /// When ANY prompt (store review or the feedback ask) was last shown.
 /// Written by both; read by the feedback ask, which never shows within
 /// `kMinDaysBetweenAnyPrompts` of another prompt. The store review ignores
 /// it (it is never delayed by the ask). ISO-8601.
 const kPromptLastShownAt = 'prompt_last_shown_at';
+
+/// Set (to the sample's country code, e.g. 'US') while the shop is the
+/// practice sample shop loaded from setup (lib/features/sample_shop). While
+/// it is set, automatic backups, usage counting and the store-review
+/// prompt are paused, and a banner offers "Start my real shop".
+const kSampleShopKey = 'sample_shop';
 
 // ── Raw box provider ─────────────────────────────────────────────────────────
 
@@ -122,6 +132,7 @@ class AppSettings {
     this.featuresIntroSeen = false,
     this.featuresIntroFresh = false,
     this.businessType,
+    this.sampleShop,
   }) : _features = features;
 
   final bool onboardingComplete;
@@ -157,9 +168,8 @@ class AppSettings {
   final FeatureFlags? _features;
 
   /// The feature switches. Loyalty's own switch is [loyaltyEnabled].
-  FeatureFlags get features =>
-      (_features ?? FeatureFlags.defaults()).withStored(
-          Feature.loyalty, loyaltyEnabled);
+  FeatureFlags get features => (_features ?? FeatureFlags.defaults())
+      .withStored(Feature.loyalty, loyaltyEnabled);
 
   /// Set while Stock tracking is off, and after it is switched back on
   /// until the recount line is dismissed.
@@ -169,6 +179,10 @@ class AppSettings {
 
   /// Raw `BusinessType.name`; parse it with `parseBusinessType`.
   final String? businessType;
+
+  /// The sample shop's country code ([kSampleShopKey]); null for a real
+  /// shop.
+  final String? sampleShop;
 
   /// Business name for receipts/print — never blank.
   String get businessNameOrDefault =>
@@ -223,8 +237,7 @@ class AppSettings {
       invoicePrefix: get(kInvoicePrefix, ''),
       timezone: get(kTimezone, ''),
       autoBackupEnabled: get(kAutoBackupEnabled, true),
-      autoBackupLastAt:
-          rawLast is String ? DateTime.tryParse(rawLast) : null,
+      autoBackupLastAt: rawLast is String ? DateTime.tryParse(rawLast) : null,
       features: FeatureFlags.fromStored(
           rawFeatures is Map ? rawFeatures : const {},
           loyalty: loyalty),
@@ -233,6 +246,10 @@ class AppSettings {
       featuresIntroSeen: get(kFeaturesIntroSeen, false),
       featuresIntroFresh: get(kFeaturesIntroFresh, false),
       businessType: box.get(kBusinessType) as String?,
+      sampleShop: switch (box.get(kSampleShopKey)) {
+        final String code when code.isNotEmpty => code,
+        _ => null,
+      },
     );
   }
 
@@ -268,6 +285,8 @@ class AppSettings {
     bool? featuresIntroSeen,
     bool? featuresIntroFresh,
     String? businessType,
+    String? sampleShop,
+    bool clearSampleShop = false,
   }) =>
       AppSettings(
         onboardingComplete: onboardingComplete ?? this.onboardingComplete,
@@ -299,12 +318,12 @@ class AppSettings {
         autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
         autoBackupLastAt: autoBackupLastAt ?? this.autoBackupLastAt,
         features: features ?? _features,
-        stockOffSince: clearStockOffSince
-            ? null
-            : (stockOffSince ?? this.stockOffSince),
+        stockOffSince:
+            clearStockOffSince ? null : (stockOffSince ?? this.stockOffSince),
         featuresIntroSeen: featuresIntroSeen ?? this.featuresIntroSeen,
         featuresIntroFresh: featuresIntroFresh ?? this.featuresIntroFresh,
         businessType: businessType ?? this.businessType,
+        sampleShop: clearSampleShop ? null : (sampleShop ?? this.sampleShop),
       );
 
   static ThemeMode _themeModeFrom(String raw) => switch (raw) {
@@ -355,6 +374,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _write(
         state.copyWith(onboardingComplete: v), {_kOnboardingComplete: v});
   }
+
   Future<void> setThemeMode(ThemeMode mode) => _write(
       state.copyWith(themeMode: mode),
       {_kThemeMode: AppSettings._themeModeTo(mode)});
@@ -365,8 +385,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
           ? state.copyWith(clearDefaultTaxId: true)
           : state.copyWith(defaultTaxId: id),
       {_kDefaultTaxId: id});
-  Future<void> setLowStockThreshold(int v) => _write(
-      state.copyWith(lowStockThreshold: v), {_kLowStockThreshold: v});
+  Future<void> setLowStockThreshold(int v) =>
+      _write(state.copyWith(lowStockThreshold: v), {_kLowStockThreshold: v});
 
   // Loyalty
   Future<void> setLoyaltyEnabled(bool v) =>
@@ -374,7 +394,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLoyaltyRates(
           {required double earnRate, required double pointValue}) =>
       _write(
-        state.copyWith(loyaltyEarnRate: earnRate, loyaltyPointValue: pointValue),
+        state.copyWith(
+            loyaltyEarnRate: earnRate, loyaltyPointValue: pointValue),
         {kLoyaltyEarnRate: earnRate, kLoyaltyPointValue: pointValue},
       );
 
@@ -404,7 +425,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
         {kPrinterDeviceAddress: null, kPrinterDeviceName: null},
       );
   Future<void> setPrinterPaperWidth(int mm) => _write(
-      state.copyWith(printerPaperWidth: mm), {kPrinterPaperWidth: mm.toString()});
+      state.copyWith(printerPaperWidth: mm),
+      {kPrinterPaperWidth: mm.toString()});
 
   // Store profile
   Future<void> setStoreProfile({
@@ -435,6 +457,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
         state.copyWith(currencySymbol: symbol, currencyCode: code),
         {kCurrencySymbol: symbol, kCurrencyCode: code},
       );
+
   /// Throws [ArgumentError] for the reserved imported-orders prefix (any
   /// case, after trimming): the settings dialog blocks it too.
   Future<void> setInvoicePrefix(String v) async {
@@ -443,7 +466,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _write(
         state.copyWith(invoicePrefix: v.trim()), {kInvoicePrefix: v.trim()});
   }
-  Future<void> setLocale({required String countryCode, required String timezone}) =>
+
+  Future<void> setLocale(
+          {required String countryCode, required String timezone}) =>
       _write(
         state.copyWith(countryCode: countryCode, timezone: timezone),
         {kCountryCode: countryCode, kTimezone: timezone},
@@ -453,7 +478,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAutoBackupEnabled(bool v) =>
       _write(state.copyWith(autoBackupEnabled: v), {kAutoBackupEnabled: v});
   Future<void> markAutoBackupRun(DateTime t) => _write(
-      state.copyWith(autoBackupLastAt: t), {kAutoBackupLastAt: t.toIso8601String()});
+      state.copyWith(autoBackupLastAt: t),
+      {kAutoBackupLastAt: t.toIso8601String()});
 
   // Features
   /// Sets [f]'s own switch. Loyalty writes `kLoyaltyEnabled`; every other
@@ -488,8 +514,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   /// "Done" on the recount line.
-  Future<void> dismissStockRecount() => _write(
-      state.copyWith(clearStockOffSince: true), {kStockOffSince: null});
+  Future<void> dismissStockRecount() =>
+      _write(state.copyWith(clearStockOffSince: true), {kStockOffSince: null});
 
   Future<void> markFeaturesIntroSeen() => _write(
       state.copyWith(featuresIntroSeen: true), {kFeaturesIntroSeen: true});
@@ -499,6 +525,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   Future<void> setBusinessType(String name) =>
       _write(state.copyWith(businessType: name), {kBusinessType: name});
+
+  /// Marks the shop as the sample shop of [code], or a real one (null).
+  /// Flushed: the sample loader writes it before any sample data, so data
+  /// on disk is never sample data without the flag.
+  Future<void> setSampleShop(String? code) async {
+    await _write(
+        code == null
+            ? state.copyWith(clearSampleShop: true)
+            : state.copyWith(sampleShop: code),
+        {kSampleShopKey: code});
+    await _box.flush();
+  }
 }
 
 final settingsProvider =
@@ -524,8 +562,10 @@ final defaultTaxIdProvider = _field((s) => s.defaultTaxId);
 final lowStockThresholdProvider = _field((s) => s.lowStockThreshold);
 
 final loyaltyEnabledProvider = _field((s) => s.loyaltyEnabled);
+
 /// Points earned per 1 currency unit spent.
 final loyaltyEarnRateProvider = _field((s) => s.loyaltyEarnRate);
+
 /// Currency value of 1 loyalty point.
 final loyaltyPointValueProvider = _field((s) => s.loyaltyPointValue);
 
@@ -534,9 +574,11 @@ final businessTaglineProvider = _field((s) => s.businessTagline);
 final businessPhoneProvider = _field((s) => s.businessPhone);
 final businessAddressProvider = _field((s) => s.businessAddress);
 final businessPanProvider = _field((s) => s.businessPan);
+
 /// Currency symbol shown before amounts (e.g. "Rs", "$").
 final currencySymbolProvider = _field((s) => s.currencySymbol);
 final currencyCodeProvider = _field((s) => s.currencyCode);
+
 /// Fiscal-year invoice prefix ('' = plain numbering).
 final invoicePrefixProvider = _field((s) => s.invoicePrefix);
 
@@ -546,8 +588,10 @@ final autoBackupLastAtProvider = _field((s) => s.autoBackupLastAt);
 
 /// MAC address (BLE) or USB device id of the saved thermal printer, if any.
 final printerDeviceAddressProvider = _field((s) => s.printerDeviceAddress);
+
 /// Human-readable name of the saved thermal printer, if any.
 final printerDeviceNameProvider = _field((s) => s.printerDeviceName);
+
 /// Paper width in millimetres. Defaults to 80.
 final printerPaperWidthProvider = _field((s) => s.printerPaperWidth);
 
@@ -567,3 +611,6 @@ final stockOffSinceProvider = _field((s) => s.stockOffSince);
 final featuresIntroSeenProvider = _field((s) => s.featuresIntroSeen);
 final featuresIntroFreshProvider = _field((s) => s.featuresIntroFresh);
 final businessTypeNameProvider = _field((s) => s.businessType);
+
+/// The sample shop's country code, or null for a real shop.
+final sampleShopProvider = _field((s) => s.sampleShop);

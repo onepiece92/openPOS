@@ -102,7 +102,8 @@ class UsageAskController {
           await counter.setReviewUnavailableSince(now);
         }
         final noStore = fossBuild ||
-            (since != null && now.difference(since) >= kReviewUnavailableGiveUp);
+            (since != null &&
+                now.difference(since) >= kReviewUnavailableGiveUp);
         final reviewCanShow = reviewSupported && !noStore;
         final s = reviewStore.read();
         bool passes(int sales) => shouldAskForFeedback(

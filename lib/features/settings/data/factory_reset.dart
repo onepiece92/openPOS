@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import 'package:pos_app/core/providers/hive_provider.dart'
-    show kAutoBackupLastAt;
+    show kAutoBackupLastAt, kSampleShopKey, kWhatsNewSeenKey, settingsProvider;
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/database/connection/native.dart' show databaseFile;
 import 'package:pos_app/features/backup/data/open_failure_recovery.dart'
@@ -77,11 +77,13 @@ const kSavingBackupFirst = 'Saving a backup first…';
 const kBackupFirstFailed = "Couldn't save a backup first. Erase anyway?";
 
 /// Whether the shop has anything a pre-reset backup would keep:
-/// [hasShopData] (one query) or a held ticket (Hive keys).
+/// [hasShopData] (one query) or a held ticket (Hive keys). Never for the
+/// sample shop: its data is practice, not the user's.
 final preResetBackupNeededProvider = Provider<Future<bool> Function()>(
   (ref) => () async =>
-      hasHeldTickets(ref.read(heldOrdersBoxProvider)) ||
-      await hasShopData(ref.read(databaseProvider)),
+      ref.read(settingsProvider).sampleShop == null &&
+      (hasHeldTickets(ref.read(heldOrdersBoxProvider)) ||
+          await hasShopData(ref.read(databaseProvider))),
 );
 
 /// Takes ONE automatic backup (no receipt photos, like every automatic
@@ -141,6 +143,37 @@ const kFactoryResetPendingKey = 'factory_reset_pending';
 /// reset's last settings write, with the flag.
 const kFactoryResetDeleteBackupsKey = 'factory_reset_delete_backups';
 
+/// Settings key written with [kFactoryResetPendingKey] (same write, same
+/// flush) when the reset is "Start my real shop" on the sample shop: the
+/// sample's country code. While the flag is set it marks the reset as a
+/// sample-shop exit ([isSampleShopExit]): a kill before the erase finishes
+/// it at launch without asking (the data is practice data), and the reset
+/// keeps [kSettingsKeptBySampleExit]. The reset keeps this key too: setup
+/// then reads it to pre-fill the country ([sampleExitCountry]), and
+/// clears it when it finishes.
+const kSampleShopExitKey = 'sample_shop_exit';
+
+/// Settings a sample-shop exit keeps besides [kSettingsKeptByReset]: the
+/// What's new version already seen (the sample did not make anything
+/// "new") and the country for setup.
+const kSettingsKeptBySampleExit = [kWhatsNewSeenKey, kSampleShopExitKey];
+
+/// The country code a finished (or pending) sample-shop exit left for
+/// setup, or null.
+String? sampleExitCountry(Box<dynamic> settings) =>
+    switch (settings.get(kSampleShopExitKey)) {
+      final String code when code.isNotEmpty => code,
+      _ => null,
+    };
+
+/// Whether the pending reset is a sample-shop exit: the flag, its exit
+/// marker and the sample-shop flag are all set (the last two are only ever
+/// written by the sample shop, see `SampleShopLoader`).
+bool isSampleShopExit(Box<dynamic> settings) =>
+    isFactoryResetPending(settings) &&
+    sampleExitCountry(settings) != null &&
+    settings.get(kSampleShopKey) is String;
+
 /// The backups question in the confirm dialog.
 const kResetBackupsQuestion = 'What about the backups on this device?';
 const kResetKeepBackups = 'Keep my backups on this device';
@@ -177,20 +210,26 @@ typedef FactoryResetStepHook = void Function(FactoryResetStep step);
 
 /// Writes [kFactoryResetPendingKey] durably, before anything is erased,
 /// together with the backups choice ([kFactoryResetDeleteBackupsKey]: set
-/// when [deleteBackups], absent otherwise), in one write. Throws unless a
-/// re-read confirms both.
+/// when [deleteBackups], absent otherwise) and, for "Start my real shop",
+/// the sample's country ([kSampleShopExitKey]: set when [sampleExit],
+/// absent otherwise), in one write. Throws unless a re-read confirms all.
 Future<void> markFactoryResetPending(Box<dynamic> settings,
-    {bool deleteBackups = false}) async {
+    {bool deleteBackups = false, String? sampleExit}) async {
   if (!deleteBackups && settings.containsKey(kFactoryResetDeleteBackupsKey)) {
     await settings.delete(kFactoryResetDeleteBackupsKey);
   }
+  if (sampleExit == null && settings.containsKey(kSampleShopExitKey)) {
+    await settings.delete(kSampleShopExitKey);
+  }
   await settings.putAll({
     if (deleteBackups) kFactoryResetDeleteBackupsKey: true,
+    if (sampleExit != null) kSampleShopExitKey: sampleExit,
     kFactoryResetPendingKey: true,
   });
   await settings.flush();
   if (!isFactoryResetPending(settings) ||
-      resetDeletesBackups(settings) != deleteBackups) {
+      resetDeletesBackups(settings) != deleteBackups ||
+      sampleExitCountry(settings) != sampleExit) {
     throw StateError('the factory reset choice was not saved');
   }
 }
@@ -217,6 +256,11 @@ Future<bool> clearFactoryResetPendingConfirmed(
       // side).
       if (settings.containsKey(kFactoryResetDeleteBackupsKey)) {
         await settings.delete(kFactoryResetDeleteBackupsKey);
+      }
+      // So is the sample-shop exit marker: the reset did not happen, so
+      // the sample shop stays.
+      if (settings.containsKey(kSampleShopExitKey)) {
+        await settings.delete(kSampleShopExitKey);
       }
       await settings.delete(kFactoryResetPendingKey);
       await settings.flush();
@@ -263,6 +307,7 @@ String finishedResetNotice() {
   factoryResetLeftBackups = false;
   return '$kFactoryResetFinishedNotice $kResetBackupsLeftNotice';
 }
+
 const kResetChoiceKeep = 'Keep my data';
 
 /// "Keep my data" could not be saved (the flag would not clear).
@@ -293,7 +338,9 @@ const kResetKeptNotice = 'Your data was kept. Nothing was erased.';
 ///    [kSettingsKeptByReset], in one write whose final key is
 ///    [kFactoryResetPendingKey] — so the reset counts as done only once
 ///    everything else is gone, and the kept keys are never deleted (no
-///    clear-then-put window that could lose them).
+///    clear-then-put window that could lose them). A sample-shop exit
+///    ([kSampleShopExitKey] set with the flag) also keeps
+///    [kSettingsKeptBySampleExit].
 ///
 /// Each box is compacted after its deletes, so the erased values are gone
 /// from the .hive files, not only hidden. Every step is idempotent, so [finishPendingFactoryReset] can rerun the
@@ -337,9 +384,13 @@ Future<void> eraseLocalStores({
     factoryResetLeftBackups = true;
   }
   afterStep?.call(FactoryResetStep.backupsDeleted);
+  final kept = [
+    ...kSettingsKeptByReset,
+    if (sampleExitCountry(settings) != null) ...kSettingsKeptBySampleExit,
+  ];
   final doomed = [
     for (final k in settings.keys)
-      if (!kSettingsKeptByReset.contains(k) && k != kFactoryResetPendingKey) k,
+      if (!kept.contains(k) && k != kFactoryResetPendingKey) k,
     kFactoryResetPendingKey,
   ];
   await settings.deleteAll(doomed);
@@ -393,13 +444,16 @@ enum PendingFactoryReset {
   /// A reset is pending but the database still holds the user's data — a
   /// stale flag (e.g. a disk too full to clear it) or a kill before the
   /// erase committed. Nothing was erased: the user must choose
-  /// ([kResetChoiceTitle]).
+  /// ([kResetChoiceTitle]). Never for a sample-shop exit
+  /// ([isSampleShopExit]): its data is the sample's, so it is finished.
   askUser,
 }
 
 /// Finishes a factory reset that a kill interrupted — but only when the
-/// database erase had already committed ([databaseHasUserData] is false):
-/// then it reruns the erase (idempotent) and [eraseLocalStores]. A pending
+/// database erase had already committed ([databaseHasUserData] is false),
+/// or when it is a sample-shop exit ([isSampleShopExit]: the data is the
+/// sample's, which "Start my real shop" was confirmed to erase): then it
+/// reruns the erase (idempotent) and [eraseLocalStores]. Any other pending
 /// flag on a database that still holds data is never acted on silently:
 /// [PendingFactoryReset.askUser]. Run at launch before any screen builds
 /// (see `startUp`) and by `AppRoot`'s "Try again".
@@ -415,7 +469,9 @@ Future<PendingFactoryReset> finishPendingFactoryReset({
   Future<Directory> Function()? backups,
 }) async {
   if (!isFactoryResetPending(settings)) return PendingFactoryReset.none;
-  if (await databaseHasUserData()) return PendingFactoryReset.askUser;
+  if (!isSampleShopExit(settings) && await databaseHasUserData()) {
+    return PendingFactoryReset.askUser;
+  }
   await eraseDatabase();
   await eraseLocalStores(
     settings: settings,
@@ -502,6 +558,7 @@ Future<FactoryResetOutcome> runFactoryReset({
   Future<Directory> Function()? temp,
   Future<Directory> Function()? backups,
   bool deleteBackups = false,
+  String? sampleExit,
   FactoryResetStepHook? afterStep,
 }) async {
   // Nothing erased yet: "not changed" only once the flag is confirmed
@@ -516,7 +573,8 @@ Future<FactoryResetOutcome> runFactoryReset({
   // the choice it was started with.
   if (!isFactoryResetPending(settings)) {
     try {
-      await markFactoryResetPending(settings, deleteBackups: deleteBackups);
+      await markFactoryResetPending(settings,
+          deleteBackups: deleteBackups, sampleExit: sampleExit);
     } catch (_) {
       // The put may have reached the box even though the flush failed.
       return unchanged();

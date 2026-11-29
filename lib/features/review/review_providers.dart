@@ -22,20 +22,23 @@ bool get storeReviewSupported =>
 final reviewPrompterProvider = Provider<ReviewPrompter>((ref) =>
     storeReviewSupported ? StoreReviewPrompter() : const NoopReviewPrompter());
 
-final reviewControllerProvider = Provider<ReviewController>((ref) =>
-    ReviewController(
-      store: ReviewStateStore(ref.watch(settingsBoxProvider)),
-      prompter: ref.watch(reviewPrompterProvider),
-      // Read lazily, per check, so the controller never opens the database
-      // by itself being created.
-      completedSales: () => ref
-          .read(databaseProvider)
-          .ordersDao
-          .completedOrderCount(upTo: kReviewMinCompletedSales),
-      appVersion: kAppVersionFull,
-      // The feedback ask is only ever considered after (and depending on)
-      // the review check — see UsageAskController.
-      afterCheck: (result) =>
-          ref.read(usageAskControllerProvider).afterReviewCheck(result),
-      enabled: () => ref.read(featureOnProvider(Feature.reviewReminder)),
-    ));
+final reviewControllerProvider =
+    Provider<ReviewController>((ref) => ReviewController(
+          store: ReviewStateStore(ref.watch(settingsBoxProvider)),
+          prompter: ref.watch(reviewPrompterProvider),
+          // Read lazily, per check, so the controller never opens the database
+          // by itself being created.
+          completedSales: () => ref
+              .read(databaseProvider)
+              .ordersDao
+              .completedOrderCount(upTo: kReviewMinCompletedSales),
+          appVersion: kAppVersionFull,
+          // The feedback ask is only ever considered after (and depending on)
+          // the review check — see UsageAskController.
+          afterCheck: (result) =>
+              ref.read(usageAskControllerProvider).afterReviewCheck(result),
+          // Never on the sample shop: practice sales are not a real shop's.
+          enabled: () =>
+              ref.read(featureOnProvider(Feature.reviewReminder)) &&
+              ref.read(sampleShopProvider) == null,
+        ));

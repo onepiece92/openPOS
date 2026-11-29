@@ -21,7 +21,7 @@ import 'package:pos_app/features/orders/domain/order_number.dart';
 ///   line, re-derived as `placeOrder`
 ///   deducts it, only while Stock tracking is on now and no earlier refund
 ///   restocked it. Demo-data orders land here too and never deducted, so
-///   they can over-restock; demo data is debug-only from 1.1.0.
+///   they can over-restock; that debug-only demo data was removed in 1.3.0.
 class RestockPlan {
   const RestockPlan._({this.owed, this.byLines = false});
 

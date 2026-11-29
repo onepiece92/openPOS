@@ -19,6 +19,10 @@ import 'package:pos_app/features/tips/tip_math.dart';
 /// [saleKey]: the key `HeldOrdersNotifier.beginPayment` wrote on the held
 /// ticket this sale came from; it is recorded with the order, in the same
 /// transaction, so the ticket can never be sold a second time.
+///
+/// [now]: the sale's time, for the order, its stock movements and its
+/// audit entry. Omitted (every till sale) the database's own clock stamps
+/// them, as always; the sample shop passes backdated times.
 Future<int> placeOrder(
   AppDatabase db,
   AuditService audit, {
@@ -31,7 +35,9 @@ Future<int> placeOrder(
   bool trackStock = true,
   double tipAmount = 0,
   String? saleKey,
+  DateTime? now,
 }) {
+  final at = now == null ? const Value<DateTime>.absent() : Value(now);
   // Never negative; the tip is kept apart from the sale (`total` is tip-free).
   final tip = tipAmount > 0 ? roundMoney(tipAmount) : 0.0;
   // Second guard behind the payment screen's confirmation: a tip far beyond
@@ -86,6 +92,8 @@ Future<int> placeOrder(
         tableId: session.tableId != null
             ? Value(session.tableId!)
             : const Value.absent(),
+        createdAt: at,
+        updatedAt: at,
         // The summary's figure, not the session's: it is what the discount
         // was actually computed from (capped by balance and order total).
         pointsRedeemed: Value(summary.pointsRedeemed),
@@ -148,6 +156,7 @@ Future<int> placeOrder(
           reasonCode: 'sale',
           notes: Value(note),
           orderId: Value(id),
+          createdAt: at,
         ),
       );
     }
@@ -187,6 +196,7 @@ Future<int> placeOrder(
       paymentMethod: paymentMethod,
       tip: tip,
       saleKey: saleKey,
+      at: now,
     );
 
     return id;

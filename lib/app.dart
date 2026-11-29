@@ -30,6 +30,7 @@ import 'package:pos_app/features/products/presentation/product_form_screen.dart'
 import 'package:pos_app/features/products/presentation/products_screen.dart';
 import 'package:pos_app/features/receipts/presentation/receipt_screen.dart';
 import 'package:pos_app/features/reports/presentation/dashboard_screen.dart';
+import 'package:pos_app/features/sample_shop/presentation/sample_shop_banner.dart';
 import 'package:pos_app/features/settings/presentation/settings_screen.dart';
 import 'package:pos_app/features/settings/presentation/store_profile_edit_screen.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
@@ -134,7 +135,10 @@ class POSApp extends ConsumerWidget {
               },
               child: UsageHost(
                 openUsage: () => router.push(kUsageRoute),
-                child: child!,
+                child: SampleShopBanner(
+                  navigatorKey: router.routerDelegate.navigatorKey,
+                  child: child!,
+                ),
               ),
             ),
           ),

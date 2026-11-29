@@ -19,7 +19,10 @@ import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/features/cart/data/ticket_sequence.dart'
     show kTicketSeqKey;
 import 'package:pos_app/features/settings/data/factory_reset.dart'
-    show kFactoryResetDeleteBackupsKey, kFactoryResetPendingKey;
+    show
+        kFactoryResetDeleteBackupsKey,
+        kFactoryResetPendingKey,
+        kSampleShopExitKey;
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 
@@ -334,6 +337,10 @@ class SnapshotCoordinator {
     try {
       final settings = _ref.read(settingsProvider);
       if (!settings.autoBackupEnabled) return null;
+      // The sample shop is practice data: no automatic backup of it (it
+      // would push the real shop's older backups out of the kept set). A
+      // manual backup still works, and carries the flag.
+      if (settings.sampleShop != null) return null;
       final t = now ?? DateTime.now();
       final last = settings.autoBackupLastAt;
       if (last != null &&
@@ -377,7 +384,9 @@ Future<File?> settingsCopyWithoutResetFlag(
   try {
     await copy.putAll({
       for (final k in settings.keys)
-        if (k != kFactoryResetPendingKey && k != kFactoryResetDeleteBackupsKey)
+        if (k != kFactoryResetPendingKey &&
+            k != kFactoryResetDeleteBackupsKey &&
+            k != kSampleShopExitKey)
           k: settings.get(k),
     });
     await copy.flush();

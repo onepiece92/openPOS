@@ -17,6 +17,8 @@ import 'package:pos_app/features/onboarding/presentation/onboarding_screen.dart'
 import 'package:pos_app/features/onboarding/presentation/widgets/confirm_step.dart';
 import 'package:pos_app/features/onboarding/presentation/widgets/country_step.dart';
 import 'package:pos_app/features/onboarding/presentation/widgets/features_step.dart';
+import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart'
+    show kSetUpMyShop;
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 
 import '../../_support/temp_hive.dart';
@@ -605,6 +607,9 @@ void main() {
       addTearDown(router.dispose);
       await tester.pumpWidget(UncontrolledProviderScope(
           container: c, child: MaterialApp.router(routerConfig: router)));
+      await tester.pumpAndSettle();
+      // An empty shop first chooses how to start.
+      await tester.tap(find.text(kSetUpMyShop));
       await tester.pumpAndSettle();
       return router;
     }

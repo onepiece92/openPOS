@@ -508,7 +508,11 @@ class AppRootState extends State<AppRoot> {
   /// [deleteBackups]: the user chose "Delete my backups too" — saved with
   /// the pending flag, so a reset finished later honours it. A reset that
   /// is already pending ("Finish erasing") keeps the choice it started with.
-  Future<void> factoryReset({bool deleteBackups = false}) async {
+  ///
+  /// [sampleExit]: "Start my real shop" on the sample shop of that country
+  /// (see [exitSampleShop]).
+  Future<void> factoryReset(
+      {bool deleteBackups = false, String? sampleExit}) async {
     if (_restoring || _fatal != null) return;
     final fromQuestion = _resetChoice;
     _autoBackupTimer?.cancel();
@@ -552,6 +556,7 @@ class AppRootState extends State<AppRoot> {
         temp: getTemporaryDirectory,
         backups: backupsDir,
         deleteBackups: deleteBackups,
+        sampleExit: sampleExit,
       );
       switch (outcome) {
         case FactoryResetOutcome.done:
@@ -588,6 +593,19 @@ class AppRootState extends State<AppRoot> {
         _restoring = false;
       }
     }
+  }
+
+  /// "Start my real shop" on the sample shop: the factory reset, keeping
+  /// the backups on the device and taking none first (the data is
+  /// practice), marked as a sample exit — so it keeps the What's new
+  /// version already seen and leaves the sample's country for setup to
+  /// pre-fill, and a kill part-way is finished at the next launch without
+  /// asking. Comes back on setup. Nothing happens when this is not the
+  /// sample shop.
+  Future<void> exitSampleShop() async {
+    final code = _settingsBox().get(kSampleShopKey);
+    if (code is! String || code.isEmpty) return;
+    await factoryReset(sampleExit: code);
   }
 
   Future<void> _retryOpen() async {

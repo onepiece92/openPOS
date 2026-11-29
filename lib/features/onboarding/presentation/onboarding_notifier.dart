@@ -9,6 +9,8 @@ import 'package:pos_app/features/onboarding/domain/business_type.dart';
 import 'package:pos_app/features/onboarding/domain/locale_country.dart';
 import 'package:pos_app/features/onboarding/domain/country_default.dart';
 import 'package:pos_app/features/onboarding/domain/onboarding_state.dart';
+import 'package:pos_app/features/settings/data/factory_reset.dart'
+    show kSampleShopExitKey;
 
 class OnboardingNotifier extends Notifier<OnboardingState> {
   @override
@@ -126,9 +128,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
 
     // A tax rate only with Taxes on and a rate > 0 given on the Tax step:
     // a blank (0) rate creates no "Tax 0%" (stored as decimal: 13% → 0.13).
-    if (s.taxesOn &&
-        (all || _passed(OnboardingStep.tax)) &&
-        s.taxRate > 0) {
+    if (s.taxesOn && (all || _passed(OnboardingStep.tax)) && s.taxRate > 0) {
       final taxId = await db.taxDao.upsertRate(
         TaxRatesCompanion.insert(
           name: s.taxName.isNotEmpty ? s.taxName : 'Tax',
@@ -138,6 +138,19 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
         ),
       );
       await settings.setDefaultTaxId(taxId);
+    }
+  }
+
+  /// A real shop is being set up: no sample-shop flag a kill left behind
+  /// (on an empty shop, see `loadSampleShop`), and no country hint from a
+  /// "Start my real shop".
+  Future<void> _clearSampleLeftovers() async {
+    final box = ref.read(settingsBoxProvider);
+    if (box.containsKey(kSampleShopExitKey)) {
+      await box.delete(kSampleShopExitKey);
+    }
+    if (ref.read(settingsProvider).sampleShop != null) {
+      await ref.read(settingsProvider.notifier).setSampleShop(null);
     }
   }
 
@@ -158,6 +171,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     });
 
     await _saveFeatures();
+    await _clearSampleLeftovers();
     await settings.setOnboardingComplete(true);
     state = state.copyWith(saving: false);
   }
@@ -168,6 +182,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     state = state.copyWith(saving: true);
     await _saveProfile(all: false);
     await _saveFeatures();
+    await _clearSampleLeftovers();
     await ref.read(settingsProvider.notifier).setOnboardingComplete(true);
     state = state.copyWith(saving: false);
   }

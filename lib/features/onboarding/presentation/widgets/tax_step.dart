@@ -64,8 +64,7 @@ class TaxStep extends StatelessWidget {
           const SizedBox(height: 16),
           TextField(
             controller: rateController,
-            keyboardType:
-                const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(kPercentInputPattern),
             ],

@@ -19,6 +19,7 @@ const kUsageBoxName = 'usage';
 // Box keys. Counters are `e.<UsageEvent.name>` → {'c': int, 'f': 'YYYY-MM',
 // 'l': 'YYYY-MM'}; nothing else is ever written under `e.`.
 const _eventPrefix = 'e.';
+
 /// Legacy "Stop counting" flag (bool) of installs from before Features.
 /// The switch itself is now the Usage counting feature (`features_v1` in
 /// the settings box: one source of truth for Features and "Stop

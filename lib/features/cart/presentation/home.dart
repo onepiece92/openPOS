@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:pos_app/features/cart/presentation/clear_cart.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/database/app_database.dart';
-import 'package:pos_app/core/services/demo_data_service.dart';
 import 'package:pos_app/core/whats_new/whats_new_dialog.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/domain/pos_catalog_provider.dart';
@@ -385,26 +383,9 @@ class _ProductArea extends ConsumerWidget {
 
 // ─── Empty state ──────────────────────────────────────────────────────────────
 
-class _EmptyProductsState extends ConsumerStatefulWidget {
+class _EmptyProductsState extends StatelessWidget {
   const _EmptyProductsState({required this.onAddProduct});
   final VoidCallback onAddProduct;
-
-  @override
-  ConsumerState<_EmptyProductsState> createState() =>
-      _EmptyProductsStateState();
-}
-
-class _EmptyProductsStateState extends ConsumerState<_EmptyProductsState> {
-  bool _loading = false;
-
-  Future<void> _loadDemo() async {
-    setState(() => _loading = true);
-    try {
-      await ref.read(demoDataServiceProvider).seed();
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -426,40 +407,16 @@ class _EmptyProductsStateState extends ConsumerState<_EmptyProductsState> {
             ),
             const SizedBox(height: 6),
             Text(
-              kDebugMode
-                  ? 'Add your first product or load demo data\nto explore all features.'
-                  : 'Add your first product to get started.',
+              'Add your first product to get started.',
               textAlign: TextAlign.center,
               style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: widget.onAddProduct,
+              onPressed: onAddProduct,
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add Product'),
             ),
-            if (kDebugMode) ...[
-              const SizedBox(height: 12),
-              _loading
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: _loadDemo,
-                      icon: const Icon(Icons.dataset_rounded),
-                      label: const Text('Load Demo Data'),
-                    ),
-            ],
-            if (kDebugMode && !_loading) ...[
-              const SizedBox(height: 8),
-              Text(
-                '6 categories · 46 bakery products · 5 customers',
-                style: tt.labelSmall
-                    ?.copyWith(color: cs.onSurfaceVariant.withAlpha(140)),
-              ),
-            ],
           ],
         ),
       ),

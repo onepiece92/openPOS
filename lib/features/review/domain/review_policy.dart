@@ -71,7 +71,8 @@ bool shouldRequestReview(
 }) {
   final first = s.firstLaunchAt;
   if (first == null) return false;
-  if (now.difference(first) < const Duration(days: kReviewMinDaysSinceInstall)) {
+  if (now.difference(first) <
+      const Duration(days: kReviewMinDaysSinceInstall)) {
     return false;
   }
   if (completedSales < kReviewMinCompletedSales) return false;
@@ -102,8 +103,7 @@ bool reviewEligibleWithin(
   final first = s.firstLaunchAt;
   if (first == null) return false;
   final at = now.add(window);
-  if (at.difference(first) <
-      const Duration(days: kReviewMinDaysSinceInstall)) {
+  if (at.difference(first) < const Duration(days: kReviewMinDaysSinceInstall)) {
     return false;
   }
   final last = s.lastPromptAt;
