@@ -59,7 +59,7 @@ void main() {
   test('every public function of the entry point starts with the guard', () {
     final src = File(entry).readAsStringSync();
     final fns = RegExp(
-            r'^(?:Widget\??|String\?|Future<void>|List<RouteBase>) (\w+)\(',
+            r'^(?:Widget\??|String\?|Future<void>|List<RouteBase>|void) (\w+)\(',
             multiLine: true)
         .allMatches(src)
         .toList();
@@ -68,6 +68,7 @@ void main() {
       'cloudBackupRoutes',
       'cloudBackupStatusButton',
       'cloudBackupHost',
+      'cloudBackupAfterCloseDay',
       'cloudBackupSection',
       'cloudBackupSettingsRow',
       'cloudBackupResetNote',

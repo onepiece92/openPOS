@@ -7,10 +7,24 @@ import 'package:hive_flutter/hive_flutter.dart';
 const kCloudAccessCacheKey = 'cloud_backup_access'; // upload | read | none
 const kCloudLastBackupAtKey = 'cloud_backup_last_at';
 const kCloudLastErrorKey = 'cloud_backup_last_error';
+
+/// Automatic backup's failure back-off and close-day flag (see
+/// auto_backup.dart).
+const kCloudAutoFailuresKey = 'cloud_backup_auto_failures';
+const kCloudAutoRetryAtKey = 'cloud_backup_auto_retry_at';
+
+/// A day was closed and its backup has not gone up yet.
+const kCloudAutoPendingKey = 'cloud_backup_auto_pending';
+const kCloudAutoKeys = [
+  kCloudAutoFailuresKey,
+  kCloudAutoRetryAtKey,
+  kCloudAutoPendingKey,
+];
 const kCloudStatusKeys = [
   kCloudAccessCacheKey,
   kCloudLastBackupAtKey,
   kCloudLastErrorKey,
+  ...kCloudAutoKeys,
 ];
 
 /// Short reasons the icon shows.
@@ -35,10 +49,12 @@ class CloudStatusCache {
     if (access != a) await box.put(kCloudAccessCacheKey, a);
   }
 
+  /// Any successful upload (a tap or automatic): also ends automatic
+  /// backup's failure back-off and its closed-day flag.
   Future<void> backedUp(DateTime at) async {
     await box.put(kCloudLastBackupAtKey, at.toUtc().toIso8601String());
-    if (box.containsKey(kCloudLastErrorKey)) {
-      await box.delete(kCloudLastErrorKey);
+    for (final k in [kCloudLastErrorKey, ...kCloudAutoKeys]) {
+      if (box.containsKey(k)) await box.delete(k);
     }
   }
 
@@ -52,7 +68,7 @@ class CloudStatusCache {
 }
 
 /// An upload in progress, shared by every place that can start one (the
-/// Cloud backup screen, the sales-screen icon, a future scheduled backup),
+/// Cloud backup screen, the sales-screen icon, automatic backup),
 /// so only one runs at a time. In memory only.
 class CloudUploadState extends ChangeNotifier {
   bool _running = false;

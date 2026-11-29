@@ -9,6 +9,8 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/utils/currency_formatter.dart';
 import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
+    show cloudBackupAfterCloseDay;
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/shifts/data/shift_service.dart';
 import 'package:pos_app/features/shifts/domain/shift_summary.dart';
@@ -233,6 +235,9 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
       _counted.clear();
       _notes.clear();
       setState(() => _justClosed = closed);
+      // Cloud backup on (iOS, signed in, unlocked): back the closed day up.
+      // Otherwise nothing happens and nothing is sent.
+      cloudBackupAfterCloseDay(context);
     } catch (e) {
       _toast('Could not close the day. ${friendlyShiftError(e)}');
     } finally {

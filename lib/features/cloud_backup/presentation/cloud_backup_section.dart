@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/presentation/key_setup_page.dart';
+import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 
@@ -185,6 +186,14 @@ List<Widget> _body(BuildContext context, CloudController c,
           onPressed: c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
           label: const Text(kCloudBackUpNow),
         ),
+        if (c.access.canUpload) ...[
+          const SizedBox(height: 8),
+          Text(kCloudAutoLine,
+              key: const ValueKey('cloud-auto-line'), style: tt.bodyMedium),
+          Text(cloudLastBackupLine(c.status?.lastBackupAt),
+              key: const ValueKey('cloud-last-backup'),
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        ],
         const SizedBox(height: 8),
         if (c.backups.isEmpty)
           muted(kCloudNoBackups)
@@ -194,6 +203,12 @@ List<Widget> _body(BuildContext context, CloudController c,
       ];
   }
 }
+
+/// "Last cloud backup: …", from the local status (this device's uploads,
+/// manual or automatic).
+String cloudLastBackupLine(DateTime? at) => at == null
+    ? 'Last cloud backup: none yet'
+    : 'Last cloud backup: ${DateFormat.yMMMd().add_jm().format(at)}';
 
 String _size(int b) {
   if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';

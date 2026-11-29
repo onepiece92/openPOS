@@ -11,6 +11,7 @@
 /// request is made.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -23,7 +24,9 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_nav_item.dart';
+import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_settings_row.dart';
+import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
@@ -62,23 +65,91 @@ Widget cloudBackupStatusButton() {
 /// Wraps the whole app (POSApp's builder). While Cloud backup is on, keeps
 /// the subscription check alive: at app start (at most daily), on every
 /// store update and on Restore purchases, the device sends its newest
-/// verified transaction to the server, once someone is signed in.
-/// Otherwise it is just [child].
+/// verified transaction to the server, once someone is signed in. It also
+/// runs automatic backup (see auto_backup.dart): on open and on coming
+/// back to the front when the last cloud backup is a day old, and when iOS
+/// wakes the app for its background task. Otherwise it is just [child].
 Widget cloudBackupHost({required Widget child}) {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) return child;
   return _Host(child: child);
 }
 
-class _Host extends ConsumerWidget {
+/// Close day finished: an automatic cloud backup, when Cloud backup is on
+/// and everything it needs is in place (else nothing, and no request).
+void cloudBackupAfterCloseDay(BuildContext context) {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
+  final container = ProviderScope.containerOf(context, listen: false);
+  if (!container.read(featureOnProvider(Feature.cloudBackup))) return;
+  unawaited(container
+      .read(cloudAutoBackupProvider)
+      .trigger(AutoBackupTrigger.closeDay));
+}
+
+class _Host extends ConsumerStatefulWidget {
   const _Host({required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Host> createState() => _HostState();
+}
+
+class _HostState extends ConsumerState<_Host> {
+  ProviderSubscription<AutoCloudBackup>? _auto;
+  AppLifecycleListener? _lifecycle;
+  Timer? _openCheck;
+  CloudBackgroundScheduler? _background;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<bool>(featureOnProvider(Feature.cloudBackup),
+        (was, on) => on ? _start() : _stop(turnedOff: was == true),
+        fireImmediately: true);
+  }
+
+  void _start() {
+    if (_auto != null) return;
+    final sub = ref.listenManual(cloudAutoBackupProvider, (_, __) {});
+    _auto = sub;
+    final auto = sub.read();
+    _background = ref.read(cloudBackgroundSchedulerProvider);
+    unawaited(_background!.attach(auto.onBackgroundWake));
+    unawaited(auto.plan());
+    _openCheck = Timer(kAutoBackupOpenDelay,
+        () => unawaited(auto.trigger(AutoBackupTrigger.appOpen)));
+    _lifecycle = AppLifecycleListener(
+        onResume: () => unawaited(auto.trigger(AutoBackupTrigger.resume)));
+  }
+
+  /// [turnedOff]: the switch went off just now, so the iOS request goes
+  /// too. (Off from the start: nothing was ever set up, nothing is sent.)
+  void _stop({required bool turnedOff}) {
+    final bg = _background;
+    _openCheck?.cancel();
+    _openCheck = null;
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _auto?.close();
+    _auto = null;
+    _background = null;
+    if (bg != null) {
+      unawaited(bg.detach());
+      if (turnedOff) unawaited(bg.cancel());
+    }
+  }
+
+  @override
+  void dispose() {
+    _stop(turnedOff: false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     if (ref.watch(featureOnProvider(Feature.cloudBackup))) {
       ref.watch(cloudAppStartCheckProvider);
     }
-    return child;
+    return widget.child;
   }
 }
 
@@ -132,6 +203,8 @@ String? cloudBackupResetNote(WidgetRef ref) {
 Future<void> eraseCloudBackupLocalState() async {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) return;
   await eraseCloudLocalState(store: cloudSecureStore, workDir: cloudWorkDir);
+  // No automatic backup is left waiting for this device (local only).
+  await cloudBackgroundScheduler.cancel();
   if (Hive.isBoxOpen('settings')) {
     await CloudStatusCache(Hive.box<dynamic>('settings')).clear();
   }

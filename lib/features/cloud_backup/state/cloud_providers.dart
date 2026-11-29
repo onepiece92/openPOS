@@ -13,9 +13,11 @@ import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
+import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
@@ -154,24 +156,133 @@ final cloudControllerProvider =
   return c;
 });
 
-/// Back up now, from anywhere (the sales-screen icon; a scheduled backup
-/// would call the same): claims the one upload slot at once, so extra taps
-/// are ignored, then runs the controller's upload. Returns null when it
-/// was ignored, else the controller's error (null = backed up).
+/// Back up now, from anywhere (the sales-screen icon): claims the one
+/// upload slot at once, so extra taps are ignored, then runs the
+/// controller's upload. `ran` is false when it was ignored; `error` is the
+/// controller's error (null = backed up).
 Future<({bool ran, String? error})> runCloudBackup(
     ProviderContainer container) async {
-  final slot = container.read(cloudUploadStateProvider);
-  if (!slot.tryBegin()) return (ran: false, error: null);
-  final sub = container.listen(cloudControllerProvider, (_, __) {});
+  final r = await runSharedUpload(
+    slot: container.read(cloudUploadStateProvider),
+    existed: container.exists(cloudControllerProvider),
+    listen: () => container.listen(cloudControllerProvider, (_, __) {}),
+  );
+  return (ran: r.outcome != CloudRunOutcome.ignored, error: r.error);
+}
+
+/// How long an automatic backup waits for the server's first answer
+/// before it counts as "no internet".
+const kAutoBackupReplyTimeout = Duration(seconds: 20);
+
+/// THE upload, for every caller: takes the one slot (or returns
+/// [CloudRunOutcome.ignored]), makes sure the controller has started, and
+/// runs [CloudController.backUpNow]. [automatic]: the account must be
+/// ready (signed in, subscribed, unlocked) as the server sees it right
+/// now, or nothing is uploaded; a slow or missing connection gives up
+/// after [kAutoBackupReplyTimeout].
+Future<({CloudRunOutcome outcome, String? error})> runSharedUpload({
+  required CloudUploadState slot,
+  required bool existed,
+  required ProviderSubscription<CloudController> Function() listen,
+  bool automatic = false,
+}) async {
+  if (!slot.tryBegin()) return (outcome: CloudRunOutcome.ignored, error: null);
+  var handedOver = false;
+  ProviderSubscription<CloudController>? sub;
+  CloudController? c;
   try {
-    final c = sub.read();
-    await c.ready;
-    final ok = await c.backUpNow(claimed: true);
-    return (ran: true, error: ok ? null : (c.error ?? kCloudReasonFailed));
+    sub = listen();
+    c = sub.read();
+    if (!automatic) {
+      await c.ready;
+    } else {
+      await c.ready.timeout(kAutoBackupReplyTimeout);
+      // A restore download (or a sign-in step) is under way: not now.
+      if (c.busy) return (outcome: CloudRunOutcome.ignored, error: null);
+      // An older controller may hold an old answer: ask again.
+      if (existed && c.stage != CloudStage.ready) {
+        await c.refresh().timeout(kAutoBackupReplyTimeout);
+      }
+      if (c.stage == CloudStage.unreachable) {
+        final offline = c.error == kCloudOffline;
+        await c.status
+            ?.failed(offline ? kCloudReasonOffline : kCloudReasonFailed);
+        return (
+          outcome: offline ? CloudRunOutcome.offline : CloudRunOutcome.failed,
+          error: c.error,
+        );
+      }
+      if (c.stage != CloudStage.ready || !c.access.canUpload || !c.isUnlocked) {
+        return (outcome: CloudRunOutcome.notReady, error: null);
+      }
+    }
+    handedOver = true;
+    final ok =
+        await c.backUpNow(claimed: true, kind: automatic ? 'auto' : 'manual');
+    if (ok) return (outcome: CloudRunOutcome.backedUp, error: null);
+    final err = c.error ?? kCloudReasonFailed;
+    return (
+      outcome: err == kCloudOffline
+          ? CloudRunOutcome.offline
+          : CloudRunOutcome.failed,
+      error: err,
+    );
+  } on TimeoutException {
+    await c?.status?.failed(kCloudReasonOffline);
+    return (outcome: CloudRunOutcome.offline, error: kCloudOffline);
   } catch (_) {
-    slot.end();
-    return (ran: true, error: kCloudReasonFailed);
+    return (outcome: CloudRunOutcome.failed, error: kCloudReasonFailed);
   } finally {
-    sub.close();
+    if (!handedOver) slot.end();
+    sub?.close();
   }
 }
+
+/// A saved sign-in and an unlocked key on this device: Keychain reads
+/// only, no network.
+Future<bool> cloudKeyOnDevice(CloudSecureStore store, bool owned) async {
+  if (!owned) return false;
+  try {
+    return await store.read(CloudSecrets.session) != null &&
+        await store.read(CloudSecrets.masterKey) != null;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Tests only: the iOS background task (the app uses the method channel).
+@visibleForTesting
+CloudBackgroundScheduler? debugCloudBackgroundScheduler;
+
+CloudBackgroundScheduler get cloudBackgroundScheduler =>
+    debugCloudBackgroundScheduler ?? const IosBackgroundScheduler();
+
+final cloudBackgroundSchedulerProvider =
+    Provider<CloudBackgroundScheduler>((_) => cloudBackgroundScheduler);
+
+final cloudClockProvider = Provider<DateTime Function()>((_) => DateTime.now);
+
+/// Automatic backup. Kept alive by the app's host widget while Cloud
+/// backup is on (see cloud_backup_entry.dart); never made otherwise.
+final cloudAutoBackupProvider = Provider.autoDispose<AutoCloudBackup>((ref) {
+  final settings = ref.read(settingsBoxProvider);
+  final slot = ref.read(cloudUploadStateProvider);
+  final store = ref.read(cloudSecureStoreProvider);
+  return AutoCloudBackup(
+    isOn: () => ref.read(featureOnProvider(Feature.cloudBackup)),
+    status: ref.read(cloudStatusCacheProvider),
+    schedule: AutoBackupSchedule(settings),
+    isUploading: () => slot.running,
+    keyOnDevice: () =>
+        cloudKeyOnDevice(store, settings.get(kCloudKeychainOwnedKey) == true),
+    run: () async => (await runSharedUpload(
+      slot: slot,
+      existed: ref.exists(cloudControllerProvider),
+      listen: () => ref.listen(cloudControllerProvider, (_, __) {}),
+      automatic: true,
+    ))
+        .outcome,
+    background: ref.read(cloudBackgroundSchedulerProvider),
+    now: ref.read(cloudClockProvider),
+  );
+});

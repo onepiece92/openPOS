@@ -48,8 +48,8 @@ class CountingHttpOverrides extends HttpOverrides {
 /// the whole app boots on real stores, and the main flows run (every
 /// screen in the menu, Settings, Backup & Restore, Features, and a sale),
 /// in a cloud build. With the feature off (iOS), and with it on but on
-/// Android, no HTTP client is ever created, no Keychain or StoreKit
-/// message is sent, and no Cloud backup controller exists.
+/// Android, no HTTP client is ever created, no Keychain, StoreKit or
+/// background-task message is sent, and no Cloud backup controller exists.
 void main() {
   late Directory docs;
   late CountingHttpOverrides http;
@@ -57,8 +57,10 @@ void main() {
   final keychain = <String, String>{};
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
 
-  Iterable<String> cloudChannels() => platformChannels.where(
-      (c) => c.contains('cloud_keychain') || c.contains('in_app_purchase'));
+  Iterable<String> cloudChannels() => platformChannels.where((c) =>
+      c.contains('cloud_keychain') ||
+      c.contains('cloud_background') ||
+      c.contains('in_app_purchase'));
 
   setUp(() {
     docs = Directory.systemTemp.createTempSync('pos_zero_net_');

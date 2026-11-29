@@ -327,7 +327,7 @@ class CloudController extends ChangeNotifier {
   /// the ciphertext. Plain files are deleted as soon as they are encrypted.
   ///
   /// THE upload: the Cloud backup screen, the sales-screen icon and any
-  /// future scheduled backup all come here. Only one runs at a time
+  /// automatic backup all come here. Only one runs at a time
   /// ([uploadState]); [claimed] means the caller already took the slot.
   /// Returns whether a backup was stored.
   Future<bool> backUpNow({bool claimed = false, String kind = 'manual'}) async {

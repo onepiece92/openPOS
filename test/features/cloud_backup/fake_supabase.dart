@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -32,6 +33,12 @@ class FakeSupabase {
   int verifyPurchases = 0;
   final verifyBodies = <Map<String, dynamic>>[];
   bool deleted = false;
+
+  /// No connection: every request fails as a socket error would.
+  bool offline = false;
+
+  /// The `kind` of every begin-upload, in order.
+  final uploadKinds = <String>[];
 
   /// When set, the next authed request answers 401 (an expired token the
   /// client must refresh).
@@ -73,6 +80,7 @@ class FakeSupabase {
 
   Future<http.Response> _handle(http.Request r) async {
     requests.add(r);
+    if (offline) throw const SocketException('Network is unreachable');
     final path = r.url.path;
     // A signed URL is its own authorisation; everything else needs the key.
     if (!path.startsWith('/storage/v1/object/download/') &&
@@ -175,6 +183,7 @@ class FakeSupabase {
             return _err(402, 'not_entitled',
                 'A Cloud Backup subscription is needed to upload.');
           }
+          uploadKinds.add(body()['kind'] as String);
           final id =
               'b${backups.length + _pending.length + 1}0000000-0000-0000-0000-000000000000'
                   .substring(0, 36);
