@@ -51,6 +51,10 @@ class FakeSupabase {
   /// The account's space (2 GiB, as the server).
   int quotaBytes = 2147483648;
 
+  /// The next delete-backup fails as the server's does (500 db_error,
+  /// nothing deleted, safe to retry).
+  bool failNextDelete = false;
+
   /// TUS: the next upload-create fails (500).
   bool failTusCreate = false;
 
@@ -318,6 +322,10 @@ class FakeSupabase {
         case 'delete-backup':
           final id = body()['backup_id'];
           if (id is! String) return _err(400, 'bad_request', 'Bad backup_id.');
+          if (failNextDelete) {
+            failNextDelete = false;
+            return _err(500, 'db_error', 'Try again.');
+          }
           final i = backups.indexWhere((b) => b['id'] == id);
           if (i < 0) return _err(404, 'not_found', 'Backup not found.');
           final row = backups.removeAt(i);

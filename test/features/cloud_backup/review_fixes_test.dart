@@ -510,7 +510,13 @@ void main() {
           cloudQuotaLine(1932735283, 2147483648),
           'Your cloud space is full: 1.8 GB of 2.0 GB used. '
           'Delete old backups below.');
+      // A server error: nothing deleted, "try again", and a retry works.
+      h.server.failNextDelete = true;
       await h.controller.deleteBackup(h.controller.backups.single);
+      expect(h.controller.error, kCloudDeleteFailed);
+      expect(h.server.backups, hasLength(1));
+      await h.controller.deleteBackup(h.controller.backups.single);
+      expect(h.controller.error, isNull);
       expect(h.server.backups, isEmpty);
       expect(h.controller.backups, isEmpty);
       expect(h.controller.quotaFull, isFalse);

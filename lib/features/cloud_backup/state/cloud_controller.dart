@@ -69,6 +69,7 @@ const kCloudNewerBackup = 'This backup was made by a newer version of Open '
 const kCloudTooLarge = 'This backup is over 250 MB with receipt photos.';
 const kCloudNoPhotosNote = 'Backed up without receipt photos (over 250 MB).';
 const kCloudStopped = 'The backup was stopped.';
+const kCloudDeleteFailed = "Couldn't delete that backup. Try again.";
 
 /// The largest encrypted backup the server takes (250 MiB).
 const kCloudMaxBackupBytes = 262144000;
@@ -606,8 +607,16 @@ class CloudController extends ChangeNotifier {
   }
 
   /// Removes one cloud backup for good (after the user confirmed).
+  /// A server error (any 5xx) is safe to retry: "Try again".
   Future<void> deleteBackup(RemoteBackup b) => _guard(() async {
-        await api.deleteBackup(b.id);
+        try {
+          await api.deleteBackup(b.id);
+        } on CloudApiException catch (e) {
+          if (e.status >= 500) {
+            throw CloudApiException(e.status, e.code, kCloudDeleteFailed);
+          }
+          rethrow;
+        }
         quotaFull = false;
         _takeList(await api.listBackups());
       });

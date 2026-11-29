@@ -340,7 +340,7 @@ class AppRootState extends State<AppRoot> {
     // Kept on disk until the merge has run: a restore that ends on the
     // error screen (and maybe a kill) finishes it later, see _retryOpen
     // and startUp.
-    writeRestoreMergeMarker(reviewBefore, usageBefore);
+    writeRestoreMergeMarker(reviewBefore, usageBefore, cloudBefore);
 
     // 1. Unmount the app tree so no widget can issue queries mid-swap.
     setState(() {
