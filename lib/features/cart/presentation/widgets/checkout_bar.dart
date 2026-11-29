@@ -39,17 +39,24 @@ class CheckoutBar extends ConsumerWidget {
         children: [
           // ── Save as ticket ─────────────────────────────────────────
           if (held) ...[
-            SizedBox(
-              key: const ValueKey('checkout-save'),
-              height: 56,
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  if (await holdCartWithName(context, ref)) {
-                    ref.read(cartProvider.notifier).clear();
-                  }
-                },
-                icon: const Icon(Icons.pause_circle_outline_rounded, size: 18),
-                label: const Text('Save'),
+            Semantics(
+              hint: 'Saves the ticket. Long press to name it first.',
+              child: GestureDetector(
+                // Right-click on desktop.
+                onSecondaryTap: () =>
+                    saveCartAsTicket(context, ref, askName: true),
+                child: SizedBox(
+                  key: const ValueKey('checkout-save'),
+                  height: 56,
+                  child: OutlinedButton.icon(
+                    onPressed: () => saveCartAsTicket(context, ref),
+                    onLongPress: () =>
+                        saveCartAsTicket(context, ref, askName: true),
+                    icon: const Icon(Icons.pause_circle_outline_rounded,
+                        size: 18),
+                    label: const Text('Save'),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),

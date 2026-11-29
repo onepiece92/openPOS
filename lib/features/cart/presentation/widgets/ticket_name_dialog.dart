@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
@@ -106,9 +107,9 @@ class _TicketNameDialogState extends State<_TicketNameDialog> {
 }
 
 /// Holds the current cart as a ticket after asking for an optional name.
-/// Returns true when it was held (false: cancelled). Enter, or the button
+/// Returns the held ticket (null: cancelled). Enter, or the button
 /// with the field empty, holds with the automatic label.
-Future<bool> holdCartWithName(BuildContext context, WidgetRef ref) async {
+Future<HeldOrder?> holdCartWithName(BuildContext context, WidgetRef ref) async {
   final held = ref.read(heldOrdersProvider.notifier);
   // The table list is only read when the cart has a table.
   final tableName = ref.read(cartSessionProvider).tableId == null
@@ -121,7 +122,52 @@ Future<bool> holdCartWithName(BuildContext context, WidgetRef ref) async {
     suggestion: held.suggestedLabel(),
     tableName: tableName,
   );
-  if (name == null) return false;
-  held.holdCurrentCart(name: name);
-  return true;
+  if (name == null) return null;
+  return held.holdCurrentCart(name: name);
+}
+
+/// What Save does: holds the cart at once with the automatic label (no
+/// dialog, no extra tap), empties the cart, and says so with a "Name"
+/// action that renames the ticket just held. With [askName] (long-press or
+/// right-click on Save) the name dialog comes first instead.
+Future<void> saveCartAsTicket(BuildContext context, WidgetRef ref,
+    {bool askName = false}) async {
+  final held = ref.read(heldOrdersProvider.notifier);
+  final cart = ref.read(cartProvider.notifier);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.maybeOf(context);
+  final HeldOrder ticket;
+  if (askName) {
+    final named = await holdCartWithName(context, ref);
+    if (named == null) return;
+    ticket = named;
+  } else {
+    ticket = held.holdCurrentCart();
+  }
+  cart.clear();
+  if (messenger == null || !messenger.mounted) return;
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: Text('Saved as ${ticket.label}'),
+    duration: const Duration(seconds: 5),
+    persist: false,
+    action: SnackBarAction(
+      label: 'Name',
+      onPressed: () async {
+        // The checkout bar is gone once the cart is empty: use the
+        // navigator's overlay, which outlives it.
+        final host = navigator?.overlay?.context;
+        if (host == null || !host.mounted) return;
+        final name = await showTicketNameDialog(
+          host,
+          title: 'Name ticket',
+          confirmLabel: 'Save',
+          suggestion: HeldOrdersNotifier.autoLabelOf(ticket),
+          initial: ticket.label,
+        );
+        if (name == null) return;
+        held.rename(ticket.id, name);
+      },
+    ),
+  ));
 }

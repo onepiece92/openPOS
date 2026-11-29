@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:pos_app/features/cart/presentation/clear_cart.dart';
 import 'package:pos_app/features/cart/presentation/home.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
+import 'package:pos_app/features/cart/presentation/widgets/checkout_bar.dart';
 import 'package:pos_app/features/cart/presentation/widgets/held_tickets_bar.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
@@ -289,6 +291,86 @@ void main() {
       expect(c.read(heldOrdersProvider).single.id, t.id);
       expect(find.text('New name'), findsOneWidget);
       expect(find.textContaining('Patio 4 ·'), findsOneWidget);
+    });
+  });
+
+  // ── Save on the checkout bar ──────────────────────────────────────────────
+
+  group('Save (checkout bar)', () {
+    Future<void> pumpBar(WidgetTester tester) => pump(
+        tester,
+        const Scaffold(
+            body: SizedBox(), bottomNavigationBar: CheckoutBar()));
+
+    testWidgets('one tap holds with the default label, no dialog',
+        (tester) async {
+      addLine();
+      final number = c.read(cartSessionProvider).ticketNumber;
+      await pumpBar(tester);
+      await tester.tap(find.byKey(const ValueKey('checkout-save')));
+      await tester.pump();
+      expect(c.read(heldOrdersProvider).single.label, 'Ticket $number');
+      expect(c.read(cartProvider), isEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Saved as Ticket $number'), findsOneWidget);
+    });
+
+    testWidgets('the snackbar Name action renames the ticket just held',
+        (tester) async {
+      addLine();
+      await pumpBar(tester);
+      await tester.tap(find.byKey(const ValueKey('checkout-save')));
+      await settle(tester);
+      await tester.tap(find.text('Name'));
+      await settle(tester);
+      expect(find.text('Name ticket'), findsOneWidget);
+      await tester.enterText(
+          find.byKey(const ValueKey('ticket-name-field')), 'Corner');
+      await tester.tap(find.byKey(const ValueKey('ticket-name-confirm')));
+      await settle(tester);
+      expect(c.read(heldOrdersProvider).single.label, 'Corner');
+      expect(c.read(heldOrdersProvider), hasLength(1));
+    });
+
+    testWidgets('long-press holds with a name', (tester) async {
+      addLine();
+      await pumpBar(tester);
+      await tester.longPress(find.byKey(const ValueKey('checkout-save')));
+      await settle(tester);
+      expect(c.read(heldOrdersProvider), isEmpty, reason: 'asks first');
+      await tester.enterText(
+          find.byKey(const ValueKey('ticket-name-field')), 'Window');
+      await tester.tap(find.byKey(const ValueKey('ticket-name-confirm')));
+      await settle(tester);
+      expect(c.read(heldOrdersProvider).single.label, 'Window');
+      expect(c.read(cartProvider), isEmpty);
+    });
+
+    testWidgets('right-click opens the name dialog; Cancel keeps the cart',
+        (tester) async {
+      addLine();
+      await pumpBar(tester);
+      await tester.tap(find.byKey(const ValueKey('checkout-save')),
+          buttons: kSecondaryButton);
+      await settle(tester);
+      expect(find.text('Hold ticket'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(c.read(heldOrdersProvider), isEmpty);
+      expect(c.read(cartProvider), isNotEmpty);
+    });
+
+    testWidgets('Save has a semantics hint that mentions naming',
+        (tester) async {
+      addLine();
+      final handle = tester.ensureSemantics();
+      await pumpBar(tester);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w is Semantics &&
+              (w.properties.hint ?? '').contains('name')),
+          findsOneWidget);
+      handle.dispose();
     });
   });
 
