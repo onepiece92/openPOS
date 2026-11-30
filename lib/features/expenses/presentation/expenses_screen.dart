@@ -112,7 +112,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                 if (filtered.isEmpty) {
                   return AppEmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'No expenses in this category.',
+                    title: kNoExpensesInCategory,
                     action: AppEmptyState.quietButton(
                       key: const ValueKey('expenses-clear-filter'),
                       label: kClearFilter,
@@ -148,10 +148,15 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openForm(),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(kAddExpense),
+      floatingActionButton: expensesAsync.maybeWhen(
+        data: (all) => all.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _openForm(),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(kAddExpense),
+              ),
+        orElse: () => null,
       ),
     );
   }

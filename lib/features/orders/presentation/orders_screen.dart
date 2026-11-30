@@ -153,7 +153,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       }
       return AppEmptyState(
         icon: Icons.search_off_rounded,
-        title: 'No orders match "${history.search}"',
+        title: noOrdersMatch(history.search),
         action: AppEmptyState.quietButton(
           key: const ValueKey('orders-clear-filter'),
           label: kClearSearch,

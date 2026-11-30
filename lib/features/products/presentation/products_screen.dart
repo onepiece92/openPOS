@@ -205,7 +205,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       !f.outOfStockOnly;
                   return AppEmptyState(
                     icon: Icons.search_off_rounded,
-                    title: 'No products match your search.',
+                    title: searchOnly ? kNoProductsMatchSearch : kNoProductsMatchFilter,
                     action: AppEmptyState.quietButton(
                       key: const ValueKey('products-clear-filter'),
                       label: searchOnly ? kClearSearch : kClearFilter,
@@ -238,10 +238,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/products/add'),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(kAddProduct),
+      // The empty state's own button is the one main button there.
+      floatingActionButton: productsAsync.maybeWhen(
+        data: (all) => all.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => context.push('/products/add'),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(kAddProduct),
+              ),
+        orElse: () => null,
       ),
     );
   }

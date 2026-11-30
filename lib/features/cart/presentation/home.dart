@@ -408,8 +408,12 @@ class _NoMatchState extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final searching = ref.watch(posFilterProvider.select((f) => f.search.isNotEmpty));
-    final label = searching && !favoritesOnly ? kClearSearch : kClearFilter;
+    // "Clear search" only when a search is the one thing set.
+    final searchOnly = ref.watch(posFilterProvider.select((f) =>
+        f.search.isNotEmpty &&
+        f.selectedCategoryId == null &&
+        !f.favoritesOnly));
+    final label = searchOnly ? kClearSearch : kClearFilters;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -417,7 +421,7 @@ class _NoMatchState extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              favoritesOnly ? kNoFavoritesHint : 'No results',
+              favoritesOnly ? kNoFavoritesHint : kNoResults,
               style: TextStyle(color: cs.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),

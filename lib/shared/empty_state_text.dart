@@ -6,6 +6,10 @@
 /// outside it may import it.
 library;
 
+/// Route extra for Customers, Tables and Tax when a cart row opens them: the
+/// screen then shows a back button (the cart is kept) instead of the menu.
+const kBackToCartExtra = 'back-to-cart';
+
 // ── Buttons ──────────────────────────────────────────────────────────────────
 const kAddProduct = 'Add product';
 const kAddCategory = 'Add category';
@@ -20,6 +24,7 @@ const kBackUpEverything = 'Back up everything';
 const kTurnOn = 'Turn on';
 const kClearSearch = 'Clear search';
 const kClearFilter = 'Clear filter';
+const kClearFilters = 'Clear filters';
 
 // ── Sales ────────────────────────────────────────────────────────────────────
 const kEmptySalesTitle = 'No products yet';
@@ -83,12 +88,12 @@ const kEmptyAuditBody = 'Important actions in your shop are recorded here.';
 
 // ── Device backups ───────────────────────────────────────────────────────────
 const kEmptyDeviceBackupsTitle = 'No automatic backups yet';
-const kEmptyDeviceBackupsBody =
-    'A backup is made when you open the app, at most once a day.';
-const kEmptyDeviceBackupsOffTitle = 'Automatic backups are off.';
+const kEmptyDeviceBackupsBody = 'Once your shop has data, a backup is made '
+    'when you open the app, at most once a day.';
+const kEmptyDeviceBackupsOffTitle = 'Automatic backups are off';
 const kEmptyDeviceBackupsOffBody =
     'Turn them on to keep a copy of your shop on this device.';
-const kEmptyDeviceBackupsSampleTitle = 'Automatic backups are paused.';
+const kEmptyDeviceBackupsSampleTitle = 'Automatic backups are paused';
 const kEmptyDeviceBackupsSampleBody =
     'They resume when you leave the sample shop.';
 
@@ -98,8 +103,16 @@ const kEmptyComponentsBody = 'Add the products that make up this bundle.';
 const kPickerNoProducts = 'No products yet';
 const kPickerNoMatch = 'No products match your search';
 
-// ── Cart pickers (no teaching sentence) ──────────────────────────────────────
-const kNoCustomersMatch = 'No customers match your search';
-
-// ── No search or filter results ──────────────────────────────────────────────
+// ── No search or filter results (no teaching sentence) ───────────────────────
+// Says "search" only when a search is all that is set.
 const kNoFavoritesHint = 'No favorites yet — tap the star on any product';
+const kNoResults = 'No results';
+const kNoProductsMatchSearch = 'No products match your search';
+const kNoProductsMatchFilter = 'No products match this filter';
+const kNoCustomersMatch = 'No customers match your search';
+const kNoExpensesInCategory = 'No expenses in this category';
+String noOrdersMatch(String query) => 'No orders match "$query"';
+
+// ── Dead-end rows and pickers on the cart ────────────────────────────────────
+const kNoTablesDefined = 'No tables defined';
+const kNoTaxRatesConfigured = 'No tax rates configured';

@@ -163,6 +163,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _LocalSnapshotsSheet(
         files: files,
         onBackUp: (origin) => _createFullBackup(origin),
@@ -701,9 +702,11 @@ class _LocalSnapshotsSheet extends ConsumerWidget {
   /// button: the sample is never backed up), or on (back up everything).
   Widget _emptyState(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(autoBackupEnabledProvider);
-    final sample = ref.watch(settingsProvider.select((s) => s.sampleShop != null));
+    final sample =
+        ref.watch(settingsProvider.select((s) => s.sampleShop != null));
     if (!enabled) {
       return AppEmptyState(
+        shrinkWrap: true,
         icon: Icons.history_toggle_off_rounded,
         title: kEmptyDeviceBackupsOffTitle,
         subtitle: kEmptyDeviceBackupsOffBody,
@@ -711,20 +714,23 @@ class _LocalSnapshotsSheet extends ConsumerWidget {
           key: const ValueKey('device-backups-turn-on'),
           label: kTurnOn,
           onPressed: () async {
+            final nav = Navigator.of(context);
             await setAutoBackups(ref, true);
-            if (context.mounted) Navigator.pop(context);
+            if (context.mounted) nav.pop();
           },
         ),
       );
     }
     if (sample) {
       return const AppEmptyState(
+        shrinkWrap: true,
         icon: Icons.history_toggle_off_rounded,
         title: kEmptyDeviceBackupsSampleTitle,
         subtitle: kEmptyDeviceBackupsSampleBody,
       );
     }
     return AppEmptyState(
+      shrinkWrap: true,
       icon: Icons.history_toggle_off_rounded,
       title: kEmptyDeviceBackupsTitle,
       subtitle: kEmptyDeviceBackupsBody,
@@ -762,12 +768,7 @@ class _LocalSnapshotsSheet extends ConsumerWidget {
             ),
           ),
           if (files.isEmpty)
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 280),
-                child: _emptyState(context, ref),
-              ),
-            )
+            Flexible(child: _emptyState(context, ref))
           else
             Flexible(
               child: ListView.separated(

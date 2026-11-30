@@ -68,6 +68,7 @@ class _CustomerPickerSheetState extends State<CustomerPickerSheet> {
         if (filtered.isEmpty)
           Flexible(
             child: AppEmptyState(
+              shrinkWrap: true,
               icon: Icons.search_off_rounded,
               title: kNoCustomersMatch,
               action: AppEmptyState.quietButton(
@@ -81,28 +82,28 @@ class _CustomerPickerSheetState extends State<CustomerPickerSheet> {
             ),
           )
         else
-        Flexible(
-          child: ListView.builder(
-            primary: true,
-            itemCount: filtered.length,
-            itemBuilder: (_, i) {
-              final c = filtered[i];
-              final selected = c.id == widget.selectedId;
-              return ListTile(
-                leading: CustomerAvatar(name: c.name),
-                title: Text(c.name),
-                subtitle: c.phone != null ? Text(c.phone!) : null,
-                trailing: selected
-                    ? Icon(Icons.check_circle_rounded, color: cs.primary)
-                    : null,
-                onTap: () {
-                  widget.onSelect(c);
-                  Navigator.pop(context);
-                },
-              );
-            },
+          Flexible(
+            child: ListView.builder(
+              primary: true,
+              itemCount: filtered.length,
+              itemBuilder: (_, i) {
+                final c = filtered[i];
+                final selected = c.id == widget.selectedId;
+                return ListTile(
+                  leading: CustomerAvatar(name: c.name),
+                  title: Text(c.name),
+                  subtitle: c.phone != null ? Text(c.phone!) : null,
+                  trailing: selected
+                      ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                      : null,
+                  onTap: () {
+                    widget.onSelect(c);
+                    Navigator.pop(context);
+                  },
+                );
+              },
+            ),
           ),
-        ),
       ],
     );
   }

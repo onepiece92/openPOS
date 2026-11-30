@@ -13,12 +13,16 @@ class AppEmptyState extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.action,
+    this.shrinkWrap = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final Widget? action;
+
+  /// Content-sized instead of filling the height it is given: for sheets.
+  final bool shrinkWrap;
 
   /// The one main button: orange (the theme's filled button), sentence-case
   /// [label], at least 44 px tall.
@@ -90,6 +94,10 @@ class AppEmptyState extends StatelessWidget {
         // Inside a list or a card (no height limit): just the content.
         if (!box.hasBoundedHeight) {
           return Padding(padding: pad, child: Center(child: content));
+        }
+        if (shrinkWrap) {
+          return SingleChildScrollView(
+              padding: pad, child: Center(child: content));
         }
         return SingleChildScrollView(
           padding: pad,

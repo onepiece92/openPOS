@@ -16,7 +16,10 @@ import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 class TablesScreen extends ConsumerWidget {
-  const TablesScreen({super.key});
+  const TablesScreen({super.key, this.showBack = false});
+
+  /// Opened from the cart's table row: show a way back to the cart.
+  final bool showBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,11 +33,19 @@ class TablesScreen extends ConsumerWidget {
 
     return Scaffold(
       drawer: const PosDrawer(),
-      appBar: AppBar(title: const Text('Tables')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openForm(context, ref),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(kAddTable),
+      appBar: AppBar(
+        leading: showBack ? const BackButton() : null,
+        title: const Text('Tables'),
+      ),
+      floatingActionButton: tablesAsync.maybeWhen(
+        data: (tables) => tables.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _openForm(context, ref),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(kAddTable),
+              ),
+        orElse: () => null,
       ),
       body: tablesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),

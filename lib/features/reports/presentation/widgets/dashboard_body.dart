@@ -52,21 +52,18 @@ class DashboardBody extends StatelessWidget {
         children: [
           ...kpiRows,
           const SizedBox(height: 32),
-          // The list scrolls, so the empty state gets a fixed height box.
-          SizedBox(
-            height: neverSold ? 330 : 160,
-            child: AppEmptyState(
-              icon: Icons.bar_chart_rounded,
-              title: emptyReportsTitle(periodLabel.toLowerCase()),
-              subtitle: neverSold ? kEmptyReportsNeverSoldBody : null,
-              action: neverSold && onStartSale != null
-                  ? AppEmptyState.button(
-                      key: const ValueKey('empty-reports-action'),
-                      label: kStartSale,
-                      onPressed: onStartSale,
-                    )
-                  : null,
-            ),
+          // Content-sized inside the list: it scrolls with the rest.
+          AppEmptyState(
+            icon: Icons.bar_chart_rounded,
+            title: emptyReportsTitle(periodLabel.toLowerCase()),
+            subtitle: neverSold ? kEmptyReportsNeverSoldBody : null,
+            action: neverSold && onStartSale != null
+                ? AppEmptyState.button(
+                    key: const ValueKey('empty-reports-action'),
+                    label: kStartSale,
+                    onPressed: onStartSale,
+                  )
+                : null,
           ),
         ],
       );

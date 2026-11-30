@@ -118,6 +118,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           // and in the product form, so there is no one button for it.
           final noneTracked =
               !all.any((p) => p.stockQuantity != 0 || p.isOutOfStock);
+          // Then the note is the first item of the list: it scrolls away
+          // with it, never pinned over a short screen or the keyboard.
+          final header = noneTracked && _filter == null && _search.isEmpty;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,21 +135,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 selected: _filter,
                 onSelect: (v) => setState(() => _filter = v),
               ),
-              if (noneTracked && _filter == null && _search.isEmpty)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 260),
-                  child: const AppEmptyState(
-                    icon: Icons.inventory_2_outlined,
-                    title: kEmptyInventoryNoneTrackedTitle,
-                    subtitle: kEmptyInventoryBody,
-                  ),
-                ),
               // ── List ─────────────────────────────────────────────────────
               Expanded(
                 child: filtered.isEmpty
                     ? AppEmptyState(
                         icon: Icons.search_off_rounded,
-                        title: 'No products match.',
+                        title: _filter == null
+                            ? kNoProductsMatchSearch
+                            : kNoProductsMatchFilter,
                         action: AppEmptyState.quietButton(
                           key: const ValueKey('inventory-clear-filter'),
                           label: _filter == null ? kClearSearch : kClearFilter,
@@ -159,12 +155,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                        itemCount: filtered.length,
+                        itemCount: filtered.length + (header ? 1 : 0),
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (_, i) => InventoryCard(
-                          product: filtered[i],
-                          threshold: threshold,
-                        ),
+                        itemBuilder: (_, i) {
+                          if (header && i == 0) {
+                            return const AppEmptyState(
+                              icon: Icons.inventory_2_outlined,
+                              title: kEmptyInventoryNoneTrackedTitle,
+                              subtitle: kEmptyInventoryBody,
+                            );
+                          }
+                          return InventoryCard(
+                            product: filtered[header ? i - 1 : i],
+                            threshold: threshold,
+                          );
+                        },
                       ),
               ),
             ],

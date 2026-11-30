@@ -203,8 +203,11 @@ List<Widget> _body(BuildContext context, CloudController c,
           FilledButton.icon(
             key: const ValueKey('cloud-back-up-now'),
             icon: const Icon(Icons.cloud_upload_outlined),
-            onPressed:
-                c.busy || !c.access.canUpload ? null : () => c.backUpNow(),
+            // The sample shop is never uploaded: disabled (backUpNow also
+            // refuses, whoever calls it).
+            onPressed: c.busy || !c.access.canUpload || sample
+                ? null
+                : () => c.backUpNow(),
             label: const Text(kCloudBackUpNow),
           ),
         if (c.tooLarge) ...[

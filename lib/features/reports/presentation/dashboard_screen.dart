@@ -14,7 +14,10 @@ import 'package:pos_app/core/providers/database_provider.dart';
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 class DashboardScreen extends ConsumerStatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.initialCustomRange});
+
+  /// Opens on this custom range instead of Today (used by tests).
+  final DateTimeRange? initialCustomRange;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -22,7 +25,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   ReportPeriod _period = ReportPeriod.today;
-  DateTimeRange? _customRange;
+  late DateTimeRange? _customRange = widget.initialCustomRange;
 
   static final _rangeLabelFmt = DateFormat('d MMM');
 
@@ -170,8 +173,9 @@ bool periodIncludesToday(ReportQuery query, DateTime now) =>
     !query.from.isAfter(now) && !query.to.isBefore(now);
 
 /// True once the shop has made any sale (any non-held order, imports and
-/// voided ones included). One indexed single-row lookup, cached while the
-/// Reports screen is open; only watched while a period is empty.
+/// voided ones included). One `LIMIT 1` lookup that stops at the first
+/// match, cached while the Reports screen is open; only watched while a
+/// period is empty.
 final shopHasSoldProvider = FutureProvider.autoDispose<bool>((ref) async {
   final db = ref.watch(databaseProvider);
   final row = await (db.select(db.orders)

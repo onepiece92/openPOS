@@ -217,7 +217,8 @@ class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final allRates = ref.watch(taxRatesStreamProvider).valueOrNull ?? [];
+    final ratesAsync = ref.watch(taxRatesStreamProvider);
+    final allRates = ratesAsync.valueOrNull ?? [];
     final selectedIds = ref.watch(selectedTaxRatesProvider);
     final cartIds = {for (final i in ref.watch(cartProvider)) i.productId};
     final own = ref.watch(productTaxesStreamProvider).valueOrNull ?? const {};
@@ -245,32 +246,34 @@ class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
                 style: tt.bodySmall?.copyWith(color: cs.error)),
           ),
         Expanded(
-          child: allRates.isEmpty
-              ? Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('No tax rates configured',
-                            textAlign: TextAlign.center,
-                            style: tt.bodyMedium
-                                ?.copyWith(color: cs.onSurfaceVariant)),
-                        const SizedBox(height: 12),
-                        AppEmptyState.button(
-                          key: const ValueKey('cart-tax-add-rate'),
-                          label: kAddTaxRate,
-                          onPressed: () {
-                            // The cart is kept; back returns to it.
-                            final router = GoRouter.of(context);
-                            Navigator.pop(context);
-                            router.push('/tax');
-                          },
+          child: !ratesAsync.hasValue
+              ? const Center(child: CircularProgressIndicator())
+              : allRates.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(kNoTaxRatesConfigured,
+                                textAlign: TextAlign.center,
+                                style: tt.bodyMedium
+                                    ?.copyWith(color: cs.onSurfaceVariant)),
+                            const SizedBox(height: 12),
+                            AppEmptyState.button(
+                              key: const ValueKey('cart-tax-add-rate'),
+                              label: kAddTaxRate,
+                              onPressed: () {
+                                // The cart is kept; back returns to it.
+                                final router = GoRouter.of(context);
+                                Navigator.pop(context);
+                                router.push('/tax', extra: kBackToCartExtra);
+                              },
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                )
+                      ),
+                    )
               : ListView.builder(
                   primary: true,
                   itemCount: allRates.length,

@@ -18,7 +18,10 @@ import 'package:pos_app/shared/widgets/app_empty_state.dart';
 /// Every rate switched on here is on a new sale by default; the cart can
 /// change that for one sale, and a product can carry its own rates.
 class TaxSettingsScreen extends ConsumerWidget {
-  const TaxSettingsScreen({super.key});
+  const TaxSettingsScreen({super.key, this.showBack = false});
+
+  /// Opened from the cart's tax picker: show a way back to the cart.
+  final bool showBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,7 +31,10 @@ class TaxSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       drawer: const PosDrawer(),
-      appBar: AppBar(title: const Text('Tax Rates')),
+      appBar: AppBar(
+        leading: showBack ? const BackButton() : null,
+        title: const Text('Tax Rates'),
+      ),
       body: taxAsync.when(
         data: (rates) => rates.isEmpty
             ? _TaxEmptyState(onAdd: () => _showForm(context, ref, null))
@@ -115,9 +121,14 @@ class TaxSettingsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showForm(context, ref, null),
-        child: const Icon(Icons.add_rounded),
+      floatingActionButton: taxAsync.maybeWhen(
+        data: (rates) => rates.isEmpty
+            ? null
+            : FloatingActionButton(
+                onPressed: () => _showForm(context, ref, null),
+                child: const Icon(Icons.add_rounded),
+              ),
+        orElse: () => null,
       ),
     );
   }

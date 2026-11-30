@@ -44,6 +44,7 @@ import 'package:pos_app/features/usage/presentation/usage_route_counter.dart';
 import 'package:pos_app/features/usage/presentation/usage_screen.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/shared/widgets/dismiss_keyboard.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 
 /// App-wide scroll behaviour. Dragging any list dismisses the software
 /// keyboard, alongside the tap-to-dismiss in [DismissKeyboardOnTap].
@@ -227,11 +228,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/customers',
-        pageBuilder: (_, state) => _slide(state, const CustomersScreen()),
+        pageBuilder: (_, state) => _slide(
+            state, CustomersScreen(showBack: state.extra == kBackToCartExtra)),
       ),
       GoRoute(
         path: '/tables',
-        pageBuilder: (_, state) => _slide(state, const TablesScreen()),
+        pageBuilder: (_, state) => _slide(
+            state, TablesScreen(showBack: state.extra == kBackToCartExtra)),
       ),
       GoRoute(
         path: '/expenses',
@@ -251,7 +254,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tax',
-        pageBuilder: (_, state) => _slide(state, const TaxSettingsScreen()),
+        pageBuilder: (_, state) => _slide(state,
+            TaxSettingsScreen(showBack: state.extra == kBackToCartExtra)),
       ),
       GoRoute(
         path: '/orders',

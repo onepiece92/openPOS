@@ -5,6 +5,7 @@ import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 
 // ─── Table selector + picker ─────────────────────────────────────────────────
 
@@ -25,9 +26,12 @@ class TableSelectorRow extends ConsumerWidget {
       borderRadius: BorderRadius.circular(10),
       // No tables yet: the row opens Tables so the first one can be added
       // (the cart is kept; back returns to it).
-      onTap: tables.isEmpty
-          ? () => context.push('/tables')
-          : () => _pickTable(context, ref, tables, occupied, session.tableId),
+      onTap: !tablesAsync.hasValue
+          ? null
+          : tables.isEmpty
+              ? () => context.push('/tables', extra: kBackToCartExtra)
+              : () =>
+                  _pickTable(context, ref, tables, occupied, session.tableId),
       child: Container(
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -46,8 +50,8 @@ class TableSelectorRow extends ConsumerWidget {
             Expanded(
               child: Text(
                 selectedTable == null
-                    ? (tables.isEmpty
-                        ? 'No tables defined'
+                    ? (tablesAsync.hasValue && tables.isEmpty
+                        ? kNoTablesDefined
                         : 'Select table (optional)')
                     : '${selectedTable.name} · ${selectedTable.capacity} seats',
                 style: tt.bodyMedium?.copyWith(
@@ -66,7 +70,7 @@ class TableSelectorRow extends ConsumerWidget {
               )
             else
               Icon(
-                  tables.isEmpty
+                  tablesAsync.hasValue && tables.isEmpty
                       ? Icons.chevron_right_rounded
                       : Icons.expand_more_rounded,
                   size: 18,

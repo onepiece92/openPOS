@@ -11,7 +11,10 @@ import 'package:pos_app/features/customers/domain/customers_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 
 class CustomersScreen extends ConsumerStatefulWidget {
-  const CustomersScreen({super.key});
+  const CustomersScreen({super.key, this.showBack = false});
+
+  /// Opened from the cart's customer row: show a way back to the cart.
+  final bool showBack;
 
   @override
   ConsumerState<CustomersScreen> createState() => _CustomersScreenState();
@@ -123,6 +126,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
     return Scaffold(
       drawer: const PosDrawer(),
       appBar: AppBar(
+        leading: widget.showBack ? const BackButton() : null,
         title: _showSearch
             ? TextField(
                 controller: _searchCtrl,
@@ -174,7 +178,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           if (filtered.isEmpty) {
             return AppEmptyState(
               icon: Icons.search_off_rounded,
-              title: 'No customers match your search.',
+              title: kNoCustomersMatch,
               action: AppEmptyState.quietButton(
                 key: const ValueKey('customers-clear-filter'),
                 label: kClearSearch,
@@ -198,10 +202,15 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openForm(),
-        icon: const Icon(Icons.person_add_rounded),
-        label: const Text(kAddCustomer),
+      floatingActionButton: customersAsync.maybeWhen(
+        data: (all) => all.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _openForm(),
+                icon: const Icon(Icons.person_add_rounded),
+                label: const Text(kAddCustomer),
+              ),
+        orElse: () => null,
       ),
     );
   }

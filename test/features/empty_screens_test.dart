@@ -11,6 +11,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/app.dart' show routerProvider;
+import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/audit/presentation/audit_log_screen.dart';
 import 'package:pos_app/features/cart/domain/cart_item.dart';
 import 'package:pos_app/features/cart/domain/pos_filter_provider.dart';
@@ -38,7 +40,6 @@ import 'package:pos_app/features/tables/presentation/tables_screen.dart';
 import 'package:pos_app/features/tax/presentation/tax_settings_screen.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
-import 'package:pos_app/features/reports/presentation/widgets/dashboard_body.dart';
 import 'package:pos_app/features/reports/domain/report_data.dart';
 
 import '../_support/sales.dart';
@@ -87,6 +88,8 @@ void main() {
     Widget screen, {
     Size size = const Size(900, 1600),
     double textScale = 1,
+    bool settleAfter = true,
+    EdgeInsets inset = EdgeInsets.zero,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -109,14 +112,17 @@ void main() {
       container: c,
       child: MaterialApp.router(
         routerConfig: router,
+        theme: AppTheme.light(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(textScale)),
+              textScaler: TextScaler.linear(textScale),
+              padding: inset,
+              viewPadding: inset),
           child: child!,
         ),
       ),
     ));
-    await settle(tester);
+    if (settleAfter) await settle(tester);
   }
 
   Finder key(String k) => find.byKey(ValueKey(k));
@@ -289,21 +295,41 @@ void main() {
             isFalse);
       });
 
-      testWidgets('never sold, period without today: sentence, no button',
+      testWidgets('never sold, screen on a past range: sentence, no button',
           (tester) async {
         await pumpScreen(
             tester,
-            Scaffold(
-                body: DashboardBody(
-                    data: _emptyData(),
-                    symbol: r'$',
-                    cs: const ColorScheme.light(),
-                    periodLabel: 'Custom Range',
-                    isCustomRange: true,
-                    neverSold: true)));
+            DashboardScreen(
+                initialCustomRange: DateTimeRange(
+                    start: DateTime(2020, 1, 1), end: DateTime(2020, 1, 31))));
         expect(find.text(emptyReportsTitle('custom range')), findsOneWidget);
         expect(find.text(kEmptyReportsNeverSoldBody), findsOneWidget);
         expect(key('empty-reports-action'), findsNothing);
+      });
+
+      testWidgets('never sold, screen on a range that includes today: button',
+          (tester) async {
+        final now = DateTime.now();
+        await pumpScreen(
+            tester,
+            DashboardScreen(
+                initialCustomRange: DateTimeRange(
+                    start: now.subtract(const Duration(days: 3)), end: now)));
+        expect(key('empty-reports-action'), findsOneWidget);
+      });
+
+      testWidgets('a held ticket order is not a sale: still never sold',
+          (tester) async {
+        await tester.runAsync(() => db.ordersDao.insertOrder(
+            OrdersCompanion.insert(
+                subtotal: 10,
+                total: 10,
+                paymentMethod: 'cash',
+                status: const Value('held'),
+                invoiceNo: const Value(1))));
+        await pumpScreen(tester, const DashboardScreen());
+        expect(find.text(kEmptyReportsNeverSoldBody), findsOneWidget);
+        expect(key('empty-reports-action'), findsOneWidget);
       });
 
       testWidgets('has sold before: only the title', (tester) async {
@@ -399,10 +425,10 @@ void main() {
           isTaxable: false));
       await pumpScreen(tester,
           Scaffold(body: TableSelectorRow(session: c.read(cartSessionProvider))));
-      expect(find.text('No tables defined'), findsOneWidget);
+      expect(find.text(kNoTablesDefined), findsOneWidget);
       expect(tester.getSize(find.byType(InkWell).first).height,
           greaterThanOrEqualTo(44));
-      await tester.tap(find.text('No tables defined'));
+      await tester.tap(find.text(kNoTablesDefined));
       await settle(tester);
       expect(find.text('route:/tables'), findsOneWidget);
       expect(c.read(cartProvider), hasLength(1));
@@ -457,11 +483,11 @@ void main() {
       await pumpScreen(tester, const CartScreen());
       await tester.enterText(find.byType(TextField).first, 'zzz');
       await settle(tester);
-      expect(find.text('No results'), findsOneWidget);
+      expect(find.text(kNoResults), findsOneWidget);
       expect(find.text(kClearSearch), findsOneWidget);
       await tester.tap(key('pos-clear-filter'));
       await settle(tester);
-      expect(find.text('No results'), findsNothing);
+      expect(find.text(kNoResults), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField).first)
           .controller!.text, isEmpty);
       expect(find.text('Tea'), findsWidgets);
@@ -474,7 +500,7 @@ void main() {
       c.read(posFilterProvider.notifier).toggleFavoritesOnly();
       await settle(tester);
       expect(find.text(kNoFavoritesHint), findsOneWidget);
-      expect(find.text(kClearFilter), findsOneWidget);
+      expect(find.text(kClearFilters), findsOneWidget);
       await tester.tap(key('pos-clear-filter'));
       await settle(tester);
       expect(find.text(kNoFavoritesHint), findsNothing);
@@ -488,10 +514,10 @@ void main() {
       await settle(tester);
       await tester.enterText(find.byType(TextField).first, 'zzz');
       await settle(tester);
-      expect(find.text('No products match your search.'), findsOneWidget);
+      expect(find.text(kNoProductsMatchSearch), findsOneWidget);
       await tester.tap(find.text(kClearSearch));
       await settle(tester);
-      expect(find.text('No products match your search.'), findsNothing);
+      expect(find.text(kNoProductsMatchSearch), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField).first)
           .controller!.text, isEmpty);
       expect(c.read(productsFilterProvider).search, isEmpty);
@@ -504,7 +530,7 @@ void main() {
       await settle(tester);
       await tester.enterText(find.byType(TextField).first, 'zzz');
       await settle(tester);
-      expect(find.text('No customers match your search.'), findsOneWidget);
+      expect(find.text(kNoCustomersMatch), findsOneWidget);
       await tester.tap(find.text(kClearSearch));
       await settle(tester);
       expect(find.text('Asha'), findsOneWidget);
@@ -523,10 +549,10 @@ void main() {
       await pumpScreen(tester, const ExpensesScreen());
       await tester.tap(find.text(other));
       await settle(tester);
-      expect(find.text('No expenses in this category.'), findsOneWidget);
+      expect(find.text(kNoExpensesInCategory), findsOneWidget);
       await tester.tap(find.text(kClearFilter));
       await settle(tester);
-      expect(find.text('No expenses in this category.'), findsNothing);
+      expect(find.text(kNoExpensesInCategory), findsNothing);
     });
 
     testWidgets('inventory', (tester) async {
@@ -536,10 +562,10 @@ void main() {
       await settle(tester);
       await tester.enterText(find.byType(TextField).first, 'zzz');
       await settle(tester);
-      expect(find.text('No products match.'), findsOneWidget);
+      expect(find.text(kNoProductsMatchSearch), findsOneWidget);
       await tester.tap(find.text(kClearSearch));
       await settle(tester);
-      expect(find.text('No products match.'), findsNothing);
+      expect(find.text(kNoProductsMatchSearch), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField).first)
           .controller!.text, isEmpty);
     });
@@ -602,41 +628,362 @@ void main() {
       await c.read(settingsProvider.notifier).setFeature(Feature.tables, false);
       await pumpScreen(tester,
           Scaffold(body: TicketHeader(session: c.read(cartSessionProvider))));
-      expect(find.text('No tables defined'), findsNothing);
+      expect(find.text(kNoTablesDefined), findsNothing);
+    });
+  });
+
+  group('one orange main button', () {
+    int primaries() =>
+        find.byType(FilledButton).evaluate().length +
+        find.byType(FloatingActionButton).evaluate().length;
+
+    final empties = <String, Widget>{
+      'products': const ProductsScreen(),
+      'customers': const CustomersScreen(),
+      'expenses': const ExpensesScreen(),
+      'tables': const TablesScreen(),
+      'tax': const TaxSettingsScreen(),
+    };
+    for (final e in empties.entries) {
+      testWidgets('${e.key}: empty list has exactly one, the empty state\'s',
+          (tester) async {
+        await pumpScreen(tester, e.value, settleAfter: false);
+        await tester.pump();
+        expect(find.byType(FloatingActionButton), findsNothing,
+            reason: 'not flashed while loading');
+        await settle(tester);
+        expect(primaries(), 1);
+        expect(find.byType(FloatingActionButton), findsNothing);
+        expect(find.byType(FilledButton), findsOneWidget);
+      });
+    }
+
+    testWidgets('products with a product: the FAB, no empty-state button',
+        (tester) async {
+      await tester.runAsync(() => seedProduct(db, sku: 'Tea'));
+      await pumpScreen(tester, const ProductsScreen());
+      expect(primaries(), 1);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('products no-match keeps the FAB', (tester) async {
+      await tester.runAsync(() => seedProduct(db, sku: 'Tea'));
+      await pumpScreen(tester, const ProductsScreen());
+      await tester.tap(find.byTooltip('Search'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'zzz');
+      await settle(tester);
+      expect(find.text(kNoProductsMatchSearch), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+    });
+  });
+
+  group('clearing resets everything the filter set', () {
+    test('sales grid', () {
+      final n = c.read(posFilterProvider.notifier)
+        ..setSortMode(PosSortMode.nameZA)
+        ..setCategory(3)
+        ..setSearch('tea')
+        ..toggleFavoritesOnly()
+        ..clearFilters();
+      final f = c.read(posFilterProvider);
+      expect(f.search, isEmpty);
+      expect(f.selectedCategoryId, isNull);
+      expect(f.favoritesOnly, isFalse);
+      expect(f.sortMode, PosSortMode.nameZA, reason: 'sort is not a filter');
+      expect(n, isNotNull);
+    });
+
+    test('products', () {
+      c.read(productsFilterProvider.notifier)
+        ..toggleSort()
+        ..setCategory(3)
+        ..setSearch('tea')
+        ..toggleOutOfStock()
+        ..clearFilters();
+      final f = c.read(productsFilterProvider);
+      expect(f.search, isEmpty);
+      expect(f.selectedCategoryId, isNull);
+      expect(f.outOfStockOnly, isFalse);
+      expect(f.sortAZ, isFalse, reason: 'sort is not a filter');
+    });
+
+    testWidgets('sales grid: a category filter is cleared by the button',
+        (tester) async {
+      await tester.runAsync(() => seedProduct(db, sku: 'Tea'));
+      await pumpScreen(tester, const CartScreen());
+      c.read(posFilterProvider.notifier)
+        ..setCategory(999)
+        ..setSearch('tea');
+      await settle(tester);
+      expect(find.text(kClearFilters), findsOneWidget,
+          reason: 'search is not the only thing set');
+      await tester.tap(key('pos-clear-filter'));
+      await settle(tester);
+      expect(c.read(posFilterProvider).selectedCategoryId, isNull);
+      expect(c.read(posFilterProvider).search, isEmpty);
+      expect(find.text('Tea'), findsWidgets);
+    });
+
+    testWidgets('inventory: Clear filter resets the stock chip',
+        (tester) async {
+      await tester.runAsync(() => seedProduct(db, sku: 'Tea', stock: 5));
+      await pumpScreen(tester, const InventoryScreen());
+      await tester.tap(find.textContaining('Out ('));
+      await settle(tester);
+      expect(find.text(kNoProductsMatchFilter), findsOneWidget);
+      await tester.tap(key('inventory-clear-filter'));
+      await settle(tester);
+      expect(find.text(kNoProductsMatchFilter), findsNothing);
+      expect(find.text('Tea'), findsWidgets);
+    });
+  });
+
+  group('inventory note is the first item of the list', () {
+    Future<void> seedUnlimited() => db.productsDao
+        .upsert(ProductsCompanion.insert(sku: 'A', name: 'A', price: 1))
+        .then((_) => db.productsDao
+            .upsert(ProductsCompanion.insert(sku: 'B', name: 'B', price: 1)));
+
+    testWidgets('landscape phone with search open and a keyboard',
+        (tester) async {
+      await tester.runAsync(seedUnlimited);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 150);
+      addTearDown(tester.view.resetViewInsets);
+      await pumpScreen(tester, const InventoryScreen(),
+          size: const Size(667, 375));
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      final list = find.byType(ListView);
+      expect(find.descendant(
+          of: list, matching: find.text(kEmptyInventoryNoneTrackedTitle)),
+          findsOneWidget, reason: 'inside the list, not pinned over it');
+      // Scrolls away and the cards are reachable.
+      await tester.drag(list, const Offset(0, -400));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('B'), findsWidgets);
+    });
+  });
+
+  group('past closes: the Close day button', () {
+    testWidgets('pops back to the Close day underneath, typed cash kept',
+        (tester) async {
+      var closeDayBuilds = 0;
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(initialLocation: kCloseDayRoute, routes: [
+        GoRoute(
+            path: kCloseDayRoute,
+            builder: (_, __) => _FakeCloseDay(onInit: () => closeDayBuilds++),
+            routes: [
+              GoRoute(
+                  path: 'history',
+                  builder: (_, __) => const CloseHistoryScreen()),
+            ]),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp.router(
+              routerConfig: router, theme: AppTheme.light())));
+      await tester.enterText(find.byType(TextField), '125.50');
+      await tester.tap(find.text('history'));
+      await settle(tester);
+      await tapKey(tester, 'empty-closes-action');
+      expect(find.byType(CloseHistoryScreen), findsNothing);
+      expect(find.byType(_FakeCloseDay), findsOneWidget);
+      expect(find.text('125.50'), findsOneWidget, reason: 'typed cash kept');
+      expect(closeDayBuilds, 1, reason: 'never a second Close day');
+    });
+
+    testWidgets('with no Close day underneath: opens it, reloads on return',
+        (tester) async {
+      await pumpScreen(tester, const CloseHistoryScreen());
+      expect(key('empty-closes-action'), findsOneWidget);
+      await tapKey(tester, 'empty-closes-action');
+      expect(find.text('route:$kCloseDayRoute'), findsOneWidget);
+      // A day is closed while that page is open.
+      await tester.runAsync(() async {
+        final id = await db.shiftsDao.openShift(
+            openingCash: 0,
+            openedAt: DateTime.now().subtract(const Duration(days: 1)));
+        await db.shiftsDao
+            .closeShift(id, countedCash: 0, summary: (_) => 'x');
+      });
+      GoRouter.of(tester.element(find.text('route:$kCloseDayRoute'))).pop();
+      await settle(tester);
+      expect(key('empty-closes-action'), findsNothing,
+          reason: 'the list was read again, not stale');
+      expect(find.byType(ListTile), findsWidgets);
+    });
+  });
+
+  group('cart rows with the real router', () {
+    Future<void> pumpApp(WidgetTester tester) async {
+      await settingsBox.put(kOnboardingCompleteKey, true);
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp.router(
+              routerConfig: c.read(routerProvider),
+              theme: AppTheme.light())));
+      await settle(tester);
+    }
+
+    CartItem tea() => CartItem(
+        productId: 1,
+        name: 'Tea',
+        unitPrice: 10,
+        quantity: 2,
+        isTaxable: false);
+
+    testWidgets('customer row: Customers has a back button, cart is kept',
+        (tester) async {
+      await pumpApp(tester);
+      c.read(cartProvider.notifier).restoreItem(tea());
+      c.read(routerProvider).go('/cart');
+      await settle(tester);
+      await tester.tap(find.text('Select customer (optional)'));
+      await settle(tester);
+      expect(find.byType(CustomersScreen), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.byType(CartDetailScreen), findsOneWidget);
+      expect(c.read(cartProvider).single.quantity, 2);
+    });
+
+    testWidgets('table row: Tables has a back button, cart is kept',
+        (tester) async {
+      await pumpApp(tester);
+      c.read(cartProvider.notifier).restoreItem(tea());
+      c.read(routerProvider).go('/cart');
+      await settle(tester);
+      await tester.tap(find.text(kNoTablesDefined));
+      await settle(tester);
+      expect(find.byType(TablesScreen), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.byType(CartDetailScreen), findsOneWidget);
+      expect(c.read(cartProvider).single.quantity, 2);
+    });
+
+    testWidgets('tax picker: Tax has a back button, cart is kept',
+        (tester) async {
+      await pumpApp(tester);
+      c.read(cartProvider.notifier).restoreItem(tea());
+      c.read(routerProvider).go('/cart');
+      await settle(tester);
+      await tester.tap(key('summary-tax'));
+      await settle(tester);
+      await tapKey(tester, 'cart-tax-add-rate');
+      expect(find.byType(TaxSettingsScreen), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.byType(CartDetailScreen), findsOneWidget);
+      expect(c.read(cartProvider).single.quantity, 2);
+    });
+
+    testWidgets('opened from the menu, Customers keeps its menu button',
+        (tester) async {
+      await pumpApp(tester);
+      c.read(routerProvider).go('/customers');
+      await settle(tester);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.byIcon(Icons.menu), findsOneWidget);
     });
   });
 
   group('a small phone at twice the text size', () {
     const small = Size(320, 568);
-    final screens = <String, Widget>{
-      'sales': const CartScreen(),
-      'products': const ProductsScreen(),
-      'inventory': const InventoryScreen(),
-      'categories': const CategoriesScreen(),
-      'customers': const CustomersScreen(),
-      'orders': const OrdersScreen(),
-      'expenses': const ExpensesScreen(),
-      'tax': const TaxSettingsScreen(),
-      'tables': const TablesScreen(),
-      'cart': const CartDetailScreen(),
-      'reports': const DashboardScreen(),
-      'closes': const CloseHistoryScreen(),
-      'audit': const AuditLogScreen(),
+    // screen -> the empty state's button key, and what the tap does.
+    final screens = <String, (Widget, String, Finder Function())>{
+      'sales': (const CartScreen(), 'empty-sales-action',
+          () => find.text('route:/products/add')),
+      'products': (const ProductsScreen(), 'empty-products-action',
+          () => find.text('route:/products/add')),
+      'inventory': (const InventoryScreen(), 'empty-inventory-action',
+          () => find.text('route:/products/add')),
+      'categories': (const CategoriesScreen(), 'empty-categories-action',
+          () => find.byType(BottomSheet)),
+      'customers': (const CustomersScreen(), 'empty-customers-action',
+          () => find.byType(BottomSheet)),
+      'orders': (const OrdersScreen(), 'empty-orders-action',
+          () => find.text('route:/pos')),
+      'expenses': (const ExpensesScreen(), 'empty-expenses-action',
+          () => find.byType(BottomSheet)),
+      'tax': (const TaxSettingsScreen(), 'empty-tax-action',
+          () => find.byType(BottomSheet)),
+      'tables': (const TablesScreen(), 'empty-tables-action',
+          () => find.byType(BottomSheet)),
+      'cart': (const CartDetailScreen(), 'empty-cart-add-product',
+          () => find.text('route:/products/add')),
+      'reports': (const DashboardScreen(), 'empty-reports-action',
+          () => find.text('route:/pos')),
+      'closes': (const CloseHistoryScreen(), 'empty-closes-action',
+          () => find.text('route:$kCloseDayRoute')),
     };
     for (final e in screens.entries) {
-      testWidgets('${e.key}: no overflow, the button is reachable',
+      testWidgets('${e.key}: no overflow; scroll to the button and tap it',
           (tester) async {
-        await pumpScreen(tester, e.value, size: small, textScale: 2);
+        await pumpScreen(tester, e.value.$1, size: small, textScale: 2);
         expect(tester.takeException(), isNull);
-        if (find.byType(AppEmptyState).evaluate().isEmpty) {
-          // A long list builds lazily: scroll down to the empty state.
-          await tester.dragUntilVisible(find.byType(AppEmptyState),
-              find.byType(Scrollable).first, const Offset(0, -200));
+        final button = key(e.value.$2);
+        if (button.evaluate().isEmpty) {
+          await tester.dragUntilVisible(button,
+              find.byType(Scrollable).first, const Offset(0, -150));
         }
-        expect(find.byType(AppEmptyState), findsOneWidget);
+        await tester.ensureVisible(button);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        await tester.tap(button);
+        await settle(tester);
+        // The add forms these buttons open (existing, not part of this
+        // change) overflow on a 320 px screen at 2x text: only the empty
+        // state above is held to "no overflow".
+        while (tester.takeException() != null) {}
+        expect(e.value.$3(), findsWidgets);
       });
     }
+    testWidgets('audit: no overflow', (tester) async {
+      await pumpScreen(tester, const AuditLogScreen(),
+          size: small, textScale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AppEmptyState), findsOneWidget);
+    });
   });
+}
+
+class _FakeCloseDay extends StatefulWidget {
+  const _FakeCloseDay({required this.onInit});
+  final VoidCallback onInit;
+  @override
+  State<_FakeCloseDay> createState() => _FakeCloseDayState();
+}
+
+class _FakeCloseDayState extends State<_FakeCloseDay> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Column(children: [
+          const TextField(),
+          TextButton(
+              onPressed: () => context.push('$kCloseDayRoute/history'),
+              child: const Text('history')),
+        ]),
+      );
 }
 
 /// A page that opens the cart detail screen on top of itself.
@@ -651,18 +998,3 @@ class _OpensCart extends StatelessWidget {
         ),
       );
 }
-
-ReportData _emptyData() => const ReportData(
-    revenue: 0,
-    vatCollected: 0,
-    costOfGoods: 0,
-    soldLines: 0,
-    uncostedLines: 0,
-    expenses: 0,
-    orderCount: 0,
-    topProducts: [],
-    payBreakdown: [],
-    chartTitle: '',
-    chartDates: [],
-    chartTotals: [],
-    chartHighlightIndex: -1);

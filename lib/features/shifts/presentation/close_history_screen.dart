@@ -66,6 +66,25 @@ class _CloseHistoryState extends ConsumerState<CloseHistoryScreen> {
   Future<List<Shift>> _fetch() =>
       ref.read(databaseProvider).shiftsDao.closedShifts(limit: _limit);
 
+  /// Close day is normally the page underneath: go back to that one (what
+  /// was typed there is kept, and there are never two of it). Otherwise open
+  /// it, and read the list again when it comes back.
+  Future<void> _openCloseDay() async {
+    final router = GoRouter.of(context);
+    final underneath = router.routerDelegate.currentConfiguration.matches
+        .any((m) => m.matchedLocation == kCloseDayRoute);
+    if (underneath && context.canPop()) {
+      context.pop();
+      return;
+    }
+    await context.push(kCloseDayRoute);
+    if (!mounted) return;
+    setState(() {
+      _limit = kHistoryPage;
+      _future = _fetch();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -91,7 +110,7 @@ class _CloseHistoryState extends ConsumerState<CloseHistoryScreen> {
               action: AppEmptyState.button(
                 key: const ValueKey('empty-closes-action'),
                 label: kCloseDayButton,
-                onPressed: () => context.push(kCloseDayRoute),
+                onPressed: _openCloseDay,
               ),
             );
           }

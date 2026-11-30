@@ -28,6 +28,12 @@ class _FakeCoordinator extends SnapshotCoordinator {
   }
 
   @override
+  Future<File> createAndShare({required Rect shareOrigin}) async {
+    log.add('share');
+    return File('backup.zip');
+  }
+
+  @override
   Future<File?> runAutoBackupIfDue({DateTime? now}) async {
     log.add('run');
     return null;
@@ -67,7 +73,7 @@ void main() {
 
   /// The row on a settings page and the Backup screen on the same route
   /// shape as the app (`/settings/backup?show=device`).
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {double topInset = 0}) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -87,7 +93,15 @@ void main() {
     ]);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              padding: EdgeInsets.only(top: topInset),
+              viewPadding: EdgeInsets.only(top: topInset)),
+          child: child!,
+        ),
+      ),
     ));
     await tester.pumpAndSettle();
   }
@@ -147,9 +161,9 @@ void main() {
     await tester.tap(find.text('Automatic backups'));
     await tester.pumpAndSettle();
     expect(log, ['list'], reason: 'the list opened');
-    expect(find.text('No automatic backups yet'), findsOneWidget);
+    expect(find.text(kEmptyDeviceBackupsTitle), findsOneWidget);
     expect(find.text(kEmptyDeviceBackupsBody), findsOneWidget);
-    Navigator.of(tester.element(find.text('No automatic backups yet'))).pop();
+    Navigator.of(tester.element(find.text(kEmptyDeviceBackupsTitle))).pop();
     await tester.pumpAndSettle();
 
     // The tile's switch off …
@@ -202,8 +216,8 @@ void main() {
   });
 
   group('empty device backups list', () {
-    Future<void> openList(WidgetTester tester) async {
-      await pump(tester);
+    Future<void> openList(WidgetTester tester, {double topInset = 0}) async {
+      await pump(tester, topInset: topInset);
       await tester.tap(find.text('Automatic backups'));
       await tester.pumpAndSettle();
     }
@@ -218,6 +232,25 @@ void main() {
       expect(find.descendant(of: b, matching: find.text(kBackUpEverything)),
           findsOneWidget);
       expect(tester.getSize(b).height, greaterThanOrEqualTo(44));
+      await tester.tap(b);
+      await tester.pumpAndSettle();
+      expect(log, contains('share'), reason: 'really makes the backup');
+      expect(find.text(kEmptyDeviceBackupsTitle), findsNothing,
+          reason: 'the sheet closed');
+    });
+
+    testWidgets('a notch: content-sized, below the inset, barrier tappable',
+        (tester) async {
+      tester.view.physicalSize = const Size(900, 1600);
+      await openList(tester, topInset: 59);
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      expect(tester.getTopLeft(sheet).dy, greaterThanOrEqualTo(59));
+      expect(tester.getSize(sheet).height, lessThan(1000),
+          reason: 'content-sized, not the whole screen');
+      await tester.tapAt(const Offset(450, 120)); // the barrier
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
     });
 
     testWidgets('off: says so and the button turns them on', (tester) async {

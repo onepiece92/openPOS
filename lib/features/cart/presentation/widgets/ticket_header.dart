@@ -11,6 +11,7 @@ import 'package:pos_app/features/cart/presentation/widgets/table_selector.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 
 // ─── Ticket header ─────────────────────────────────────────────────────────────
 
@@ -89,7 +90,8 @@ class _CustomerRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final customers = ref.watch(customersStreamProvider).valueOrNull ?? [];
+    final customersAsync = ref.watch(customersStreamProvider);
+    final customers = customersAsync.valueOrNull ?? [];
     final selectedCustomer = customers.cast<Customer?>().firstWhere(
           (c) => c?.id == session.customerId,
           orElse: () => null,
@@ -98,9 +100,12 @@ class _CustomerRow extends ConsumerWidget {
       borderRadius: BorderRadius.circular(10),
       // No customers yet: the row opens Customers so the first one can be
       // added (the cart is kept; back returns to it).
-      onTap: customers.isEmpty
-          ? () => context.push('/customers')
-          : () => _pickCustomer(context, ref, customers, session.customerId),
+      onTap: !customersAsync.hasValue
+          ? null
+          : customers.isEmpty
+              ? () => context.push('/customers', extra: kBackToCartExtra)
+              : () =>
+                  _pickCustomer(context, ref, customers, session.customerId),
       child: Container(
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -141,7 +146,7 @@ class _CustomerRow extends ConsumerWidget {
               )
             else
               Icon(
-                  customers.isEmpty
+                  customersAsync.hasValue && customers.isEmpty
                       ? Icons.chevron_right_rounded
                       : Icons.expand_more_rounded,
                   size: 18,
