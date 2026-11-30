@@ -37,16 +37,16 @@ class TablesScreen extends ConsumerWidget {
         leading: showBack ? const BackButton() : null,
         title: const Text('Tables'),
       ),
-      floatingActionButton: tablesAsync.maybeWhen(
-        data: (tables) => tables.isEmpty
-            ? null
-            : FloatingActionButton.extended(
+      floatingActionButton: tablesAsync.hasError ||
+              tablesAsync.valueOrNull?.isEmpty == false
+          // Hidden while loading and while the list is empty (the empty
+          // state has the button); a failed load still lets you add.
+          ? FloatingActionButton.extended(
                 onPressed: () => _openForm(context, ref),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text(kAddTable),
-              ),
-        orElse: () => null,
-      ),
+              )
+          : null,
       body: tablesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),

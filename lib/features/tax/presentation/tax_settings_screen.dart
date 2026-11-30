@@ -121,15 +121,15 @@ class TaxSettingsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
-      floatingActionButton: taxAsync.maybeWhen(
-        data: (rates) => rates.isEmpty
-            ? null
-            : FloatingActionButton(
+      floatingActionButton: taxAsync.hasError ||
+              taxAsync.valueOrNull?.isEmpty == false
+          // Hidden while loading and while the list is empty (the empty
+          // state has the button); a failed load still lets you add.
+          ? FloatingActionButton(
                 onPressed: () => _showForm(context, ref, null),
                 child: const Icon(Icons.add_rounded),
-              ),
-        orElse: () => null,
-      ),
+              )
+          : null,
     );
   }
 

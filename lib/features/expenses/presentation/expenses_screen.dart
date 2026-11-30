@@ -148,16 +148,16 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
           ),
         ],
       ),
-      floatingActionButton: expensesAsync.maybeWhen(
-        data: (all) => all.isEmpty
-            ? null
-            : FloatingActionButton.extended(
+      floatingActionButton: expensesAsync.hasError ||
+              expensesAsync.valueOrNull?.isEmpty == false
+          // Hidden while loading and while the list is empty (the empty
+          // state has the button); a failed load still lets you add.
+          ? FloatingActionButton.extended(
                 onPressed: () => _openForm(),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text(kAddExpense),
-              ),
-        orElse: () => null,
-      ),
+              )
+          : null,
     );
   }
 }

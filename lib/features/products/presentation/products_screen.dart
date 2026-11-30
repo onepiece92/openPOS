@@ -239,16 +239,16 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         ],
       ),
       // The empty state's own button is the one main button there.
-      floatingActionButton: productsAsync.maybeWhen(
-        data: (all) => all.isEmpty
-            ? null
-            : FloatingActionButton.extended(
+      floatingActionButton: productsAsync.hasError ||
+              productsAsync.valueOrNull?.isEmpty == false
+          // Hidden while loading and while the list is empty (the empty
+          // state has the button); a failed load still lets you add.
+          ? FloatingActionButton.extended(
                 onPressed: () => context.push('/products/add'),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text(kAddProduct),
-              ),
-        orElse: () => null,
-      ),
+              )
+          : null,
     );
   }
 }

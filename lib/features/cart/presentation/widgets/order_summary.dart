@@ -247,7 +247,18 @@ class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
           ),
         Expanded(
           child: !ratesAsync.hasValue
-              ? const Center(child: CircularProgressIndicator())
+              ? (ratesAsync.hasError
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text("Couldn't load tax rates",
+                            key: const ValueKey('cart-tax-error'),
+                            textAlign: TextAlign.center,
+                            style: tt.bodyMedium
+                                ?.copyWith(color: cs.error)),
+                      ),
+                    )
+                  : const Center(child: CircularProgressIndicator()))
               : allRates.isEmpty
                   ? Center(
                       child: SingleChildScrollView(
@@ -274,39 +285,39 @@ class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
                         ),
                       ),
                     )
-              : ListView.builder(
-                  primary: true,
-                  itemCount: allRates.length,
-                  itemBuilder: (_, i) {
-                    final rate = allRates[i];
-                    final on = selectedIds.contains(rate.id);
-                    return SwitchListTile(
-                      key: ValueKey('cart-tax-${rate.id}'),
-                      value: on,
-                      title: Text(
-                          '${rate.name} (${formatRatePercent(rate.rate)})'),
-                      subtitle: Text(taxRateKindLabel(rate)),
-                      onChanged: (v) {
-                        if (v) {
-                          final next = [
-                            for (final r in allRates)
-                              if (selectedIds.contains(r.id) || r.id == rate.id)
-                                r,
-                          ];
-                          final problem = taxMixProblem(next);
-                          if (problem != null) {
-                            setState(() => _refusal = problem);
-                            return;
-                          }
-                        }
-                        setState(() => _refusal = null);
-                        ref
-                            .read(selectedTaxRatesProvider.notifier)
-                            .toggle(rate.id, v);
+                  : ListView.builder(
+                      primary: true,
+                      itemCount: allRates.length,
+                      itemBuilder: (_, i) {
+                        final rate = allRates[i];
+                        final on = selectedIds.contains(rate.id);
+                        return SwitchListTile(
+                          key: ValueKey('cart-tax-${rate.id}'),
+                          value: on,
+                          title: Text(
+                              '${rate.name} (${formatRatePercent(rate.rate)})'),
+                          subtitle: Text(taxRateKindLabel(rate)),
+                          onChanged: (v) {
+                            if (v) {
+                              final next = [
+                                for (final r in allRates)
+                                  if (selectedIds.contains(r.id) || r.id == rate.id)
+                                    r,
+                              ];
+                              final problem = taxMixProblem(next);
+                              if (problem != null) {
+                                setState(() => _refusal = problem);
+                                return;
+                              }
+                            }
+                            setState(() => _refusal = null);
+                            ref
+                                .read(selectedTaxRatesProvider.notifier)
+                                .toggle(rate.id, v);
+                          },
+                        );
                       },
-                    );
-                  },
-                ),
+                    ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

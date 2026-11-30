@@ -25,6 +25,7 @@ import 'package:pos_app/features/cart/presentation/widgets/held_tickets_bar.dart
 import 'package:pos_app/features/cart/presentation/widgets/order_summary.dart';
 import 'package:pos_app/features/cart/presentation/widgets/table_selector.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_header.dart';
+import 'package:pos_app/features/customers/domain/customers_provider.dart';
 import 'package:pos_app/features/customers/presentation/customers_screen.dart';
 import 'package:pos_app/features/expenses/presentation/expenses_screen.dart';
 import 'package:pos_app/features/inventory/presentation/inventory_screen.dart';
@@ -36,6 +37,7 @@ import 'package:pos_app/features/products/presentation/products_screen.dart';
 import 'package:pos_app/features/reports/presentation/dashboard_screen.dart';
 import 'package:pos_app/features/shifts/presentation/close_history_screen.dart';
 import 'package:pos_app/features/shifts/shift_settings.dart';
+import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:pos_app/features/tables/presentation/tables_screen.dart';
 import 'package:pos_app/features/tax/presentation/tax_settings_screen.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
@@ -679,6 +681,57 @@ void main() {
     });
   });
 
+  group('a failed load', () {
+    void failing() {
+      c.dispose();
+      c = ProviderContainer(overrides: [
+        databaseProvider.overrideWithValue(db),
+        settingsBoxProvider.overrideWithValue(settingsBox),
+        heldOrdersBoxProvider.overrideWithValue(heldBox),
+        productsStreamProvider
+            .overrideWith((ref) => Stream<List<Product>>.error('boom')),
+        customersStreamProvider
+            .overrideWith((ref) => Stream<List<Customer>>.error('boom')),
+        expensesStreamProvider
+            .overrideWith((ref) => Stream<List<Expense>>.error('boom')),
+        tablesStreamProvider
+            .overrideWith((ref) => Stream<List<PosTable>>.error('boom')),
+        taxRatesStreamProvider
+            .overrideWith((ref) => Stream<List<TaxRate>>.error('boom')),
+      ]);
+    }
+
+    final screens = <String, Widget>{
+      'products': const ProductsScreen(),
+      'customers': const CustomersScreen(),
+      'expenses': const ExpensesScreen(),
+      'tables': const TablesScreen(),
+      'tax': const TaxSettingsScreen(),
+    };
+    for (final e in screens.entries) {
+      testWidgets('${e.key}: the add FAB still shows', (tester) async {
+        failing();
+        await pumpScreen(tester, e.value);
+        expect(find.byType(FloatingActionButton), findsOneWidget);
+      });
+    }
+
+    testWidgets('cart tax picker: error text, not a spinner forever',
+        (tester) async {
+      failing();
+      await pumpScreen(
+          tester,
+          Scaffold(
+              body: OrderSummary(
+                  summary: c.read(cartSummaryProvider),
+                  fmt: c.read(currencyFormatterProvider))));
+      await tester.tap(key('summary-tax'));
+      await settle(tester);
+      expect(key('cart-tax-error'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+  });
+
   group('clearing resets everything the filter set', () {
     test('sales grid', () {
       final n = c.read(posFilterProvider.notifier)
@@ -945,10 +998,13 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.tap(button);
         await settle(tester);
-        // The add forms these buttons open (existing, not part of this
-        // change) overflow on a 320 px screen at 2x text: only the empty
-        // state above is held to "no overflow".
-        while (tester.takeException() != null) {}
+        // The Tax, Expense and Table add forms (existing, not part of this
+        // change) overflow on a 320 px screen at 2x text; every other
+        // screen must be clean after the tap too.
+        if (const {'tax', 'expenses', 'tables'}.contains(e.key)) {
+          while (tester.takeException() != null) {}
+        }
+        expect(tester.takeException(), isNull);
         expect(e.value.$3(), findsWidgets);
       });
     }

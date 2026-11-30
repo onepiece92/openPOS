@@ -121,5 +121,8 @@ void main() {
     expect(find.descendant(of: find.byType(AppEmptyState), matching: backUp),
         findsNothing);
     expect(server.backups, isEmpty);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+        reason: 'the top Back up now is disabled on the sample shop');
   });
 }
