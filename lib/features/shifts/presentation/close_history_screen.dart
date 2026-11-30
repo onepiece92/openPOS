@@ -10,6 +10,8 @@ import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/shifts/domain/shift_summary.dart';
 import 'package:pos_app/features/shifts/presentation/shift_summary_panel.dart';
 import 'package:pos_app/features/shifts/shift_settings.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 /// How many closes the history lists per page.
 const int kHistoryPage = 30;
@@ -82,7 +84,16 @@ class _CloseHistoryState extends ConsumerState<CloseHistoryScreen> {
           }
           final rows = snap.data!;
           if (rows.isEmpty) {
-            return const Center(child: Text('No days have been closed yet.'));
+            return AppEmptyState(
+              icon: Icons.lock_clock_rounded,
+              title: kEmptyClosesTitle,
+              subtitle: kEmptyClosesBody,
+              action: AppEmptyState.button(
+                key: const ValueKey('empty-closes-action'),
+                label: kCloseDayButton,
+                onPressed: () => context.push(kCloseDayRoute),
+              ),
+            );
           }
           final more = loading || rows.length >= _limit;
           return ListView.builder(

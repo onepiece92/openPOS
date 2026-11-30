@@ -11,6 +11,8 @@ import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/tax/domain/tax_mix.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 /// Tax Rates: one row per rate, with a toggle for "apply to new sales".
 /// Every rate switched on here is on a new sale by default; the cart can
@@ -402,26 +404,14 @@ class _TaxEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.percent_rounded, size: 64,
-              color: cs.onSurfaceVariant.withAlpha(80)),
-          const SizedBox(height: 16),
-          Text('No tax rates yet',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Tax Rate'),
-          ),
-        ],
+    return AppEmptyState(
+      icon: Icons.percent_rounded,
+      title: kEmptyTaxTitle,
+      subtitle: kEmptyTaxBody,
+      action: AppEmptyState.button(
+        key: const ValueKey('empty-tax-action'),
+        label: kAddTaxRate,
+        onPressed: onAdd,
       ),
     );
   }

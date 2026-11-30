@@ -10,6 +10,7 @@ import 'package:pos_app/features/cart/presentation/widgets/customer_picker_sheet
 import 'package:pos_app/features/cart/presentation/widgets/table_selector.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:go_router/go_router.dart';
 
 // ─── Ticket header ─────────────────────────────────────────────────────────────
 
@@ -95,10 +96,13 @@ class _CustomerRow extends ConsumerWidget {
         );
     return InkWell(
       borderRadius: BorderRadius.circular(10),
+      // No customers yet: the row opens Customers so the first one can be
+      // added (the cart is kept; back returns to it).
       onTap: customers.isEmpty
-          ? null
+          ? () => context.push('/customers')
           : () => _pickCustomer(context, ref, customers, session.customerId),
       child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           border: Border.all(color: cs.outlineVariant),
@@ -136,8 +140,12 @@ class _CustomerRow extends ConsumerWidget {
                     size: 16, color: cs.onSurfaceVariant),
               )
             else
-              Icon(Icons.expand_more_rounded,
-                  size: 18, color: cs.onSurfaceVariant),
+              Icon(
+                  customers.isEmpty
+                      ? Icons.chevron_right_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant),
           ],
         ),
       ),

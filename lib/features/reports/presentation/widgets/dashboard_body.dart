@@ -7,6 +7,8 @@ import 'package:pos_app/core/utils/percent.dart';
 import 'package:pos_app/features/reports/domain/report_data.dart';
 import 'package:pos_app/features/reports/presentation/widgets/kpi_card.dart';
 import 'package:pos_app/features/reports/presentation/widgets/mini_bar_chart.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 // ── Body ──────────────────────────────────────────────────────────────────────
 
@@ -19,7 +21,16 @@ class DashboardBody extends StatelessWidget {
     required this.periodLabel,
     required this.isCustomRange,
     this.sections = ReportSections.all,
+    this.neverSold = false,
+    this.onStartSale,
   });
+
+  /// The shop has never made a sale (decided by the screen, once, not here):
+  /// an empty period then also says what the totals are for.
+  final bool neverSold;
+
+  /// Opens the sell screen. Given only when the period includes today.
+  final VoidCallback? onStartSale;
 
   /// Parts switched off in Features are not built.
   final ReportSections sections;
@@ -40,22 +51,21 @@ class DashboardBody extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
         children: [
           ...kpiRows,
-          const SizedBox(height: 56),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.bar_chart_rounded,
-                    size: 64,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.35)),
-                const SizedBox(height: 12),
-                Text(
-                  'No sales for ${periodLabel.toLowerCase()}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                ),
-              ],
+          const SizedBox(height: 32),
+          // The list scrolls, so the empty state gets a fixed height box.
+          SizedBox(
+            height: neverSold ? 330 : 160,
+            child: AppEmptyState(
+              icon: Icons.bar_chart_rounded,
+              title: emptyReportsTitle(periodLabel.toLowerCase()),
+              subtitle: neverSold ? kEmptyReportsNeverSoldBody : null,
+              action: neverSold && onStartSale != null
+                  ? AppEmptyState.button(
+                      key: const ValueKey('empty-reports-action'),
+                      label: kStartSale,
+                      onPressed: onStartSale,
+                    )
+                  : null,
             ),
           ),
         ],

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:pos_app/core/providers/hive_provider.dart' show settingsProvider;
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/presentation/key_setup_page.dart';
@@ -40,7 +42,8 @@ const kCloudUnlockFailed = "Couldn't unlock. Check the connection and try "
 const kCloudBackUpNow = 'Back up now';
 const kCloudReadOnly = 'Your subscription has ended. You can still restore '
     'your cloud backups for a while, but not add new ones.';
-const kCloudNoBackups = 'No cloud backups yet.';
+const kCloudNoBackups = 'No cloud backups yet';
+const kCloudNoBackupsBody = 'Your encrypted cloud backups will be listed here.';
 const kCloudSignOut = 'Sign out';
 const kCloudDeleteAccount = 'Delete account';
 const kCloudDeleteTitle = 'Delete your cloud account?';
@@ -62,6 +65,9 @@ class CloudBackupSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ref.watch(cloudControllerProvider);
+    // The sample shop is never uploaded: no first-backup button for it.
+    final sample =
+        ref.watch(settingsProvider.select((s) => s.sampleShop != null));
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return Card(
@@ -82,7 +88,7 @@ class CloudBackupSection extends ConsumerWidget {
               ),
             ]),
             const SizedBox(height: 8),
-            ..._body(context, c, restoreZip),
+            ..._body(context, c, restoreZip, sample),
             if (c.busy) ...[
               const SizedBox(height: 12),
               Semantics(
@@ -105,7 +111,7 @@ class CloudBackupSection extends ConsumerWidget {
 }
 
 List<Widget> _body(BuildContext context, CloudController c,
-    Future<void> Function(File zip) restoreZip) {
+    Future<void> Function(File zip) restoreZip, bool sample) {
   final tt = Theme.of(context).textTheme;
   final cs = Theme.of(context).colorScheme;
   Text muted(String s) =>
@@ -190,6 +196,9 @@ List<Widget> _body(BuildContext context, CloudController c,
         const SizedBox(height: 8),
         if (c.access.canUpload && c.needsRestoreChoice)
           _RestoreFirst(c: c, restoreZip: restoreZip)
+        else if (c.backups.isEmpty && c.access.canUpload && !sample)
+          // The empty list below carries the one Back up now button.
+          const SizedBox.shrink()
         else
           FilledButton.icon(
             key: const ValueKey('cloud-back-up-now'),
@@ -227,7 +236,20 @@ List<Widget> _body(BuildContext context, CloudController c,
         _DeviceLine(c: c),
         const SizedBox(height: 8),
         if (c.backups.isEmpty)
-          muted(kCloudNoBackups)
+          // needsRestoreChoice needs backups, so "Restore your shop first?"
+          // cannot be bypassed from here: this button is the plain action.
+          AppEmptyState(
+            icon: Icons.cloud_outlined,
+            title: kCloudNoBackups,
+            subtitle: kCloudNoBackupsBody,
+            action: c.access.canUpload && !sample
+                ? AppEmptyState.button(
+                    key: const ValueKey('cloud-back-up-now'),
+                    label: kCloudBackUpNow,
+                    onPressed: c.busy ? null : () => c.backUpNow(),
+                  )
+                : null,
+          )
         else
           for (final group in groupBackupsByDevice(c.backups, c.deviceId)) ...[
             Padding(

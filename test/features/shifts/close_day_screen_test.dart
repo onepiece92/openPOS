@@ -655,7 +655,9 @@ void main() {
 
     testWidgets('empty history says so', (tester) async {
       await pump(tester, const CloseHistoryScreen());
-      expect(find.text('No days have been closed yet.'), findsOneWidget);
+      expect(find.text('No closed days yet'), findsOneWidget);
+      expect(find.text('Each day you close is saved here with its totals.'),
+          findsOneWidget);
     });
   });
 }

@@ -115,6 +115,10 @@ class ProductsFilterNotifier extends StateNotifier<ProductsFilterState> {
       : state = state.copyWith(selectedCategoryId: id);
   void setSearch(String q) => state = state.copyWith(search: q);
   void clearSearch() => state = state.copyWith(search: '');
+
+  /// Search, category and out-of-stock filter all off; sort stays.
+  void clearFilters() => state = state.copyWith(
+      search: '', clearCategory: true, outOfStockOnly: false);
 }
 
 final productsFilterProvider =

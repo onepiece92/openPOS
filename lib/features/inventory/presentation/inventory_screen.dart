@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:pos_app/features/features/presentation/features_screen.dart'
     show StockRecountLine;
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/inventory/presentation/widgets/inventory_card.dart';
@@ -89,9 +91,15 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       body: productsAsync.when(
         data: (all) {
           if (all.isEmpty) {
-            return const AppEmptyState(
+            return AppEmptyState(
               icon: Icons.inventory_2_outlined,
-              title: 'No products yet',
+              title: kEmptyInventoryTitle,
+              subtitle: kEmptyInventoryBody,
+              action: AppEmptyState.button(
+                key: const ValueKey('empty-inventory-action'),
+                label: kAddProduct,
+                onPressed: () => context.push('/products/add'),
+              ),
             );
           }
 
@@ -105,6 +113,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   p.stockQuantity <= threshold)
               .length;
           final filtered = _filtered(all, threshold);
+          // Every product is unlimited (stock 0, not flagged out): nothing
+          // to count. Tracking is a per-product switch on each card's menu
+          // and in the product form, so there is no one button for it.
+          final noneTracked =
+              !all.any((p) => p.stockQuantity != 0 || p.isOutOfStock);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -119,13 +132,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 selected: _filter,
                 onSelect: (v) => setState(() => _filter = v),
               ),
+              if (noneTracked && _filter == null && _search.isEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  child: const AppEmptyState(
+                    icon: Icons.inventory_2_outlined,
+                    title: kEmptyInventoryNoneTrackedTitle,
+                    subtitle: kEmptyInventoryBody,
+                  ),
+                ),
               // ── List ─────────────────────────────────────────────────────
               Expanded(
                 child: filtered.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No products match.',
-                          style: TextStyle(color: cs.onSurfaceVariant),
+                    ? AppEmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'No products match.',
+                        action: AppEmptyState.quietButton(
+                          key: const ValueKey('inventory-clear-filter'),
+                          label: _filter == null ? kClearSearch : kClearFilter,
+                          onPressed: () => setState(() {
+                            _filter = null;
+                            _search = '';
+                            _searchCtrl.clear();
+                          }),
                         ),
                       )
                     : ListView.separated(

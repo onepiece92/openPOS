@@ -9,6 +9,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/theme/tokens.dart';
 import 'package:pos_app/core/utils/currency_formatter.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/features/customers/domain/customers_provider.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
@@ -139,17 +140,24 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     }
     if (history.orders.isEmpty) {
       if (history.search.isEmpty) {
-        return const AppEmptyState(
+        return AppEmptyState(
           icon: Icons.receipt_long_outlined,
-          title: 'No orders yet',
-          subtitle: 'Completed sales will appear here.',
+          title: kEmptyOrdersTitle,
+          subtitle: kEmptyOrdersBody,
+          action: AppEmptyState.button(
+            key: const ValueKey('empty-orders-action'),
+            label: kStartSale,
+            onPressed: () => context.go('/pos'),
+          ),
         );
       }
-      return Center(
-        child: Text(
-          'No orders match "${history.search}"',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+      return AppEmptyState(
+        icon: Icons.search_off_rounded,
+        title: 'No orders match "${history.search}"',
+        action: AppEmptyState.quietButton(
+          key: const ValueKey('orders-clear-filter'),
+          label: kClearSearch,
+          onPressed: _clearQuery,
         ),
       );
     }

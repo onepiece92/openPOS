@@ -4,6 +4,7 @@ import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
+import 'package:go_router/go_router.dart';
 
 // ─── Table selector + picker ─────────────────────────────────────────────────
 
@@ -22,10 +23,13 @@ class TableSelectorRow extends ConsumerWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
+      // No tables yet: the row opens Tables so the first one can be added
+      // (the cart is kept; back returns to it).
       onTap: tables.isEmpty
-          ? null
+          ? () => context.push('/tables')
           : () => _pickTable(context, ref, tables, occupied, session.tableId),
       child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
           border: Border.all(color: cs.outlineVariant),
@@ -61,8 +65,12 @@ class TableSelectorRow extends ConsumerWidget {
                     size: 16, color: cs.onSurfaceVariant),
               )
             else
-              Icon(Icons.expand_more_rounded,
-                  size: 18, color: cs.onSurfaceVariant),
+              Icon(
+                  tables.isEmpty
+                      ? Icons.chevron_right_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant),
           ],
         ),
       ),

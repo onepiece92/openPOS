@@ -6,6 +6,8 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/reports/domain/report_data.dart';
 import 'package:pos_app/features/reports/presentation/widgets/dashboard_body.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pos_app/core/providers/database_provider.dart';
 
 /// Reports dashboard. Query building + models + provider live in
 /// `domain/report_data.dart`; the rendered sections in `widgets/`.
@@ -124,14 +126,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 await ref.read(reportProvider(query).future);
               },
               child: reportAsync.when(
-                data: (data) => DashboardBody(
-                  data: data,
-                  symbol: symbol,
-                  cs: cs,
-                  periodLabel: query.label,
-                  isCustomRange: _customRange != null,
-                  sections: sections,
-                ),
+                data: (data) {
+                  // Asked only while the period is empty, and answered once
+                  // per visit: a period with sales costs nothing extra.
+                  final empty = data.revenue == 0 && data.orderCount == 0;
+                  final neverSold = empty &&
+                      ref.watch(shopHasSoldProvider).valueOrNull == false;
+                  final includesToday =
+                      periodIncludesToday(query, DateTime.now());
+                  return DashboardBody(
+                    data: data,
+                    symbol: symbol,
+                    cs: cs,
+                    periodLabel: query.label,
+                    isCustomRange: _customRange != null,
+                    sections: sections,
+                    neverSold: neverSold,
+                    onStartSale:
+                        includesToday ? () => context.go('/pos') : null,
+                  );
+                },
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => ListView(
                   children: [
@@ -149,3 +163,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 }
+
+/// Whether [query] covers [now]: the Start a sale button only makes sense
+/// for a period a sale made right now would land in.
+bool periodIncludesToday(ReportQuery query, DateTime now) =>
+    !query.from.isAfter(now) && !query.to.isBefore(now);
+
+/// True once the shop has made any sale (any non-held order, imports and
+/// voided ones included). One indexed single-row lookup, cached while the
+/// Reports screen is open; only watched while a period is empty.
+final shopHasSoldProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final row = await (db.select(db.orders)
+        ..where((o) => o.status.isNotValue('held'))
+        ..limit(1))
+      .getSingleOrNull();
+  return row != null;
+});

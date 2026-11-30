@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
@@ -56,12 +57,12 @@ class CategoriesScreen extends ConsumerWidget {
         data: (cats) => cats.isEmpty
             ? AppEmptyState(
                 icon: Icons.category_rounded,
-                title: 'No categories yet',
-                subtitle: 'Group your products for faster searching.',
-                action: FilledButton.icon(
+                title: kEmptyCategoriesTitle,
+                subtitle: kEmptyCategoriesBody,
+                action: AppEmptyState.button(
+                  key: const ValueKey('empty-categories-action'),
+                  label: kAddCategory,
                   onPressed: () => _showForm(context, ref, null),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add Category'),
                 ),
               )
             : ReorderableListView.builder(

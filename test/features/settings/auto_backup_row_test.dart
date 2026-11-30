@@ -13,6 +13,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/presentation/backup_screen.dart';
 import 'package:pos_app/features/settings/presentation/widgets/backup_section.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 
 import '../../_support/test_db.dart';
 
@@ -146,11 +147,9 @@ void main() {
     await tester.tap(find.text('Automatic backups'));
     await tester.pumpAndSettle();
     expect(log, ['list'], reason: 'the list opened');
-    expect(find.text('No automatic backups yet.\nOne is taken on first '
-        'launch each day.'), findsOneWidget);
-    Navigator.of(tester.element(find.text('No automatic backups yet.\nOne is '
-            'taken on first launch each day.')))
-        .pop();
+    expect(find.text('No automatic backups yet'), findsOneWidget);
+    expect(find.text(kEmptyDeviceBackupsBody), findsOneWidget);
+    Navigator.of(tester.element(find.text('No automatic backups yet'))).pop();
     await tester.pumpAndSettle();
 
     // The tile's switch off …
@@ -200,5 +199,46 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Automatic backups switch')),
         findsOneWidget);
     handle.dispose();
+  });
+
+  group('empty device backups list', () {
+    Future<void> openList(WidgetTester tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Automatic backups'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('on: the sentence and a Back up everything button',
+        (tester) async {
+      await openList(tester);
+      expect(find.text(kEmptyDeviceBackupsTitle), findsOneWidget);
+      expect(find.text(kEmptyDeviceBackupsBody), findsOneWidget);
+      final b = find.byKey(const ValueKey('device-backups-back-up'));
+      expect(b, findsOneWidget);
+      expect(find.descendant(of: b, matching: find.text(kBackUpEverything)),
+          findsOneWidget);
+      expect(tester.getSize(b).height, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('off: says so and the button turns them on', (tester) async {
+      await c.read(settingsProvider.notifier).setAutoBackupEnabled(false);
+      await openList(tester);
+      expect(find.text(kEmptyDeviceBackupsOffTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('device-backups-back-up')),
+          findsNothing);
+      await tester.tap(find.byKey(const ValueKey('device-backups-turn-on')));
+      await tester.pumpAndSettle();
+      expect(c.read(autoBackupEnabledProvider), isTrue);
+      expect(log, contains('run'), reason: 'the existing setting action');
+    });
+
+    testWidgets('sample shop: paused, no untrue sentence, no button',
+        (tester) async {
+      await c.read(settingsProvider.notifier).setSampleShop('NP');
+      await openList(tester);
+      expect(find.text(kEmptyDeviceBackupsSampleTitle), findsOneWidget);
+      expect(find.text(kEmptyDeviceBackupsBody), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+    });
   });
 }

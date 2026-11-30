@@ -21,6 +21,7 @@ import 'package:pos_app/features/backup/data/snapshot_providers.dart'
     show receiptsDir;
 import 'package:pos_app/features/expenses/data/receipt_photos.dart';
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
@@ -98,21 +99,25 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                 if (all.isEmpty) {
                   return AppEmptyState(
                     icon: Icons.receipt_long_outlined,
-                    title: 'No expenses yet',
-                    subtitle: 'Track your business expenses here.',
-                    action: FilledButton.icon(
+                    title: kEmptyExpensesTitle,
+                    subtitle: kEmptyExpensesBody,
+                    action: AppEmptyState.button(
+                      key: const ValueKey('empty-expenses-action'),
+                      label: kAddExpense,
                       onPressed: () => _openForm(),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add Expense'),
                     ),
                   );
                 }
 
                 if (filtered.isEmpty) {
-                  return Center(
-                    child: Text(
-                      'No expenses in this category.',
-                      style: TextStyle(color: cs.onSurfaceVariant),
+                  return AppEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'No expenses in this category.',
+                    action: AppEmptyState.quietButton(
+                      key: const ValueKey('expenses-clear-filter'),
+                      label: kClearFilter,
+                      onPressed: () =>
+                          setState(() => _selectedCategoryId = null),
                     ),
                   );
                 }
@@ -146,7 +151,7 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openForm(),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Expense'),
+        label: const Text(kAddExpense),
       ),
     );
   }

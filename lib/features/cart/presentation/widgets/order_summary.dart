@@ -12,6 +12,9 @@ import 'package:pos_app/features/tax/domain/tax_mix.dart';
 import 'package:pos_app/features/cart/presentation/widgets/discount_sheet.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:go_router/go_router.dart';
 
 // ─── Order summary ─────────────────────────────────────────────────────────────
 
@@ -244,9 +247,29 @@ class _TaxPickerSheetState extends ConsumerState<_TaxPickerSheet> {
         Expanded(
           child: allRates.isEmpty
               ? Center(
-                  child: Text('No tax rates configured',
-                      style:
-                          tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('No tax rates configured',
+                            textAlign: TextAlign.center,
+                            style: tt.bodyMedium
+                                ?.copyWith(color: cs.onSurfaceVariant)),
+                        const SizedBox(height: 12),
+                        AppEmptyState.button(
+                          key: const ValueKey('cart-tax-add-rate'),
+                          label: kAddTaxRate,
+                          onPressed: () {
+                            // The cart is kept; back returns to it.
+                            final router = GoRouter.of(context);
+                            Navigator.pop(context);
+                            router.push('/tax');
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 )
               : ListView.builder(
                   primary: true,

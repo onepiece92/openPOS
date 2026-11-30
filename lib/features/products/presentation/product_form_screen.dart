@@ -18,6 +18,8 @@ import 'package:pos_app/shared/widgets/suggest_field.dart';
 import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 /// Pass [productId] for edit mode; omit (null) for add mode.
 class ProductFormScreen extends ConsumerStatefulWidget {
@@ -760,12 +762,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     if (_isComposite) ...[
                       const Divider(height: 1, indent: 16),
                       if (_components.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            'No components added yet.',
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
+                        // The Add component button below is the one action.
+                        const AppEmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: kEmptyComponentsTitle,
+                          subtitle: kEmptyComponentsBody,
                         ),
                       ..._components.asMap().entries.map((entry) {
                         final i = entry.key;
@@ -915,7 +916,10 @@ class _ComponentPickerSheetState extends State<_ComponentPickerSheet> {
         Expanded(
           child: filtered.isEmpty
               ? Center(
-                  child: Text('No products',
+                  child: Text(
+                      widget.products.isEmpty
+                          ? kPickerNoProducts
+                          : kPickerNoMatch,
                       style: TextStyle(color: cs.onSurfaceVariant)))
               : ListView.builder(
                   primary: true,

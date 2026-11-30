@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/shared/widgets/customer_avatar.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 // ─── Customer picker sheet ────────────────────────────────────────────────────
 
@@ -21,6 +23,13 @@ class CustomerPickerSheet extends StatefulWidget {
 
 class _CustomerPickerSheetState extends State<CustomerPickerSheet> {
   String _search = '';
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +49,7 @@ class _CustomerPickerSheetState extends State<CustomerPickerSheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
+            controller: _searchCtrl,
             autofocus: true,
             decoration: InputDecoration(
               hintText: 'Search customers...',
@@ -55,6 +65,22 @@ class _CustomerPickerSheetState extends State<CustomerPickerSheet> {
             onChanged: (v) => setState(() => _search = v),
           ),
         ),
+        if (filtered.isEmpty)
+          Flexible(
+            child: AppEmptyState(
+              icon: Icons.search_off_rounded,
+              title: kNoCustomersMatch,
+              action: AppEmptyState.quietButton(
+                key: const ValueKey('picker-clear-search'),
+                label: kClearSearch,
+                onPressed: () => setState(() {
+                  _search = '';
+                  _searchCtrl.clear();
+                }),
+              ),
+            ),
+          )
+        else
         Flexible(
           child: ListView.builder(
             primary: true,

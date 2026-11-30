@@ -18,6 +18,8 @@ import 'package:pos_app/features/cart/presentation/widgets/product_tile.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
 
 /// Main POS screen: product catalog + persistent cart bar at the bottom.
@@ -364,16 +366,7 @@ class _ProductArea extends ConsumerWidget {
           );
         }
         if (view.products.isEmpty) {
-          return Center(
-            child: Text(
-              favoritesOnly
-                  ? 'No favorites yet — tap the star on any product'
-                  : 'No results',
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-          );
+          return _NoMatchState(favoritesOnly: favoritesOnly);
         }
         return isGrid
             ? _PosProductGrid(products: view.products)
@@ -393,33 +386,46 @@ class _EmptyProductsState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    return AppEmptyState(
+      icon: Icons.inventory_2_outlined,
+      title: kEmptySalesTitle,
+      subtitle: kEmptySalesBody,
+      action: AppEmptyState.button(
+        key: const ValueKey('empty-sales-action'),
+        label: kAddProduct,
+        onPressed: onAddProduct,
+      ),
+    );
+  }
+}
 
+/// Products exist but the search, category or favourites filter shows none.
+/// The favourites hint stays; every case offers a way to clear the filter.
+class _NoMatchState extends ConsumerWidget {
+  const _NoMatchState({required this.favoritesOnly});
+  final bool favoritesOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final searching = ref.watch(posFilterProvider.select((f) => f.search.isNotEmpty));
+    final label = searching && !favoritesOnly ? kClearSearch : kClearFilter;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.inventory_2_outlined,
-                size: 72, color: cs.onSurfaceVariant.withAlpha(80)),
-            const SizedBox(height: 16),
             Text(
-              'No products yet',
-              style: tt.titleMedium?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Add your first product to get started.',
+              favoritesOnly ? kNoFavoritesHint : 'No results',
+              style: TextStyle(color: cs.onSurfaceVariant),
               textAlign: TextAlign.center,
-              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: onAddProduct,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Product'),
+            const SizedBox(height: 8),
+            AppEmptyState.quietButton(
+              key: const ValueKey('pos-clear-filter'),
+              label: label,
+              onPressed: ref.read(posFilterProvider.notifier).clearFilters,
             ),
           ],
         ),

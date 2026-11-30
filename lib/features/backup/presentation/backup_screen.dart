@@ -15,6 +15,8 @@ import 'package:pos_app/features/backup/data/snapshot_service.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 /// Switches automatic backups on or off — the Backup screen's tile and the
 /// Settings row both call this, on the one setting, so they always agree.
@@ -160,7 +162,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final picked = await showModalBottomSheet<File>(
       context: context,
       showDragHandle: true,
-      builder: (_) => _LocalSnapshotsSheet(files: files),
+      isScrollControlled: true,
+      builder: (_) => _LocalSnapshotsSheet(
+        files: files,
+        onBackUp: (origin) => _createFullBackup(origin),
+      ),
     );
     if (picked != null && mounted) await _confirmAndRestore(picked);
   }
@@ -683,12 +689,61 @@ class _AutoBackupTile extends ConsumerWidget {
 
 // ── Local snapshots sheet ────────────────────────────────────────────────────
 
-class _LocalSnapshotsSheet extends StatelessWidget {
-  const _LocalSnapshotsSheet({required this.files});
+class _LocalSnapshotsSheet extends ConsumerWidget {
+  const _LocalSnapshotsSheet({required this.files, required this.onBackUp});
   final List<File> files;
 
+  /// The screen's own "Back up everything" action.
+  final void Function(Rect shareOrigin) onBackUp;
+
+  /// The empty list's one button, by what is true: automatic backups off
+  /// (turn them on, the existing setting), paused for the sample shop (no
+  /// button: the sample is never backed up), or on (back up everything).
+  Widget _emptyState(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(autoBackupEnabledProvider);
+    final sample = ref.watch(settingsProvider.select((s) => s.sampleShop != null));
+    if (!enabled) {
+      return AppEmptyState(
+        icon: Icons.history_toggle_off_rounded,
+        title: kEmptyDeviceBackupsOffTitle,
+        subtitle: kEmptyDeviceBackupsOffBody,
+        action: AppEmptyState.button(
+          key: const ValueKey('device-backups-turn-on'),
+          label: kTurnOn,
+          onPressed: () async {
+            await setAutoBackups(ref, true);
+            if (context.mounted) Navigator.pop(context);
+          },
+        ),
+      );
+    }
+    if (sample) {
+      return const AppEmptyState(
+        icon: Icons.history_toggle_off_rounded,
+        title: kEmptyDeviceBackupsSampleTitle,
+        subtitle: kEmptyDeviceBackupsSampleBody,
+      );
+    }
+    return AppEmptyState(
+      icon: Icons.history_toggle_off_rounded,
+      title: kEmptyDeviceBackupsTitle,
+      subtitle: kEmptyDeviceBackupsBody,
+      action: Builder(
+        builder: (btn) => AppEmptyState.button(
+          key: const ValueKey('device-backups-back-up'),
+          label: kBackUpEverything,
+          onPressed: () {
+            final origin = shareOriginFor(btn);
+            Navigator.pop(context);
+            onBackUp(origin);
+          },
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return SafeArea(
@@ -707,12 +762,10 @@ class _LocalSnapshotsSheet extends StatelessWidget {
             ),
           ),
           if (files.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                'No automatic backups yet.\nOne is taken on first launch each day.',
-                textAlign: TextAlign.center,
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 280),
+                child: _emptyState(context, ref),
               ),
             )
           else

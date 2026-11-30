@@ -135,7 +135,7 @@ final _articles = <_Article>[
         heading: 'Create a Product',
         steps: [
           'Go to Products from the sidebar menu.',
-          'Tap the "Add Product" button.',
+          'Tap the "Add product" button.',
           'Enter the product name and selling price.',
           'Optionally add a SKU / Barcode. One is generated for you if you leave it blank.',
           'Choose a category to organise your catalog (e.g. Beverages, Food, Retail). Create categories from Categories in the sidebar.',
@@ -346,7 +346,7 @@ final _articles = <_Article>[
       ArticleSection(
         heading: 'Create a Bundle Product',
         steps: [
-          'Go to Products → tap "Add Product".',
+          'Go to Products → tap "Add product".',
           'Switch on "Composite / Bundle".',
           'Tap "Add component", pick a product, and enter its quantity per bundle.',
           'Set the bundle selling price — this can be different from the sum of component prices.',

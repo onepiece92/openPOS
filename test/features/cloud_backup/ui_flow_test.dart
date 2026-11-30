@@ -187,6 +187,7 @@ void main() {
     await waitFor(tester, find.byKey(const ValueKey('cloud-back-up-now')));
     expect(server.envelope, isNotNull);
     expect(find.text(kCloudNoBackups), findsOneWidget);
+    expect(find.text(kCloudNoBackupsBody), findsOneWidget);
     await tap(tester, find.byKey(const ValueKey('cloud-back-up-now')));
     await waitFor(tester, find.text('Restore'));
     expect(server.backups, hasLength(1));

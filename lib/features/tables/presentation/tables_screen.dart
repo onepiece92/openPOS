@@ -12,6 +12,8 @@ import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 class TablesScreen extends ConsumerWidget {
   const TablesScreen({super.key});
@@ -32,41 +34,21 @@ class TablesScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openForm(context, ref),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add table'),
+        label: const Text(kAddTable),
       ),
       body: tablesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (tables) {
           if (tables.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.table_restaurant_outlined,
-                        size: 72,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurfaceVariant
-                            .withValues(alpha: 0.5)),
-                    const SizedBox(height: 16),
-                    Text('No tables yet',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Add tables to track who is seated where during service.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => _openForm(context, ref),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add your first table'),
-                    ),
-                  ],
-                ),
+            return AppEmptyState(
+              icon: Icons.table_restaurant_outlined,
+              title: kEmptyTablesTitle,
+              subtitle: kEmptyTablesBody,
+              action: AppEmptyState.button(
+                key: const ValueKey('empty-tables-action'),
+                label: kAddTable,
+                onPressed: () => _openForm(context, ref),
               ),
             );
           }

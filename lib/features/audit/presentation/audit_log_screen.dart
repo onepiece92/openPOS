@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 final auditLogsProvider = StreamProvider.autoDispose<List<AuditLogData>>((ref) {
   return ref.watch(databaseProvider).auditDao.watchRecent(limit: 200);
@@ -27,19 +29,10 @@ class AuditLogScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Audit Log')),
       body: logsAsync.when(
         data: (logs) => logs.isEmpty
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.history_rounded,
-                        size: 64,
-                        color: cs.onSurfaceVariant.withValues(alpha: 80 / 255)),
-                    const SizedBox(height: 16),
-                    Text('No audit events yet',
-                        style: tt.titleMedium
-                            ?.copyWith(color: cs.onSurfaceVariant)),
-                  ],
-                ),
+            ? const AppEmptyState(
+                icon: Icons.history_rounded,
+                title: kEmptyAuditTitle,
+                subtitle: kEmptyAuditBody,
               )
             : ListView.separated(
                 itemCount: logs.length,

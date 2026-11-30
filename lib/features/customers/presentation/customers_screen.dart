@@ -4,6 +4,7 @@ import 'package:pos_app/features/customers/presentation/widgets/customer_card.da
 import 'package:pos_app/features/customers/presentation/widgets/customer_form.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/customers/domain/customers_provider.dart';
@@ -118,7 +119,6 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   @override
   Widget build(BuildContext context) {
     final customersAsync = ref.watch(customersStreamProvider);
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       drawer: const PosDrawer(),
@@ -160,22 +160,28 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           if (all.isEmpty) {
             return AppEmptyState(
               icon: Icons.people_rounded,
-              title: 'No customers yet',
-              subtitle: 'Add customers to track loyalty and apply discounts.',
-              action: FilledButton.icon(
+              title: kEmptyCustomersTitle,
+              subtitle: kEmptyCustomersBody,
+              action: AppEmptyState.button(
+                key: const ValueKey('empty-customers-action'),
+                label: kAddCustomer,
                 onPressed: () => _openForm(),
-                icon: const Icon(Icons.person_add_rounded),
-                label: const Text('Add Customer'),
               ),
             );
           }
 
           final filtered = _filterAndSort(all);
           if (filtered.isEmpty) {
-            return Center(
-              child: Text(
-                'No customers match your search.',
-                style: TextStyle(color: cs.onSurfaceVariant),
+            return AppEmptyState(
+              icon: Icons.search_off_rounded,
+              title: 'No customers match your search.',
+              action: AppEmptyState.quietButton(
+                key: const ValueKey('customers-clear-filter'),
+                label: kClearSearch,
+                onPressed: () => setState(() {
+                  _search = '';
+                  _searchCtrl.clear();
+                }),
               ),
             );
           }
@@ -195,7 +201,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openForm(),
         icon: const Icon(Icons.person_add_rounded),
-        label: const Text('Add Customer'),
+        label: const Text(kAddCustomer),
       ),
     );
   }

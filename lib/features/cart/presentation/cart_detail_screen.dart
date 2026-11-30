@@ -12,6 +12,8 @@ import 'package:pos_app/features/cart/presentation/widgets/cart_line_item.dart';
 import 'package:pos_app/features/cart/presentation/widgets/order_summary.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_header.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 class CartDetailScreen extends ConsumerWidget {
   const CartDetailScreen({super.key});
@@ -23,7 +25,9 @@ class CartDetailScreen extends ConsumerWidget {
     final fmt = ref.watch(currencyFormatterProvider);
     final session = ref.watch(cartSessionProvider);
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    // Only read while the cart is empty, so a full cart costs nothing here.
+    final noProducts = cart.isEmpty &&
+        (ref.watch(productsStreamProvider).valueOrNull?.isEmpty ?? false);
 
     return Scaffold(
       appBar: AppBar(
@@ -39,24 +43,21 @@ class CartDetailScreen extends ConsumerWidget {
         ],
       ),
       body: cart.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.shopping_cart_outlined,
-                      size: 72,
-                      color: cs.onSurfaceVariant.withAlpha(80)),
-                  const SizedBox(height: 16),
-                  Text('Your cart is empty',
-                      style: tt.titleMedium
-                          ?.copyWith(color: cs.onSurfaceVariant)),
-                  const SizedBox(height: 12),
-                  FilledButton.tonal(
-                    onPressed: () => context.pop(),
-                    child: const Text('Browse Products'),
-                  ),
-                ],
-              ),
+          ? AppEmptyState(
+              icon: Icons.shopping_cart_outlined,
+              title: kEmptyCartTitle,
+              subtitle: kEmptyCartBody,
+              action: noProducts
+                  ? AppEmptyState.button(
+                      key: const ValueKey('empty-cart-add-product'),
+                      label: kAddProduct,
+                      onPressed: () => context.push('/products/add'),
+                    )
+                  : AppEmptyState.button(
+                      key: const ValueKey('empty-cart-browse'),
+                      label: kBrowseProducts,
+                      onPressed: () => context.pop(),
+                    ),
             )
           : Column(
               children: [

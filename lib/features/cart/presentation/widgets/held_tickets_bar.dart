@@ -18,6 +18,8 @@ import 'package:pos_app/features/customers/domain/customers_provider.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
+import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 enum _ResumeAction { cancel, save, discard }
 
@@ -223,9 +225,10 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   Widget _buildActiveList(BuildContext ctx, List<HeldOrder> active,
       CurrencyFormatter fmt, ColorScheme cs, DateFormat dateFmt) {
     if (active.isEmpty) {
-      return Center(
-        child: Text('No held tickets',
-            style: TextStyle(color: cs.onSurfaceVariant)),
+      return const AppEmptyState(
+        icon: Icons.pause_circle_outline_rounded,
+        title: kEmptyHeldTitle,
+        subtitle: kEmptyHeldBody,
       );
     }
     return ListView.separated(
@@ -281,9 +284,10 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   Widget _buildArchivedList(BuildContext ctx, List<HeldOrder> archived,
       CurrencyFormatter fmt, ColorScheme cs, DateFormat dateFmt) {
     if (archived.isEmpty) {
-      return Center(
-        child: Text('No archived tickets',
-            style: TextStyle(color: cs.onSurfaceVariant)),
+      return const AppEmptyState(
+        icon: Icons.archive_outlined,
+        title: kEmptyArchivedTitle,
+        subtitle: kEmptyArchivedBody,
       );
     }
     return ListView.separated(

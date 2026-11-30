@@ -46,6 +46,9 @@ class PosFilterNotifier extends StateNotifier<PosFilterState> {
   void toggleView() => state = state.copyWith(isGrid: !state.isGrid);
   void setSearch(String q) => state = state.copyWith(search: q);
   void clearSearch() => state = state.copyWith(search: '');
+  /// Search, category and favourites-only all off; sort and view stay.
+  void clearFilters() => state = state.copyWith(
+      search: '', clearCategory: true, favoritesOnly: false);
   void toggleFavoritesOnly() =>
       state = state.copyWith(favoritesOnly: !state.favoritesOnly);
 }

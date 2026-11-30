@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/utils/currency_formatter.dart';
+import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
@@ -189,20 +190,29 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 if (all.isEmpty) {
                   return AppEmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: 'No products yet',
-                    subtitle: 'Add your first product to get started.',
-                    action: FilledButton.icon(
+                    title: kEmptyProductsTitle,
+                    subtitle: kEmptyProductsBody,
+                    action: AppEmptyState.button(
+                      key: const ValueKey('empty-products-action'),
+                      label: kAddProduct,
                       onPressed: () => context.push('/products/add'),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add Product'),
                     ),
                   );
                 }
                 if (filtered.isEmpty) {
-                  return Center(
-                    child: Text(
-                      'No products match your search.',
-                      style: TextStyle(color: cs.onSurfaceVariant),
+                  final searchOnly = f.search.isNotEmpty &&
+                      f.selectedCategoryId == null &&
+                      !f.outOfStockOnly;
+                  return AppEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'No products match your search.',
+                    action: AppEmptyState.quietButton(
+                      key: const ValueKey('products-clear-filter'),
+                      label: searchOnly ? kClearSearch : kClearFilter,
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        filter.clearFilters();
+                      },
                     ),
                   );
                 }
@@ -231,7 +241,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/products/add'),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Product'),
+        label: const Text(kAddProduct),
       ),
     );
   }
