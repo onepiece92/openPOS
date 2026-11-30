@@ -129,7 +129,7 @@ void main() {
   testWidgets('the form saves "Charge on top of other taxes"', (tester) async {
     final c = await pumpScreen(tester);
     expect(c, isNotNull);
-    await tester.tap(find.byType(FloatingActionButton));
+    await tester.tap(find.byKey(const ValueKey('empty-tax-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'VAT');
     await tester.enterText(find.byType(TextFormField).at(1), '13');
