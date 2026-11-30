@@ -70,7 +70,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     return Scaffold(
       drawer: const PosDrawer(),
       appBar: AppBar(
-        title: const Text('POS'),
+        title: const Text('Open POS'),
         actions: [
           const _ClearCartButton(),
           // Cloud backup status (subscribed, iOS cloud build only).
