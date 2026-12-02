@@ -53,15 +53,16 @@ jobs:
       - name: Merged manifests (offline has no INTERNET, cloud has it)
         run: bash tool/check_offline_manifest.sh
 
-      # A release build needs a signing key, which CI deliberately never has,
-      # so the final signing step fails ("storeFile" missing / NPE). That step
-      # comes AFTER Dart AOT compile, R8 and bundling; the unsigned
-      # intermediary bundle is all we inspect. Fail only if it was not made.
+      # A signed release needs a key, which CI deliberately never has, so
+      # this runs gradle only up to the unsigned intermediary bundle (after
+      # Dart AOT, R8 and packaging, before signing). A real build failure
+      # fails the step. gradlew exists after check_offline_manifest.sh.
       - name: Build offline release bundle (unsigned, no key)
+        working-directory: android
         run: |
-          rm -rf build/app/intermediates/intermediary_bundle
-          flutter build appbundle --flavor offline --release || true
-          test -f build/app/intermediates/intermediary_bundle/offlineRelease/packageOfflineReleaseBundle/intermediary-bundle.aab
+          rm -rf ../build/app/intermediates/intermediary_bundle
+          ./gradlew :app:packageOfflineReleaseBundle
+          test -f ../build/app/intermediates/intermediary_bundle/offlineRelease/packageOfflineReleaseBundle/intermediary-bundle.aab
 
       - name: Offline bundle must not contain cloud code or hosts
         run: |
@@ -91,8 +92,10 @@ jobs:
       - name: Cloud build control (markers must be present)
         run: |
           set -euo pipefail
-          rm -rf build/app/intermediates/intermediary_bundle
-          flutter build appbundle --flavor cloud --release --dart-define=OPENPOS_CLOUD=true || true
+          # dart-defines go to gradle base64-encoded, as flutter passes them.
+          dd=$(printf 'OPENPOS_CLOUD=true' | base64)
+          (cd android && rm -rf ../build/app/intermediates/intermediary_bundle \
+            && ./gradlew :app:packageCloudReleaseBundle "-Pdart-defines=$dd")
           aab=build/app/intermediates/intermediary_bundle/cloudRelease/packageCloudReleaseBundle/intermediary-bundle.aab
           test -f "$aab"
           out="$RUNNER_TEMP/cloud"; mkdir -p "$out"
