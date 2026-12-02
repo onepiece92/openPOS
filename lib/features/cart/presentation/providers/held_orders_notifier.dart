@@ -11,6 +11,7 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cart/data/ticket_sequence.dart';
 import 'package:pos_app/features/cart/domain/cart_item.dart';
+import 'package:pos_app/features/cart/domain/cart_calculator.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/customers/domain/customers_provider.dart';
@@ -445,7 +446,7 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
     final args = <Variable<Object>>[];
     if (productIds.isNotEmpty) {
       parts.add("SELECT 'p' AS k, id FROM products "
-          'WHERE is_active = 1 AND id IN '
+          'WHERE $_kLiveProduct AND id IN '
           '(${List.filled(productIds.length, '?').join(', ')})');
       args.addAll(productIds.map(Variable<int>.new));
     }
@@ -563,6 +564,9 @@ class HeldOrdersNotifier extends Notifier<List<HeldOrder>> {
   }
 }
 
+/// A product a held ticket keeps on resume: not deleted (hidden is fine).
+const _kLiveProduct = 'is_active = 1';
+
 /// Field of a stored ticket that marks it as being paid: `{key, at}`.
 const _kPayingField = 'paying';
 
@@ -578,4 +582,52 @@ final activeHeldOrdersProvider = Provider<List<HeldOrder>>((ref) {
 /// Only archived tickets.
 final archivedHeldOrdersProvider = Provider<List<HeldOrder>>((ref) {
   return ref.watch(heldOrdersProvider).where((t) => t.isArchived).toList();
+});
+
+/// Ids of the products a held ticket keeps on resume, live: the same test
+/// [HeldOrdersNotifier.checkForResume] makes. Null until first read.
+final liveProductIdsProvider = StreamProvider<Set<int>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .customSelect('SELECT id FROM products WHERE $_kLiveProduct',
+          readsFrom: {db.products})
+      .watch()
+      .map((rows) => {for (final r in rows) r.read<int>('id')});
+});
+
+/// The total a held ticket shows: what the cart will show once it is
+/// resumed. Lines whose product is gone are dropped as on resume
+/// ([checkHeldOrder]); then the same lines, discount, customer discount,
+/// tax switch and rates go through [CartCalculator.compute] as
+/// [cartSummaryProvider] does.
+final heldTicketTotalProvider =
+    Provider.autoDispose.family<double, HeldOrder>((ref, held) {
+  final live = ref.watch(liveProductIdsProvider).valueOrNull;
+  final ticket = live == null
+      ? held
+      : checkHeldOrder(held,
+              liveProductIds: live, customerExists: true, tableExists: true)
+          .ticket;
+  final taxes = ref.watch(cartTaxesProvider);
+  var session = resumedSession(ticket);
+  if (ticket.orderDiscount <= 0 &&
+      ticket.customerId != null &&
+      ref.watch(featureOnProvider(Feature.customers)) &&
+      ref.watch(featureOnProvider(Feature.discounts))) {
+    final d = resumedCustomerDiscount(
+        ticket, ref.watch(customersStreamProvider).valueOrNull ?? const []);
+    if (d != null) {
+      session = session.copyWith(
+          orderDiscount: d.amount, orderDiscountIsPercent: d.isPercent);
+    }
+  }
+  return CartCalculator.compute(
+    items: resumedItems(ticket.items),
+    session: session,
+    selectedRates: taxes == null
+        ? const []
+        : taxes.resolve(
+            resumedTaxRateIds(ticket, ref.watch(defaultTaxIdsProvider))),
+    productRates: taxes?.productRates ?? const {},
+  ).total;
 });

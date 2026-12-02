@@ -12,6 +12,7 @@ import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cart/domain/cart_item.dart';
+import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/cart/presentation/widgets/held_tickets_bar.dart';
@@ -29,18 +30,22 @@ void main() {
   late AppDatabase db;
   late ProviderContainer c;
 
+  ProviderContainer container(Override features) => ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          settingsBoxProvider.overrideWithValue(settingsBox),
+          heldOrdersBoxProvider.overrideWithValue(heldBox),
+          features,
+        ],
+      );
+
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('pos_held_total_');
     Hive.init(tmp.path);
     heldBox = await Hive.openBox<dynamic>('held_orders', bytes: Uint8List(0));
     settingsBox = await Hive.openBox<dynamic>('settings', bytes: Uint8List(0));
     db = openInMemoryDatabase();
-    c = ProviderContainer(overrides: [
-      databaseProvider.overrideWithValue(db),
-      settingsBoxProvider.overrideWithValue(settingsBox),
-      heldOrdersBoxProvider.overrideWithValue(heldBox),
-      allFeaturesOn,
-    ]);
+    c = container(allFeaturesOn);
   });
 
   tearDown(() async {
@@ -71,47 +76,119 @@ void main() {
     }
   }
 
-  testWidgets(
-      '100.00 of goods, 10% off, 13% added-on tax: the list shows 101.70, '
-      'and so does the cart after resume', (tester) async {
-    final ids = (await tester.runAsync(() async {
-      final p = await seedProduct(db, sku: 'A', price: 100);
-      final r = await db.taxDao.upsertRate(TaxRatesCompanion.insert(
-          name: 'VAT', rate: 0.13, inclusionType: const Value('exclusive')));
-      return (p, r);
-    }))!;
-    final ticket = c.read(heldOrdersProvider.notifier).hold(
-          [
-            CartItem(
-                productId: ids.$1,
-                name: 'A',
-                unitPrice: 100,
-                quantity: 1,
-                isTaxable: true),
-          ],
-          ticketNumber: '#0001',
-          orderDiscount: 10,
-          orderDiscountIsPercent: true,
-          taxRateIds: [ids.$2],
-        );
-    expect(ticket.subtotal, 100.0, reason: 'the old figure');
+  CartItem line(int productId, double price, {bool taxable = true}) => CartItem(
+      productId: productId,
+      name: 'P$productId',
+      unitPrice: price,
+      quantity: 1,
+      isTaxable: taxable);
 
+  Future<int> rate(WidgetTester tester, String name, double r) async =>
+      (await tester.runAsync(() => db.taxDao
+          .upsertRate(TaxRatesCompanion.insert(name: name, rate: r))))!;
+
+  Future<int> product(WidgetTester tester, String sku, double price) async =>
+      (await tester.runAsync(() => seedProduct(db, sku: sku, price: price)))!;
+
+  /// Opens the held-tickets sheet, reads the total it lists for [ticket],
+  /// resumes the ticket and returns (listed, cart total after resume).
+  Future<(double, double)> listThenResume(
+      WidgetTester tester, HeldOrder ticket) async {
     await tester.pumpWidget(app());
     await tester.pump();
     // The bar's animated border sits over the label; the tap still opens it.
     await tester.tap(find.textContaining('held ticket'), warnIfMissed: false);
     await pumpAsync(tester);
-
-    expect(find.textContaining('101.70'), findsOneWidget);
-    expect(find.textContaining('100.00'), findsNothing);
     final listed = c.read(heldTicketTotalProvider(ticket));
+    expect(find.textContaining(listed.toStringAsFixed(2)), findsOneWidget,
+        reason: 'the list shows it');
 
-    await tester.tap(find.textContaining('#0001'));
+    await tester.tap(find.text(ticket.label));
     await pumpAsync(tester);
-
     expect(c.read(cartSessionProvider).heldTicketId, ticket.id,
         reason: 'resumed');
-    expect(c.read(cartSummaryProvider).total, 101.70);
-    expect(c.read(cartSummaryProvider).total, listed);
+    return (listed, c.read(cartSummaryProvider).total);
+  }
+
+  testWidgets(
+      '100.00 of goods, 10% off, 13% added-on tax: the list shows 101.70, '
+      'and so does the cart after resume', (tester) async {
+    final a = await product(tester, 'A', 100);
+    final vat = await rate(tester, 'VAT', 0.13);
+    final ticket = c.read(heldOrdersProvider.notifier).hold(
+          [line(a, 100)],
+          ticketNumber: '#0001',
+          orderDiscount: 10,
+          orderDiscountIsPercent: true,
+          taxRateIds: [vat],
+        );
+    expect(ticket.subtotal, 100.0, reason: 'the old figure');
+
+    final (listed, cart) = await listThenResume(tester, ticket);
+    expect(find.textContaining('100.00'), findsNothing);
+    expect(listed, 101.70);
+    expect(cart, listed);
+  });
+
+  testWidgets('a line whose product was deleted is left out, as on resume',
+      (tester) async {
+    final a = await product(tester, 'A', 10);
+    final b = await product(tester, 'B', 5);
+    final ticket = c.read(heldOrdersProvider.notifier).hold(
+        [line(a, 10, taxable: false), line(b, 5, taxable: false)],
+        ticketNumber: '#0001');
+    await tester.runAsync(() => db.productsDao.softDelete(b));
+
+    final (listed, cart) = await listThenResume(tester, ticket);
+    expect(listed, 10.00);
+    expect(cart, listed);
+  });
+
+  testWidgets('the customer\'s default discount counts, as on resume',
+      (tester) async {
+    final a = await product(tester, 'A', 50);
+    final who = (await tester.runAsync(() => db.customersDao.upsert(
+        CustomersCompanion.insert(
+            name: 'Asha',
+            defaultDiscount: const Value(20),
+            defaultDiscountIsPercent: const Value(true)))))!;
+    final ticket = c.read(heldOrdersProvider.notifier).hold(
+        [line(a, 50, taxable: false)],
+        ticketNumber: '#0001', customerId: who, customerName: 'Asha');
+
+    final (listed, cart) = await listThenResume(tester, ticket);
+    expect(listed, 40.00);
+    expect(cart, listed);
+  });
+
+  testWidgets('a ticket with no saved rates takes the default taxes',
+      (tester) async {
+    final a = await product(tester, 'A', 100);
+    final gst = await rate(tester, 'GST', 0.10);
+    await tester.runAsync(
+        () => c.read(settingsProvider.notifier).setDefaultTaxIds([gst]));
+    final ticket = c
+        .read(heldOrdersProvider.notifier)
+        .hold([line(a, 100)], ticketNumber: '#0001');
+    expect(ticket.taxRateIds, isNull);
+
+    final (listed, cart) = await listThenResume(tester, ticket);
+    expect(listed, 110.00);
+    expect(cart, listed);
+  });
+
+  testWidgets('with Taxes off no tax is added, as in the cart', (tester) async {
+    c.dispose();
+    c = container(featureFlagsProvider.overrideWithValue(
+        FeatureFlags.only({...Feature.values}..remove(Feature.taxes))));
+    final a = await product(tester, 'A', 100);
+    final vat = await rate(tester, 'VAT', 0.13);
+    final ticket = c
+        .read(heldOrdersProvider.notifier)
+        .hold([line(a, 100)], ticketNumber: '#0001', taxRateIds: [vat]);
+
+    final (listed, cart) = await listThenResume(tester, ticket);
+    expect(listed, 100.00);
+    expect(cart, listed);
   });
 }
