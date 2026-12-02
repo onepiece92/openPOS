@@ -92,8 +92,8 @@ void main() {
 
   /// Opens the held-tickets sheet, reads the total it lists for [ticket],
   /// resumes the ticket and returns (listed, cart total after resume).
-  Future<(double, double)> listThenResume(
-      WidgetTester tester, HeldOrder ticket) async {
+  Future<(double, double)> listThenResume(WidgetTester tester, HeldOrder ticket,
+      {void Function()? listedCheck}) async {
     await tester.pumpWidget(app());
     await tester.pump();
     // The bar's animated border sits over the label; the tap still opens it.
@@ -102,6 +102,7 @@ void main() {
     final listed = c.read(heldTicketTotalProvider(ticket));
     expect(find.textContaining(listed.toStringAsFixed(2)), findsOneWidget,
         reason: 'the list shows it');
+    listedCheck?.call();
 
     await tester.tap(find.text(ticket.label));
     await pumpAsync(tester);
@@ -139,9 +140,37 @@ void main() {
         ticketNumber: '#0001');
     await tester.runAsync(() => db.productsDao.softDelete(b));
 
-    final (listed, cart) = await listThenResume(tester, ticket);
+    final (listed, cart) = await listThenResume(tester, ticket,
+        // The count is of the lines resume loads, like the total.
+        listedCheck: () =>
+            expect(find.textContaining('1 items · '), findsOneWidget));
     expect(listed, 10.00);
     expect(cart, listed);
+    expect(c.read(cartProvider), hasLength(1));
+  });
+
+  testWidgets('a ticket whose every product is gone is listed as empty',
+      (tester) async {
+    final a = await product(tester, 'A', 10);
+    final ticket = c
+        .read(heldOrdersProvider.notifier)
+        .hold([line(a, 10, taxable: false)], ticketNumber: '#0001');
+    await tester.runAsync(() => db.productsDao.softDelete(a));
+
+    await tester.pumpWidget(app());
+    await tester.pump();
+    await tester.tap(find.textContaining('held ticket'), warnIfMissed: false);
+    await pumpAsync(tester);
+
+    expect(find.textContaining(kHeldTicketEmptyLabel), findsOneWidget);
+    expect(find.textContaining('1 items'), findsNothing);
+    expect(find.textContaining('10.00'), findsNothing);
+
+    // Resume loads nothing, as listed.
+    await tester.tap(find.text(ticket.label));
+    await pumpAsync(tester);
+    expect(c.read(cartProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('the customer\'s default discount counts, as on resume',

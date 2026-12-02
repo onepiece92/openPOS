@@ -520,6 +520,9 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   }
 }
 
+/// A held ticket's detail when none of its items exist any more.
+const kHeldTicketEmptyLabel = 'No items left';
+
 /// A ticket's detail line, led by its table's name when it has one, so a
 /// custom ticket name never hides the table. The amount is the total the
 /// cart shows once the ticket is resumed.
@@ -530,9 +533,17 @@ class _TicketSubtitle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final fmt = ref.watch(currencyFormatterProvider);
-    final total = ref.watch(heldTicketTotalProvider(ticket));
-    final text = '${ticket.itemCount} items · ${fmt.format(total)} · $when';
+    // Counted from the lines resume will load, as the total is.
+    final checked = ref.watch(heldTicketCheckedProvider(ticket));
+    final String text;
+    if (checked.items.isEmpty) {
+      // Every product is gone: resume loads nothing (kTicketEmptyMessage).
+      text = '$kHeldTicketEmptyLabel · $when';
+    } else {
+      final fmt = ref.watch(currencyFormatterProvider);
+      final total = ref.watch(heldTicketTotalProvider(ticket));
+      text = '${checked.itemCount} items · ${fmt.format(total)} · $when';
+    }
     final id = ticket.tableId;
     // The table list is read only for a ticket that has a table.
     final table = id == null

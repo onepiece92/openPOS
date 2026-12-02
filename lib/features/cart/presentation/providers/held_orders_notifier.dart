@@ -595,19 +595,26 @@ final liveProductIdsProvider = StreamProvider<Set<int>>((ref) {
       .map((rows) => {for (final r in rows) r.read<int>('id')});
 });
 
-/// The total a held ticket shows: what the cart will show once it is
-/// resumed. Lines whose product is gone are dropped as on resume
-/// ([checkHeldOrder]); then the same lines, discount, customer discount,
-/// tax switch and rates go through [CartCalculator.compute] as
-/// [cartSummaryProvider] does.
-final heldTicketTotalProvider =
-    Provider.autoDispose.family<double, HeldOrder>((ref, held) {
+/// A held ticket as resume will load it: lines whose product is gone are
+/// dropped ([checkHeldOrder]). Every line gone leaves no items: resume then
+/// loads nothing.
+final heldTicketCheckedProvider =
+    Provider.autoDispose.family<HeldOrder, HeldOrder>((ref, held) {
   final live = ref.watch(liveProductIdsProvider).valueOrNull;
-  final ticket = live == null
+  return live == null
       ? held
       : checkHeldOrder(held,
               liveProductIds: live, customerExists: true, tableExists: true)
           .ticket;
+});
+
+/// The total a held ticket shows: what the cart will show once it is
+/// resumed. The lines left after [heldTicketCheckedProvider], the
+/// discount, customer discount, tax switch and rates go through
+/// [CartCalculator.compute] as [cartSummaryProvider] does.
+final heldTicketTotalProvider =
+    Provider.autoDispose.family<double, HeldOrder>((ref, held) {
+  final ticket = ref.watch(heldTicketCheckedProvider(held));
   final taxes = ref.watch(cartTaxesProvider);
   var session = resumedSession(ticket);
   if (ticket.orderDiscount <= 0 &&
