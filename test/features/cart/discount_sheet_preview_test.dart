@@ -91,8 +91,9 @@ void main() {
   String prefill(WidgetTester tester) =>
       tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
-  testWidgets('12.345% entered, applied, reopened: pre-fill and discount agree',
-      (tester) async {
+  testWidgets(
+      'typing 12.345% keeps 12.34 (2 decimals); applied and reopened, '
+      'the pre-fill and the discount agree', (tester) async {
     final first =
         await applyFrom(tester, current: 0, isPercent: true, type: '12.345');
     expect(first, isNotNull);
