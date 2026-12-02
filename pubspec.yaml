@@ -97,12 +97,15 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
+  remove_alpha_ios: true
+  image_path: "assets/icon/icon-1024.png"
+  adaptive_icon_background: "assets/icon/android-adaptive-background-1024.png"
+  adaptive_icon_foreground: "assets/icon/android-adaptive-foreground-1024.png"
+  adaptive_icon_monochrome: "assets/icon/android-monochrome-1024.png"
+  adaptive_icon_foreground_inset: 0
   macos:
     generate: true
-    image_path: "assets/images/logo.jpg"
-  image_path: "assets/images/logo.jpg"
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/logo.jpg"
+    image_path: "assets/icon/macos-1024.png"
 
 flutter:
   uses-material-design: true
