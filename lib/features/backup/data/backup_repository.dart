@@ -51,10 +51,10 @@ const csvImportExplanation = (
       'not found by SKU or name is left out and listed in the order notes.',
 );
 
-/// What a CSV import did.
 /// How many rejected rows an import summary names before "… and N more".
 const kRejectedRowsShown = 5;
 
+/// What a CSV import did.
 class CsvImportReport {
   const CsvImportReport({
     this.added = 0,
