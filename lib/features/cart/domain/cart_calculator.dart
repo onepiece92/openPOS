@@ -186,9 +186,8 @@ class CartCalculator {
     if (loyaltyEnabled && session.customerId != null && loyaltyPointValue > 0) {
       // The nudge keeps 10 / 0.1 from flooring to 99.
       final absorbable = ((due + 1e-9) / loyaltyPointValue).floor();
-      maxRedeemablePoints = absorbable < customerLoyaltyPoints
-          ? absorbable
-          : customerLoyaltyPoints;
+      maxRedeemablePoints =
+          absorbable < customerLoyaltyPoints ? absorbable : customerLoyaltyPoints;
       if (maxRedeemablePoints < 0) maxRedeemablePoints = 0;
     }
     final pointsRedeemed =
