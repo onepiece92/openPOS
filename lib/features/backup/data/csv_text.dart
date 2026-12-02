@@ -58,9 +58,7 @@ List<List<String>> parseCsvText(String content) {
     } else if (c == comma) {
       endCell();
     } else if (c == cr || c == lf) {
-      if (c == cr &&
-          i + 1 < content.length &&
-          content.codeUnitAt(i + 1) == lf) {
+      if (c == cr && i + 1 < content.length && content.codeUnitAt(i + 1) == lf) {
         i++;
       }
       endRow();

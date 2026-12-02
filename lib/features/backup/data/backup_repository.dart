@@ -52,6 +52,9 @@ const csvImportExplanation = (
 );
 
 /// What a CSV import did.
+/// How many rejected rows an import summary names before "… and N more".
+const kRejectedRowsShown = 5;
+
 class CsvImportReport {
   const CsvImportReport({
     this.added = 0,
@@ -109,9 +112,13 @@ class CsvImportReport {
         ? ''
         : '. Invalid tax mix, rates not applied: '
             '${invalidTaxMixProducts.join(', ')}';
+    // A long list is cut short: the first few say what was wrong.
+    final shownRejected = rejectedRows.take(kRejectedRowsShown).join('; ');
+    final moreRejected = rejectedRows.length - kRejectedRowsShown;
     final rejectedNote = rejectedRows.isEmpty
         ? ''
-        : '. Not imported: ${rejectedRows.join('; ')}';
+        : '. Not imported: $shownRejected'
+            '${moreRejected > 0 ? ' … and $moreRejected more' : ''}';
     return '$title: ${parts.join(', ')}'
         '${unmatchedLines > 0 ? '. $lines left out: product not found (see order notes)' : ''}'
         '$taxNote$mixNote$rejectedNote';
@@ -357,9 +364,9 @@ class BackupRepository {
     // unambiguous; anything else would be a guess.
     final active = sameName.where((p) => p.isActive).toList();
     if (active.length == 1) return active.single;
-    throw row
-        .error('"$name" has no SKU and ${sameName.length} products have that '
-            'name. Add the SKU so the right one is updated');
+    throw row.error(
+        '"$name" has no SKU and ${sameName.length} products have that '
+        'name. Add the SKU so the right one is updated');
   }
 
   /// A SKU for a row that came without one, as the product form makes them.
@@ -848,8 +855,7 @@ class BackupRepository {
         var notes = first.textOrNull('notes');
         if (leftOut.isNotEmpty) {
           unmatchedLines += leftOut.length;
-          final lines =
-              leftOut.length == 1 ? '1 line' : '${leftOut.length} lines';
+          final lines = leftOut.length == 1 ? '1 line' : '${leftOut.length} lines';
           notes = [
             if (notes != null) notes,
             'CSV import: $lines left out, product not found — '
@@ -984,9 +990,8 @@ class BackupRepository {
 /// its quotes doubled.
 String productTaxCsvName(TaxRate rate, List<TaxRate> active) {
   final shared = active.where((t) => t.id != rate.id && t.name == rate.name);
-  final name = shared.isEmpty
-      ? rate.name
-      : '${rate.name} ${formatRatePercent(rate.rate)}';
+  final name =
+      shared.isEmpty ? rate.name : '${rate.name} ${formatRatePercent(rate.rate)}';
   return name.contains(RegExp(r'[;|"]'))
       ? '"${name.replaceAll('"', '""')}"'
       : name;
@@ -1026,10 +1031,7 @@ List<String> splitProductTaxCsvNames(String cell) {
 /// The active rate a products-CSV tax name refers to: one rate with that
 /// exact name, else one whose "Name 7%" form matches, else null.
 TaxRate? matchProductTaxCsvName(String wanted, List<TaxRate> active) {
-  final byName = [
-    for (final t in active)
-      if (t.name.trim() == wanted) t
-  ];
+  final byName = [for (final t in active) if (t.name.trim() == wanted) t];
   if (byName.length == 1) return byName.single;
   final byLabel = [
     for (final t in active)
