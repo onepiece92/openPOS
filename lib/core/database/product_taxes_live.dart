@@ -9,7 +9,9 @@ import 'package:pos_app/core/database/app_database.dart';
 /// The mark lives in the database file's own header, so it goes wherever
 /// the data goes: `VACUUM` and `VACUUM INTO` (backups, the reset's compact)
 /// copy it, a restore puts the backup's file — and its mark — in place,
-/// and a factory reset's erase keeps the file. Settings can be wiped
+/// a factory reset's erase keeps the file, and "Start fresh" (the
+/// open-failure screen) recreates the database through `onCreate`, so it
+/// is born marked. Settings can be wiped
 /// (factory reset, "Start my real shop") or swapped (restore) without
 /// changing the answer. No schema change: `user_version` is untouched.
 const kProductTaxesLiveAppId = 0x4F504F53;
