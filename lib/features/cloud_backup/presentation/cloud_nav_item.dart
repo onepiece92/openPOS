@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
@@ -19,13 +18,11 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 String _time(DateTime t) => DateFormat.MMMd().add_jm().format(t);
 
 /// The quiet line under the pinned "Cloud backup" item, from local state
-/// only (the settings box). Null: no line.
-String? cloudNavStatus({
-  required bool purchases,
+/// only (the settings box).
+String cloudNavStatus({
   required bool on,
   required CloudStatusCache cache,
 }) {
-  if (!purchases) return null;
   if (!on) return 'Off';
   final access = cache.access;
   if (access == null) return 'Not set up';
@@ -34,9 +31,9 @@ String? cloudNavStatus({
   return last == null ? 'No cloud backup yet' : 'Last backup ${_time(last)}';
 }
 
-/// "Cloud backup", pinned at the bottom of the side nav in every cloud
-/// build. Building it reads the settings box only: no controller, no
-/// Keychain, no network.
+/// "Cloud backup", pinned at the bottom of the side nav where Cloud
+/// backup exists (iOS cloud build). Building it reads the settings box
+/// only: no controller, no Keychain, no network.
 class CloudNavItem extends ConsumerWidget {
   const CloudNavItem({super.key});
 
@@ -49,8 +46,7 @@ class CloudNavItem extends ConsumerWidget {
     return ValueListenableBuilder(
       valueListenable: cache.listenable(),
       builder: (context, _, __) {
-        final line = cloudNavStatus(
-            purchases: kCloudPurchasesAvailable, on: on, cache: cache);
+        final line = cloudNavStatus(on: on, cache: cache);
         final selected = location == kCloudBackupRoute;
         return ListTile(
           key: const ValueKey('nav-cloud-backup'),
@@ -59,11 +55,9 @@ class CloudNavItem extends ConsumerWidget {
           leading: Icon(Icons.cloud_outlined,
               color: selected ? cs.primary : cs.onSurfaceVariant),
           title: const Text(kCloudSectionTitle),
-          subtitle: line == null
-              ? null
-              : Text(line,
-                  key: const ValueKey('nav-cloud-backup-status'),
-                  style: TextStyle(color: cs.onSurfaceVariant)),
+          subtitle: Text(line,
+              key: const ValueKey('nav-cloud-backup-status'),
+              style: TextStyle(color: cs.onSurfaceVariant)),
           onTap: () {
             Navigator.of(context).pop(); // close the drawer
             context.go(kCloudBackupRoute);

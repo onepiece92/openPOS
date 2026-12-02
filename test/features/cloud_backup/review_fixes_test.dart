@@ -161,8 +161,7 @@ void main() {
       expect(h.store.items[CloudSecrets.masterKey], isNull);
       h.store.items[CloudSecrets.masterKey] =
           await cachedKeyEntry(k.masterKey, userId: 'previous-user');
-      await h.controller.sendCode('shop@example.com');
-      await h.controller.verifyCode('123456');
+      await h.controller.signInWithApple();
       expect(h.controller.stage, CloudStage.locked);
       expect(h.store.items[CloudSecrets.masterKey], isNull);
     });

@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart'
+    show SignInWithAppleButton, SignInWithAppleButtonStyle;
 
-import 'package:pos_app/core/providers/hive_provider.dart' show settingsProvider;
+import 'package:pos_app/core/providers/hive_provider.dart'
+    show settingsProvider;
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
@@ -25,8 +28,7 @@ const kCloudIntro = 'Keep an encrypted copy of your backups off this device. '
 const kCloudNotConfigured = 'Not configured';
 const kCloudNotConfiguredBody =
     'Cloud backup is not set up in this version of the app.';
-const kCloudSendCode = 'Email me a code';
-const kCloudSignIn = 'Sign in';
+const kCloudAppleSignIn = 'Sign in with Apple';
 const kCloudSubscribeBody = 'A subscription is needed to back up to the '
     'cloud. You can cancel at any time in the App Store.';
 const kCloudNoPlans = 'Subscriptions are not available right now.';
@@ -48,8 +50,8 @@ const kCloudSignOut = 'Sign out';
 const kCloudDeleteAccount = 'Delete account';
 const kCloudDeleteTitle = 'Delete your cloud account?';
 const kCloudDeleteBody = 'This deletes your account and every cloud backup, '
-    "for good. Backups on this device are not affected.\n\nWe'll email you a "
-    'new code to confirm it is you.';
+    'for good. Backups on this device are not affected.\n\nYou will confirm '
+    'with Sign in with Apple.';
 const kCloudDeletedNote = 'Your cloud account and cloud backups are deleted. '
     'Deleting the account does not stop the subscription: cancel it in '
     'Settings › your name › Subscriptions.';
@@ -89,11 +91,10 @@ class CloudBackupSection extends ConsumerWidget {
             ]),
             const SizedBox(height: 8),
             ..._body(context, c, restoreZip, sample),
-            if (c.busy) ...[
+            if (c.progress case final progress?) ...[
               const SizedBox(height: 12),
               Semantics(
-                  liveRegion: true,
-                  child: Text(c.progress!, style: tt.bodySmall)),
+                  liveRegion: true, child: Text(progress, style: tt.bodySmall)),
               const SizedBox(height: 4),
               LinearProgressIndicator(value: c.fraction),
             ],
@@ -149,10 +150,8 @@ List<Widget> _body(BuildContext context, CloudController c,
           ),
         muted(kCloudIntro),
         const SizedBox(height: 12),
-        _EmailForm(c: c),
+        _AppleButton(c: c),
       ];
-    case CloudStage.codeSent:
-      return [_CodeForm(c: c)];
     case CloudStage.subscribe:
       return [
         _AccountLine(c: c),
@@ -578,28 +577,18 @@ class _AccountLine extends StatelessWidget {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel')),
           FilledButton(
-            key: const ValueKey('cloud-delete-send-code'),
+            key: const ValueKey('cloud-delete-confirm'),
             style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(ctx).colorScheme.error,
                 foregroundColor: Theme.of(ctx).colorScheme.onError),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Email me a code'),
+            child: const Text(kCloudDeleteAccount),
           ),
         ],
       ),
     );
     if (ok != true) return;
-    await c.startDeleteAccount();
-    if (!c.deletePending || !context.mounted) return;
-    final code = await showDialog<String>(
-      context: context,
-      builder: (ctx) => _CodeDialog(email: c.email ?? ''),
-    );
-    if (code == null || code.trim().isEmpty) {
-      c.cancelDeleteAccount();
-      return;
-    }
-    await c.confirmDeleteAccount(code);
+    await c.deleteAccount();
   }
 
   @override
@@ -608,8 +597,12 @@ class _AccountLine extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text('Signed in as ${c.email ?? ''}',
-              style: tt.bodyMedium, overflow: TextOverflow.ellipsis),
+          child: Text(
+              c.email == null
+                  ? 'Signed in with Apple'
+                  : 'Signed in as ${c.email}',
+              style: tt.bodyMedium,
+              overflow: TextOverflow.ellipsis),
         ),
         PopupMenuButton<String>(
           key: const ValueKey('cloud-account-menu'),
@@ -628,133 +621,38 @@ class _AccountLine extends StatelessWidget {
   }
 }
 
-class _CodeDialog extends StatefulWidget {
-  const _CodeDialog({required this.email});
-  final String email;
-  @override
-  State<_CodeDialog> createState() => _CodeDialogState();
-}
-
-class _CodeDialogState extends State<_CodeDialog> {
-  final _code = TextEditingController();
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Enter the code'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('We sent a code to ${widget.email}.'),
-          TextField(
-            key: const ValueKey('cloud-delete-code'),
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Code'),
-          ),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('cloud-delete-confirm'),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError),
-            onPressed: () => Navigator.pop(context, _code.text),
-            child: const Text('Delete account'),
-          ),
-        ],
-      );
-}
-
-class _EmailForm extends StatefulWidget {
-  const _EmailForm({required this.c});
+/// The one way to sign in: Apple's own button (HIG: black on a light
+/// screen, white on a dark one, 44 points high). Nothing is asked of
+/// Apple or the server until it is tapped.
+class _AppleButton extends StatelessWidget {
+  const _AppleButton({required this.c});
   final CloudController c;
-  @override
-  State<_EmailForm> createState() => _EmailFormState();
-}
 
-class _EmailFormState extends State<_EmailForm> {
-  final _email = TextEditingController();
   @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: !c.busy,
+      label: kCloudAppleSignIn,
+      excludeSemantics: true,
+      child: IgnorePointer(
+        ignoring: c.busy,
+        child: Opacity(
+          opacity: c.busy ? 0.5 : 1,
+          child: SignInWithAppleButton(
+            key: const ValueKey('cloud-apple-sign-in'),
+            text: kCloudAppleSignIn,
+            style: dark
+                ? SignInWithAppleButtonStyle.white
+                : SignInWithAppleButtonStyle.black,
+            onPressed: c.signInWithApple,
+          ),
+        ),
+      ),
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('cloud-email'),
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Email'),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            key: const ValueKey('cloud-send-code'),
-            onPressed: widget.c.busy
-                ? null
-                : () {
-                    final e = _email.text.trim();
-                    if (e.contains('@')) widget.c.sendCode(e);
-                  },
-            child: const Text(kCloudSendCode),
-          ),
-        ],
-      );
-}
-
-class _CodeForm extends StatefulWidget {
-  const _CodeForm({required this.c});
-  final CloudController c;
-  @override
-  State<_CodeForm> createState() => _CodeFormState();
-}
-
-class _CodeFormState extends State<_CodeForm> {
-  final _code = TextEditingController();
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('We sent a 6-digit code to ${widget.c.pendingEmail}.'),
-          TextField(
-            key: const ValueKey('cloud-code'),
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            decoration: const InputDecoration(labelText: 'Code'),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            key: const ValueKey('cloud-verify'),
-            onPressed:
-                widget.c.busy ? null : () => widget.c.verifyCode(_code.text),
-            child: const Text(kCloudSignIn),
-          ),
-          TextButton(
-            onPressed: widget.c.changeEmail,
-            child: const Text('Use another email'),
-          ),
-        ],
-      );
 }
 
 class _Plans extends StatefulWidget {

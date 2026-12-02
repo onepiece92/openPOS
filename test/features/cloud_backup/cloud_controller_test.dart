@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -65,10 +66,12 @@ class Harness {
       schemaVersion: 16,
       keys: const KeyManager(),
       kdfParams: KdfParams.testing,
+      apple: apple,
     );
   }
 
   final FakeSupabase server;
+  final apple = FakeAppleSignIn();
   final uploadState = CloudUploadState();
   final store = MemorySecureStore();
   final billing = FakeBilling();
@@ -198,15 +201,16 @@ void main() {
   });
 
   test(
-      'whole flow: code, subscribe, passphrase, back up, list, restore '
-      '(bytes identical), sign out erases', () async {
+      'whole flow: Sign in with Apple, subscribe, passphrase, back up, '
+      'list, restore (bytes identical), sign out erases', () async {
     h = Harness(access: 'none');
     await h.controller.start();
-    await h.controller.sendCode(' Shop@Example.com ');
-    expect(h.controller.stage, CloudStage.codeSent);
-    expect(h.server.sentCodes, ['shop@example.com']);
-
-    await h.controller.verifyCode('123456');
+    expect(h.server.count, 0, reason: 'nothing before the tap');
+    await h.controller.signInWithApple();
+    expect(h.apple.shown, 1);
+    expect(h.server.paths.first, 'POST /auth/v1/token');
+    expect(h.server.appleSignIns.single['provider'], 'apple');
+    expect(h.controller.email, '$kFakeAppleSub@privaterelay.appleid.com');
     expect(h.controller.stage, CloudStage.subscribe);
     await h.controller.loadPlans();
     expect(
@@ -276,30 +280,148 @@ void main() {
     expect(h.controller.stage, CloudStage.setPassphrase);
   });
 
-  test(
-      'delete account: a fresh code first, then the server erases and so '
-      'does this device', () async {
-    h = Harness();
-    final k = await h.envelopeOnServer();
-    await h.signedInWithKey(k.masterKey);
-    await h.controller.start();
-    await h.controller.backUpNow();
-    expect(h.server.backups, hasLength(1));
+  group('Sign in with Apple', () {
+    test('closing the Apple sheet: no error, no request, still signed out',
+        () async {
+      h = Harness();
+      await h.controller.start();
+      h.apple.cancel();
+      await h.controller.signInWithApple();
+      expect(h.apple.shown, 1);
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, isNull);
+      expect(h.controller.busy, isFalse);
+      expect(h.server.count, 0);
+      expect(h.store.items, isEmpty);
+    });
 
-    await h.controller.startDeleteAccount();
-    expect(h.controller.deletePending, isTrue);
-    expect(h.server.sentCodes.last, 'shop@example.com');
+    test('a second tap while signing in does nothing', () async {
+      h = Harness();
+      await h.controller.start();
+      h.apple.hold = Completer<void>();
+      final first = h.controller.signInWithApple();
+      await settle();
+      expect(h.controller.busy, isTrue);
+      await h.controller.signInWithApple();
+      expect(h.apple.shown, 1);
+      h.apple.hold!.complete();
+      await first;
+      expect(h.controller.busy, isFalse);
+      expect(h.server.appleSignIns, hasLength(1));
+    });
 
-    await h.controller.confirmDeleteAccount('000000');
-    expect(h.server.deleted, isFalse, reason: 'a wrong code deletes nothing');
-    expect(h.controller.error, isNotNull);
+    test('Apple fails: a short message, still signed out', () async {
+      h = Harness();
+      await h.controller.start();
+      h.apple.fail();
+      await h.controller.signInWithApple();
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, kCloudAppleFailed);
+      expect(h.server.count, 0);
+    });
 
-    await h.controller.confirmDeleteAccount('123456');
-    expect(h.server.deleted, isTrue);
-    expect(h.server.backups, isEmpty);
-    expect(h.store.items, isEmpty);
-    expect(h.controller.accountDeleted, isTrue);
-    expect(h.controller.stage, CloudStage.signedOut);
+    test('offline after the sheet: the usual offline message', () async {
+      h = Harness();
+      await h.controller.start();
+      h.server.offline = true;
+      await h.controller.signInWithApple();
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, kCloudOffline);
+      expect(h.store.items.containsKey(CloudSecrets.session), isFalse);
+    });
+
+    test(
+        'the same Apple ID on a new device: same account, and a key cached '
+        'for it is kept; another Apple ID drops it', () async {
+      h = Harness();
+      final k = await h.envelopeOnServer();
+      await h.controller.start();
+      // This device has the key from an earlier sign-in to this account.
+      h.store.items[CloudSecrets.masterKey] =
+          await cachedKeyEntry(k.masterKey, userId: kFakeUserId);
+      await h.controller.signInWithApple();
+      expect(h.api.userId, kFakeUserId);
+      expect(h.controller.stage, CloudStage.ready, reason: 'key kept');
+
+      await h.controller.signOut();
+      h.store.items[CloudSecrets.masterKey] =
+          await cachedKeyEntry(k.masterKey, userId: kFakeUserId);
+      h.apple.sub = '000777.another.0001';
+      await h.controller.signInWithApple();
+      expect(h.api.userId, isNot(kFakeUserId));
+      expect(h.store.items[CloudSecrets.masterKey], isNull,
+          reason: "another account's key never stays");
+    });
+  });
+
+  group('delete account', () {
+    Future<void> ready() async {
+      h = Harness();
+      final k = await h.envelopeOnServer();
+      await h.signedInWithKey(k.masterKey);
+      await h.controller.start();
+      await h.controller.backUpNow();
+      expect(h.server.backups, hasLength(1));
+    }
+
+    test(
+        'Sign in with Apple again, then the server erases (with the Apple '
+        'code) and so does this device', () async {
+      await ready();
+      await h.controller.deleteAccount();
+      expect(h.apple.shown, 1);
+      expect(h.server.deleteBodies.single,
+          {'apple_authorization_code': 'apple-code-1'});
+      expect(h.server.deleted, isTrue);
+      expect(h.server.backups, isEmpty);
+      expect(h.store.items, isEmpty);
+      expect(h.controller.accountDeleted, isTrue);
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, isNull);
+    });
+
+    test(
+        'Apple sheet closed: still sent, without a code; refused when the '
+        'sign-in is old, accepted when it is recent', () async {
+      await ready();
+      h.apple.cancel();
+      await h.controller.deleteAccount();
+      expect(h.server.deleteBodies.single, isEmpty);
+      expect(h.server.deleted, isFalse);
+      expect(h.controller.error, kCloudDeleteNeedsSignIn);
+      expect(h.controller.stage, CloudStage.ready);
+
+      // Signed in a minute ago: the server takes it without the code.
+      h.apple.next = null;
+      await h.controller.signOut();
+      await h.controller.signInWithApple();
+      h.apple.cancel();
+      await h.controller.deleteAccount();
+      expect(h.server.deleteBodies.last, isEmpty);
+      expect(h.server.deleted, isTrue);
+      expect(h.controller.accountDeleted, isTrue);
+    });
+
+    test('Apple fails: nothing is deleted, a short message', () async {
+      await ready();
+      h.apple.fail();
+      await h.controller.deleteAccount();
+      expect(h.server.deleteBodies, isEmpty);
+      expect(h.server.deleted, isFalse);
+      expect(h.controller.error, kCloudAppleFailed);
+    });
+
+    test('a different Apple ID: nothing deleted, signed out', () async {
+      await ready();
+      h.apple.sub = '000777.another.0001';
+      await h.controller.deleteAccount();
+      expect(h.server.deleteBodies, isEmpty);
+      expect(h.server.deleted, isFalse);
+      expect(h.server.backups, hasLength(1));
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, kCloudOtherAppleId);
+      expect(h.store.items, isEmpty);
+    });
   });
 
   test('eraseCloudLocalState: Keychain items and the work folder go', () async {

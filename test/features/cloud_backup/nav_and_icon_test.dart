@@ -123,14 +123,28 @@ void main() {
       expect(find.text('Off'), findsOneWidget, reason: 'quiet status line');
     });
 
-    testWidgets('shown in the Android cloud build too, with no line',
-        (tester) async {
+    testWidgets(
+        'Android cloud build: no item and no route (no sign-in there yet); '
+        'nothing created, nothing requested', (tester) async {
       debugCloudPlatform = 'android';
+      await setFeature(true); // stored on: still nothing cloud
+      expect(cloudBackupNavFooter(), isNull);
+      expect(cloudBackupRoutes(), isEmpty);
       await pumpApp(tester);
       await openDrawer(tester);
-      expect(item, findsOneWidget);
-      expect(
-          find.byKey(const ValueKey('nav-cloud-backup-status')), findsNothing);
+      expect(item, findsNothing);
+      expect(server.count + billing.loads + store.reads, 0);
+      expect(debugCloudControllersCreated, 0);
+    });
+
+    testWidgets('macOS (or any non-iOS) cloud build: no item and no route',
+        (tester) async {
+      debugCloudPlatform = 'macos';
+      expect(cloudBackupNavFooter(), isNull);
+      expect(cloudBackupRoutes(), isEmpty);
+      await pumpApp(tester);
+      await openDrawer(tester);
+      expect(item, findsNothing);
     });
 
     testWidgets('offline build: no item and no route', (tester) async {
@@ -144,9 +158,7 @@ void main() {
 
     test('the status line, from local state only', () async {
       final cache = CloudStatusCache(settings);
-      String? line({bool p = true, bool on = true}) =>
-          cloudNavStatus(purchases: p, on: on, cache: cache);
-      expect(line(p: false), isNull);
+      String line({bool on = true}) => cloudNavStatus(on: on, cache: cache);
       expect(line(on: false), 'Off');
       expect(line(), 'Not set up');
       await cache.setAccess('read');
@@ -192,7 +204,7 @@ void main() {
       await pumpUntil(
           tester,
           () => find
-              .byKey(const ValueKey('cloud-send-code'))
+              .byKey(const ValueKey('cloud-apple-sign-in'))
               .evaluate()
               .isNotEmpty);
       expect((settings.get(kFeaturesKey) as Map)['cloudBackup'], isTrue);
@@ -209,20 +221,6 @@ void main() {
               .evaluate()
               .isNotEmpty);
       expect(find.byKey(const ValueKey('cloud-turn-on')), findsNothing);
-    });
-
-    testWidgets(
-        'Android cloud build: the coming-soon note and Back up everything; '
-        'no sign-in, no store, no request', (tester) async {
-      debugCloudPlatform = 'android';
-      await setFeature(true); // stored on: still nothing cloud
-      await pumpApp(tester, at: kCloudBackupRoute);
-      expect(find.text(kCloudAndroidBody), findsOneWidget);
-      expect(find.text('Back up everything'), findsOneWidget);
-      expect(find.byKey(const ValueKey('cloud-send-code')), findsNothing);
-      expect(find.byKey(const ValueKey('cloud-see-price')), findsNothing);
-      expect(server.count + billing.loads + store.reads, 0);
-      expect(debugCloudControllersCreated, 0);
     });
   });
 

@@ -40,6 +40,7 @@ void main() {
       'package:bip39_mnemonic/',
       'package:in_app_purchase',
       'package:supabase',
+      'package:sign_in_with_apple',
     ];
     final bad = <String>[];
     for (final f in dartFiles) {

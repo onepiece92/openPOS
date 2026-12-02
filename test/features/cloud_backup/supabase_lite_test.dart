@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
@@ -22,6 +23,11 @@ void main() {
   late DateTime now;
   SupabaseLite client() => SupabaseLite(
       config: kFakeConfig, client: server.client, store: store, now: () => now);
+  Future<CloudSession> signIn(SupabaseLite c, {String sub = kFakeAppleSub}) {
+    final raw = newRawNonce();
+    return c.signInWithApple(
+        idToken: fakeAppleIdToken(raw, sub: sub), rawNonce: raw);
+  }
 
   setUp(() {
     server = FakeSupabase();
@@ -30,46 +36,79 @@ void main() {
   });
 
   group('auth', () {
-    test('email code: sends, verifies, saves the session in the store only',
-        () async {
+    test(
+        'Sign in with Apple: one id_token request with the raw nonce; the '
+        'session is saved in the store only', () async {
       final c = client();
-      await c.sendCode('shop@example.com');
-      expect(server.sentCodes, ['shop@example.com']);
-      expect(server.requests.single.url.toString(), '$kFakeUrl/auth/v1/otp');
-      expect(jsonDecode((server.requests.single as http.Request).body),
-          {'email': 'shop@example.com', 'create_user': true});
-
-      final s = await c.verifyCode('shop@example.com', '123456');
+      final raw = newRawNonce();
+      final token = fakeAppleIdToken(raw);
+      final s = await c.signInWithApple(idToken: token, rawNonce: raw);
+      final r = server.requests.single as http.Request;
+      expect(r.method, 'POST');
+      expect(r.url.toString(), '$kFakeUrl/auth/v1/token?grant_type=id_token');
+      expect(r.headers['apikey'], 'anon-key');
+      expect(r.headers['Authorization'], isNull);
+      expect(jsonDecode(r.body),
+          {'provider': 'apple', 'id_token': token, 'nonce': raw});
       expect(s.userId, kFakeUserId);
-      expect(s.email, 'shop@example.com');
+      expect(s.email, '$kFakeAppleSub@privaterelay.appleid.com');
+      expect(s.expiresAt, now.add(const Duration(hours: 1)));
       final saved = jsonDecode(store.items[CloudSecrets.session]!) as Map;
       expect(saved['refresh_token'], s.refreshToken);
-      expect(s.expiresAt, now.add(const Duration(hours: 1)));
+      expect(saved['user_id'], kFakeUserId);
+      // Only the Supabase session: no Apple token, code or nonce.
+      expect(store.items.keys, [CloudSecrets.session]);
+      expect(store.items.values.join(), isNot(contains(token)));
+      expect(store.items.values.join(), isNot(contains(raw)));
 
       final again = SupabaseLite(
           config: kFakeConfig, client: server.client, store: store);
       expect((await again.loadSession())!.accessToken, s.accessToken);
     });
 
-    test('a wrong code is refused with a plain message', () async {
+    test(
+        'the same Apple ID on a second device is the same account (the key '
+        'is bound to it); another Apple ID is another account', () async {
+      final first = await signIn(client());
+      final secondDevice = SupabaseLite(
+          config: kFakeConfig,
+          client: server.client,
+          store: MemorySecureStore());
+      final second = await signIn(secondDevice);
+      expect(second.userId, first.userId);
+      final other = await signIn(client(), sub: '000999.ffff.0001');
+      expect(other.userId, isNot(first.userId));
+    });
+
+    test('a refused ID token is a plain error and saves nothing', () async {
       final c = client();
       await expectLater(
-          c.verifyCode('shop@example.com', '000000'),
+          c.signInWithApple(
+              idToken: fakeAppleIdToken('one nonce'), rawNonce: 'another'),
           throwsA(isA<CloudApiException>()
-              .having((e) => e.status, 'status', 403)
-              .having((e) => e.message, 'message',
-                  'Token has expired or is invalid')));
+              .having((e) => e.status, 'status', 400)
+              .having((e) => e.message, 'message', 'Bad ID token')));
       expect(store.items, isEmpty);
+      expect(c.session, isNull);
+    });
+
+    test('nonce: 43 url-safe characters, new each time; SHA-256 in hex',
+        () async {
+      final a = newRawNonce(), b = newRawNonce();
+      expect(a, matches(RegExp(r'^[A-Za-z0-9_-]{43}$')));
+      expect(a, isNot(b));
+      expect(await sha256Hex('abc'),
+          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     });
 
     test('a token about to expire is refreshed before the call', () async {
       final c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
       now = now.add(const Duration(minutes: 59, seconds: 30));
       expect(await c.myAccess(), CloudAccess.upload);
       expect(server.refreshes, 1);
       expect(server.paths, [
-        'POST /auth/v1/verify',
+        'POST /auth/v1/token',
         'POST /auth/v1/token',
         'POST /rest/v1/rpc/my_access',
       ]);
@@ -79,7 +118,7 @@ void main() {
 
     test('a 401 refreshes once and retries', () async {
       final c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
       server.expireNextToken = true;
       expect(await c.myAccess(), CloudAccess.upload);
       expect(server.refreshes, 1);
@@ -88,7 +127,7 @@ void main() {
 
     test('a revoked refresh token signs out', () async {
       final c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
       server.serverSession(); // signed in elsewhere: this refresh token is dead
       now = now.add(const Duration(hours: 2));
       await expectLater(c.myAccess(), throwsA(isA<CloudApiException>()));
@@ -98,7 +137,7 @@ void main() {
 
     test('sign out revokes on the server and forgets locally', () async {
       final c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
       await c.signOut();
       expect(server.paths.last, 'POST /auth/v1/logout');
       expect(store.items, isEmpty);
@@ -117,7 +156,7 @@ void main() {
     late SupabaseLite c;
     setUp(() async {
       c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
     });
 
     test('Edge Functions carry the JWT and the anon key', () async {
@@ -148,7 +187,7 @@ void main() {
     });
 
     test('reauth_required is not retried with a refresh', () async {
-      await c.sendCode('shop@example.com'); // the sign-in is no longer fresh
+      server.staleSignIn(); // the sign-in is no longer fresh
       await expectLater(
           c.invoke('delete-account'),
           throwsA(isA<CloudApiException>()
@@ -318,7 +357,7 @@ void main() {
 
     test('against the fake project: the object lands at its path', () async {
       final c = client();
-      await c.verifyCode('shop@example.com', '123456');
+      await signIn(c);
       final bytes = Uint8List.fromList(List.generate(2500, (i) => i % 7));
       final f = File('${dir.path}/w.opcb')..writeAsBytesSync(bytes);
       await TusUploader(

@@ -11,6 +11,7 @@ import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/crypto/passphrase_strength.dart';
+import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
@@ -27,9 +28,6 @@ enum CloudStage {
   /// Reading the saved sign-in (no network yet).
   starting,
   signedOut,
-
-  /// A sign-in code was emailed to [CloudController.pendingEmail].
-  codeSent,
 
   /// Asking the server what this account may do.
   loading,
@@ -56,6 +54,19 @@ const kCloudOffline =
 const kCloudPurchaseUnconfirmed =
     "We couldn't confirm the purchase yet. Try Restore purchases.";
 const kCloudNeedsSubscription = 'An active subscription is needed to back up.';
+
+/// Sign in with Apple did not finish (not a cancel).
+const kCloudAppleFailed =
+    "Couldn't sign in with Apple. Check the connection and try again.";
+
+/// Delete account: the server wants a recent sign-in and the Apple sheet
+/// was closed.
+const kCloudDeleteNeedsSignIn =
+    'For safety, sign in with Apple again, then delete.';
+
+/// Delete account: the Apple sheet signed in to a different account.
+const kCloudOtherAppleId = 'That Apple ID is not the one this cloud account '
+    'uses. Sign in again with the right one.';
 
 /// "Back up now" while the sample shop is loaded: practice data is never
 /// uploaded.
@@ -132,6 +143,7 @@ class CloudController extends ChangeNotifier {
     this.deviceLabel = 'iPhone or iPad',
     this.maxBackupBytes = kCloudMaxBackupBytes,
     bool Function()? isSampleShop,
+    this.apple = const PluginAppleSignIn(),
   })  : isSampleShop = isSampleShop ?? _never,
         keys = keys ?? const KeyManager(kdf: IsolateKdf()),
         uploadState = uploadState ?? CloudUploadState() {
@@ -140,6 +152,10 @@ class CloudController extends ChangeNotifier {
 
   final SupabaseLite api;
   final CloudSecureStore store;
+
+  /// The system Sign in with Apple sheet (faked in tests). Shown only
+  /// when the user taps Sign in with Apple or confirms Delete account.
+  final AppleSignIn apple;
 
   /// Store purchases and verify-purchase (shared with the app-start check).
   final CloudPurchaseSync sync;
@@ -198,24 +214,23 @@ class CloudController extends ChangeNotifier {
   /// [status] to remember it).
   bool _history = false;
   List<Plan>? plans;
-  String? pendingEmail;
   String? error;
 
   /// What a long task is doing ("Encrypting", "Uploading"…) and how far.
   String? progress;
   double? fraction;
-  bool get busy => progress != null;
+  bool get busy => progress != null || signingIn;
+
+  /// Sign in with Apple is under way (the sheet, then the server).
+  bool signingIn = false;
 
   /// Set after the account was deleted, for the one-time note.
   bool accountDeleted = false;
 
-  /// Delete account: a fresh code was sent and is awaited.
-  bool deletePending = false;
-
   late final StreamSubscription<VerifyResult> _syncSub;
   bool _disposed = false;
 
-  String? get email => api.email ?? pendingEmail;
+  String? get email => api.email;
   bool get isUnlocked => _mk != null;
 
   /// Always set: without a [device] (tests) one for this controller.
@@ -274,21 +289,16 @@ class CloudController extends ChangeNotifier {
 
   // ── sign in ───────────────────────────────────────────────────────────
 
-  Future<void> sendCode(String email) async {
-    final e = email.trim().toLowerCase();
-    await _guard(() async {
-      await api.sendCode(e);
-      pendingEmail = e;
-      _set(CloudStage.codeSent);
-    });
-  }
-
-  Future<void> verifyCode(String code) async {
-    final e = pendingEmail;
-    if (e == null) return;
-    await _guard(() async {
+  /// Shows the Apple sheet, then signs in to Cloud backup with its ID
+  /// token. Closing the sheet is not an error: nothing is shown.
+  Future<void> signInWithApple() async {
+    if (busy) return;
+    await _signingIn(() async {
+      final cred = await _appleSheet();
+      if (cred == null) return;
       await markKeychainOwned();
-      final s = await api.verifyCode(e, code.trim());
+      final s = await api.signInWithApple(
+          idToken: cred.identityToken, rawNonce: cred.rawNonce);
       // A key cached for another account is dropped here.
       await _loadCachedKey(s.userId);
       await refresh();
@@ -298,9 +308,26 @@ class CloudController extends ChangeNotifier {
     });
   }
 
-  void changeEmail() {
-    pendingEmail = null;
-    _set(CloudStage.signedOut);
+  /// The Apple sheet's answer, or null when the user closed it.
+  Future<AppleCredential?> _appleSheet() async {
+    try {
+      return await apple.signIn();
+    } on AppleSignInCancelled {
+      return null;
+    }
+  }
+
+  /// [_guard] with [signingIn] set throughout: from the Apple sheet until
+  /// the server has answered, a second tap does nothing.
+  Future<void> _signingIn(Future<void> Function() task) async {
+    signingIn = true;
+    _notify();
+    try {
+      await _guard(task);
+    } finally {
+      signingIn = false;
+      _notify();
+    }
   }
 
   /// Decides which step the signed-in user is on.
@@ -355,7 +382,7 @@ class CloudController extends ChangeNotifier {
   /// app-start check).
   Future<void> _onVerified(VerifyResult r) async {
     if (r.ok) {
-      if (stage != CloudStage.signedOut && stage != CloudStage.codeSent) {
+      if (stage != CloudStage.signedOut) {
         await refresh();
       }
       return;
@@ -695,6 +722,9 @@ class CloudController extends ChangeNotifier {
       error = e.message;
     } on UploadException catch (e) {
       error = e.message;
+    } on AppleSignInFailed catch (e) {
+      error = kCloudAppleFailed;
+      debugPrint('Cloud backup: Apple sign-in ${e.code}');
     } on SocketException {
       error = kCloudOffline;
     } catch (e) {
@@ -716,38 +746,51 @@ class CloudController extends ChangeNotifier {
     _set(CloudStage.signedOut);
   }
 
-  /// Delete account, step 1: the server needs a sign-in from the last 10
-  /// minutes, so a fresh code is emailed first.
-  Future<void> startDeleteAccount() async {
-    final e = api.email;
-    if (e == null) return;
-    await _guard(() async {
-      await api.sendCode(e);
-      deletePending = true;
-    });
-  }
-
-  void cancelDeleteAccount() {
-    deletePending = false;
-    _notify();
-  }
-
-  /// Delete account, step 2: sign in again with the code, then erase the
-  /// account and every cloud backup on the server, then this device's
-  /// cloud sign-in and key. The store subscription is not cancelled by
-  /// this (the UI says how to cancel it).
-  Future<void> confirmDeleteAccount(String code) async {
-    final e = api.email;
-    if (e == null) return;
-    await _guard(() async {
-      await api.verifyCode(e, code.trim());
-      await api.invoke('delete-account');
+  /// Delete account (after the user confirmed): Sign in with Apple once
+  /// more, which gives the server the recent sign-in it requires and a
+  /// one-time Apple code it uses to revoke this app's Apple tokens (App
+  /// Review 5.1.1(v)). Then the account and every cloud backup are erased
+  /// on the server, and this device's cloud sign-in and key. The store
+  /// subscription is not cancelled by this (the UI says how to cancel it).
+  ///
+  /// The user closed the Apple sheet: the deletion is still sent, without
+  /// the code (Apple's tokens are then not revoked by us). The server
+  /// accepts it only when the last sign-in is under 10 minutes old; else
+  /// [kCloudDeleteNeedsSignIn].
+  Future<void> deleteAccount() async {
+    final uid = api.userId;
+    if (uid == null || busy) return;
+    var otherAccount = false;
+    await _signingIn(() async {
+      final cred = await _appleSheet();
+      if (cred != null) {
+        final s = await api.signInWithApple(
+            idToken: cred.identityToken, rawNonce: cred.rawNonce);
+        if (s.userId != uid) {
+          // Never delete an account the user did not mean: this sign-in
+          // is ended and nothing is deleted.
+          otherAccount = true;
+          await api.signOut();
+          await _eraseLocal();
+          return;
+        }
+      }
+      try {
+        await api.invoke('delete-account', {
+          if (cred != null) 'apple_authorization_code': cred.authorizationCode,
+        });
+      } on CloudApiException catch (e) {
+        if (e.code == 'reauth_required') {
+          throw CloudApiException(e.status, e.code, kCloudDeleteNeedsSignIn);
+        }
+        rethrow;
+      }
       api.forget();
       await _eraseLocal();
-      deletePending = false;
       accountDeleted = true;
       _set(CloudStage.signedOut);
     });
+    if (otherAccount) _set(CloudStage.signedOut, err: kCloudOtherAppleId);
   }
 
   Future<void> _eraseLocal() async {
@@ -756,7 +799,6 @@ class CloudController extends ChangeNotifier {
     envelope = null;
     access = CloudAccess.none;
     backups = const [];
-    pendingEmail = null;
     _mkCheck = null;
     _history = false;
     await eraseCloudLocalState(store: store, workDir: workDir);

@@ -17,7 +17,6 @@ String cloudRowSubtitle(CloudController c) {
     case CloudStage.loading:
       return 'Checking…';
     case CloudStage.signedOut:
-    case CloudStage.codeSent:
       return 'Not signed in';
     case CloudStage.unreachable:
       return "Couldn't reach Cloud backup";

@@ -3,18 +3,34 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
+import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart'
     show keyCheckOf;
+import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 
 const kFakeUrl = 'https://ref.supabase.co';
 const kFakeConfig = CloudConfig(supabaseUrl: kFakeUrl, anonKey: 'anon-key');
 const kFakeUserId = '11111111-2222-3333-4444-555555555555';
+
+/// The Apple ID (its stable `sub`) the fake user signs in with.
+const kFakeAppleSub = '000123.abcdef0123456789.0042';
+
+/// A fake Apple identity token: the Apple ID and the hex SHA-256 of the
+/// nonce, as Apple embeds it. Not a JWT; [FakeSupabase] reads it.
+String fakeAppleIdToken(String rawNonce, {String sub = kFakeAppleSub}) =>
+    'apple-id-token|$sub|${fakeSha256Hex(rawNonce)}';
+
+String fakeSha256Hex(String s) => const DartSha256()
+    .hashSync(utf8.encode(s))
+    .bytes
+    .map((b) => b.toRadixString(16).padLeft(2, '0'))
+    .join();
 
 /// An in-memory stand-in for the Supabase project, speaking the same HTTP
 /// as the real one for every call Cloud backup makes. No socket is opened:
@@ -28,8 +44,16 @@ class FakeSupabase {
   final backups = <Map<String, dynamic>>[];
   final objects = <String, Uint8List>{};
   final requests = <http.BaseRequest>[];
-  final sentCodes = <String>[];
-  String code = '123456';
+
+  /// Apple ID (`sub`) -> user id: GoTrue's identities table. The fake
+  /// user's Apple ID is [kFakeUserId]; any other one gets a new user.
+  final appleUsers = <String, String>{kFakeAppleSub: kFakeUserId};
+
+  /// Every id_token sign-in body, in order.
+  final appleSignIns = <Map<String, dynamic>>[];
+
+  /// Every delete-account body, in order.
+  final deleteBodies = <Map<String, dynamic>>[];
   int tokenSerial = 0;
   int refreshes = 0;
   int verifyPurchases = 0;
@@ -74,8 +98,11 @@ class FakeSupabase {
   /// client must refresh).
   bool expireNextToken = false;
 
-  /// delete-account needs a sign-in after the last code was sent for it.
+  /// delete-account needs a recent sign-in.
   bool _freshSignIn = false;
+
+  /// The last sign-in is too old for delete-account (over 10 minutes).
+  void staleSignIn() => _freshSignIn = false;
   String? _validToken;
   String? _refreshToken;
   final _tus = <String, BytesBuilder>{};
@@ -97,7 +124,8 @@ class FakeSupabase {
   http.Response _err(int status, String code, String message) =>
       _json({'error': code, 'message': message}, status);
 
-  Map<String, dynamic> _session() {
+  Map<String, dynamic> _session(
+      [String userId = kFakeUserId, String email = 'shop@example.com']) {
     tokenSerial++;
     _validToken = 'access-$tokenSerial';
     _refreshToken = 'refresh-$tokenSerial';
@@ -106,7 +134,7 @@ class FakeSupabase {
       'refresh_token': _refreshToken,
       'token_type': 'bearer',
       'expires_in': 3600,
-      'user': {'id': kFakeUserId, 'email': 'shop@example.com'},
+      'user': {'id': userId, 'email': email},
     };
   }
 
@@ -124,20 +152,30 @@ class FakeSupabase {
         : Map<String, dynamic>.from(jsonDecode(r.body) as Map);
 
     // ── auth (no user token needed) ──
-    if (path == '/auth/v1/otp') {
-      sentCodes.add(body()['email'] as String);
-      _freshSignIn = false;
-      return _json({});
-    }
-    if (path == '/auth/v1/verify') {
-      if (body()['token'] != code) {
+    if (path == '/auth/v1/token' &&
+        r.url.queryParameters['grant_type'] == 'id_token') {
+      // GoTrue's native sign-in: the token's nonce must be the SHA-256 of
+      // the raw nonce sent with it; the Apple ID picks the user.
+      final b = body();
+      appleSignIns.add(b);
+      final parts = '${b['id_token']}'.split('|');
+      if (b['provider'] != 'apple' ||
+          parts.length != 3 ||
+          parts[0] != 'apple-id-token' ||
+          parts[2] != fakeSha256Hex('${b['nonce']}')) {
         return _json({
-          'error_code': 'otp_expired',
-          'msg': 'Token has expired or is invalid'
-        }, 403);
+          'error_code': 'bad_jwt',
+          'msg': 'Bad ID token',
+        }, 400);
       }
+      final sub = parts[1];
+      final id = appleUsers.putIfAbsent(
+          sub,
+          () =>
+              '99999999-0000-4000-8000-${'${appleUsers.length}'.padLeft(12, '0')}');
       _freshSignIn = true;
-      return _json(_session());
+      deleted = false;
+      return _json(_session(id, '$sub@privaterelay.appleid.com'));
     }
     if (path == '/auth/v1/token') {
       if (body()['refresh_token'] != _refreshToken) {
@@ -385,9 +423,10 @@ class FakeSupabase {
           access = 'upload';
           return _json({'state': 'active', 'access': 'upload'});
         case 'delete-account':
+          deleteBodies.add(body());
           if (!_freshSignIn) {
             return _err(401, 'reauth_required',
-                'For safety, sign in again with a new code, then delete.');
+                'For safety, sign in again, then delete.');
           }
           deleted = true;
           envelope = null;
@@ -507,3 +546,34 @@ Future<String> cachedKeyEntry(Uint8List mk,
 Uint8List? cachedKeyOf(String? entry) => entry == null
     ? null
     : base64.decode((jsonDecode(entry) as Map)['mk'] as String);
+
+/// The Sign in with Apple sheet without a sheet: answers with a fake
+/// identity token for [sub], or as if the user closed it, or failed.
+class FakeAppleSignIn extends AppleSignIn {
+  FakeAppleSignIn();
+
+  /// What the next sheets do: null succeeds.
+  Exception? next;
+  String sub = kFakeAppleSub;
+  int shown = 0;
+  int _codes = 0;
+
+  void cancel() => next = const AppleSignInCancelled();
+  void fail() => next = const AppleSignInFailed('failed');
+
+  /// While set, the sheet stays up until it completes.
+  Completer<void>? hold;
+
+  @override
+  Future<AppleCredential> signIn() async {
+    shown++;
+    await hold?.future;
+    final e = next;
+    if (e != null) throw e;
+    final raw = newRawNonce();
+    return AppleCredential(
+        identityToken: fakeAppleIdToken(raw, sub: sub),
+        authorizationCode: 'apple-code-${++_codes}',
+        rawNonce: raw);
+  }
+}

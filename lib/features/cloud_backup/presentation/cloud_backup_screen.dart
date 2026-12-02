@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
-import 'package:pos_app/core/utils/share_origin.dart';
-import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/presentation/backup_screen.dart'
     show confirmAndRestoreBackup;
 import 'package:pos_app/features/cloud_backup/data/models.dart';
@@ -15,9 +12,6 @@ import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 /// Route of the Cloud backup screen (the pinned side-nav item).
 const kCloudBackupRoute = '/cloud-backup';
 
-const kCloudAndroidBody = 'Cloud backup is coming to Android. Your automatic '
-    'backups on this phone keep working; you can save a full backup file '
-    'anytime.';
 const kCloudTurnOnTitle = 'Turn on Cloud backup';
 const kCloudTurnOnBody = 'Cloud backup keeps an encrypted copy of your shop '
     'off this device, so you can restore it on a new phone. It is optional '
@@ -26,8 +20,8 @@ const kCloudTurnOnBody = 'Cloud backup keeps an encrypted copy of your shop '
 const kCloudSeePrice = 'See price';
 const kCloudTurnOn = 'Turn on';
 
-/// The Cloud backup screen: on iOS the feature itself (or how to turn it
-/// on), on Android a plain note with the full-backup button. Opening it
+/// The Cloud backup screen: the feature itself, or how to turn it on.
+/// Only routed where Cloud backup exists (iOS cloud build). Opening it
 /// starts nothing: no request, no store lookup, until the user taps.
 class CloudBackupScreen extends ConsumerWidget {
   const CloudBackupScreen({super.key});
@@ -35,9 +29,7 @@ class CloudBackupScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final Widget body;
-    if (!kCloudPurchasesAvailable) {
-      body = const _AndroidNote();
-    } else if (!ref.watch(featureOnProvider(Feature.cloudBackup))) {
+    if (!ref.watch(featureOnProvider(Feature.cloudBackup))) {
       body = const _TurnOn();
     } else {
       body = CloudBackupSection(
@@ -49,50 +41,6 @@ class CloudBackupScreen extends ConsumerWidget {
       body: ListView(padding: const EdgeInsets.all(16), children: [body]),
     );
   }
-}
-
-class _AndroidNote extends ConsumerStatefulWidget {
-  const _AndroidNote();
-  @override
-  ConsumerState<_AndroidNote> createState() => _AndroidNoteState();
-}
-
-class _AndroidNoteState extends ConsumerState<_AndroidNote> {
-  bool _busy = false;
-
-  Future<void> _backUp(Rect origin) async {
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(snapshotCoordinatorProvider)
-          .createAndShare(shareOrigin: origin);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Backup failed: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-        key: const ValueKey('cloud-android-note'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(kCloudAndroidBody, style: Theme.of(context).textTheme.bodyLarge),
-          const SizedBox(height: 16),
-          Builder(
-            builder: (b) => FilledButton.icon(
-              key: const ValueKey('cloud-android-back-up'),
-              icon: const Icon(Icons.archive_outlined),
-              onPressed: _busy ? null : () => _backUp(shareOriginFor(b)),
-              label: const Text('Back up everything'),
-            ),
-          ),
-        ],
-      );
 }
 
 class _TurnOn extends ConsumerStatefulWidget {

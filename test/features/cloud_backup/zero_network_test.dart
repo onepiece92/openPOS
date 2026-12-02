@@ -60,7 +60,13 @@ void main() {
   Iterable<String> cloudChannels() => platformChannels.where((c) =>
       c.contains('cloud_keychain') ||
       c.contains('cloud_background') ||
-      c.contains('in_app_purchase'));
+      c.contains('in_app_purchase') ||
+      c.contains('sign_in_with_apple'));
+
+  /// The Sign in with Apple plugin's channel only (never touched before
+  /// the user taps the button).
+  Iterable<String> appleChannels() =>
+      platformChannels.where((c) => c.contains('sign_in_with_apple'));
 
   setUp(() {
     docs = Directory.systemTemp.createTempSync('pos_zero_net_');
@@ -292,8 +298,8 @@ void main() {
   });
 
   testWidgets(
-      'cloud build, Android, Cloud backup stored ON: no Features row, no UI, '
-      'zero requests', (tester) async {
+      'cloud build, Android, Cloud backup stored ON: no Features row, no '
+      'nav item, no route, no UI, zero requests', (tester) async {
     debugCloudPlatform = 'android'; // no store purchases
     expect(cloudBackupAvailable, isFalse);
     await seedShop(tester, cloudOn: true);
@@ -312,11 +318,20 @@ void main() {
     router.go('/settings');
     await settle(tester);
     expect(find.byKey(const ValueKey('settings-cloud-backup')), findsNothing);
-    router.go('/cloud-backup');
+    router.go('/pos');
     await settle(tester);
-    await waitFor(tester, find.byKey(const ValueKey('cloud-android-note')));
-    expect(find.byKey(const ValueKey('cloud-android-note')), findsOneWidget);
     expect(find.byKey(const ValueKey('cloud-status-button')), findsNothing);
+    tester
+        .stateList<ScaffoldState>(find.byType(Scaffold))
+        .lastWhere((s) => s.hasDrawer)
+        .openDrawer();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('nav-cloud-backup')), findsNothing);
+    expect(
+        router.configuration.routes
+            .whereType<GoRoute>()
+            .any((r) => r.path == '/cloud-backup'),
+        isFalse);
 
     expect(http.clients, 0);
     expect(cloudChannels(), isEmpty);
@@ -360,7 +375,7 @@ void main() {
       'section, reads the Keychain, and still makes zero requests',
       (tester) async {
     debugCloudPlatform = 'ios';
-    // Configured (an anon key), so the sign-in form shows.
+    // Configured (an anon key), so the sign-in button shows.
     debugCloudConfig = const CloudConfig(
         supabaseUrl: 'https://ref.supabase.co', anonKey: 'anon-key');
     addTearDown(() => debugCloudConfig = null);
@@ -371,12 +386,13 @@ void main() {
     final section = find.byKey(const ValueKey('cloud-backup-section'));
     await waitFor(tester, section);
     expect(section, findsOneWidget);
-    await waitFor(tester, find.byKey(const ValueKey('cloud-send-code')));
-    expect(find.byKey(const ValueKey('cloud-send-code')), findsOneWidget);
+    await waitFor(tester, find.byKey(const ValueKey('cloud-apple-sign-in')));
+    expect(find.byKey(const ValueKey('cloud-apple-sign-in')), findsOneWidget);
     expect(debugCloudControllersCreated, greaterThan(0));
     expect(cloudChannels(), isNotEmpty, reason: 'the Keychain was read');
-    // No HTTP until the user asks for a sign-in code.
+    // No HTTP, and nothing asked of Apple, until the user taps the button.
     expect(http.clients, 0);
+    expect(appleChannels(), isEmpty);
     await done(tester);
   });
 }

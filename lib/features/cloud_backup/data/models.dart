@@ -15,7 +15,7 @@ class CloudSession {
   final String userId;
   final String? email;
 
-  /// From a `/auth/v1/verify` or `/auth/v1/token` response.
+  /// From a `/auth/v1/token` response (id_token or refresh_token grant).
   factory CloudSession.fromGoTrue(Map<String, dynamic> j, DateTime now) {
     final user = Map<String, dynamic>.from((j['user'] as Map?) ?? const {});
     final at = j['expires_at'];

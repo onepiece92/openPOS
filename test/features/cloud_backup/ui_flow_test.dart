@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart'
+    show SignInWithAppleButton, SignInWithAppleButtonStyle;
 
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
@@ -15,6 +17,7 @@ import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 
 import '../../_support/temp_hive.dart';
@@ -22,7 +25,7 @@ import '../../app_root_retry_test.dart' show pumpUntil;
 import 'fake_supabase.dart';
 
 /// The Cloud backup section end to end, with a fake project, a fake store
-/// and an in-memory Keychain: sign in by code, subscribe at the store's
+/// and an in-memory Keychain: Sign in with Apple, subscribe at the store's
 /// price, set a passphrase and the 24 words, back up, restore through the
 /// app's own restore, and delete the account.
 void main() {
@@ -31,6 +34,7 @@ void main() {
   late FakeBilling billing;
   late MemorySecureStore store;
   late Directory work;
+  late FakeAppleSignIn apple;
   late Uint8List zipBytes;
   final restored = <Uint8List>[];
 
@@ -39,6 +43,7 @@ void main() {
     server = FakeSupabase(access: 'none');
     billing = FakeBilling();
     store = MemorySecureStore();
+    apple = FakeAppleSignIn();
     work = Directory.systemTemp.createTempSync('cloud_ui');
     final r = Random(5);
     zipBytes = Uint8List.fromList(List.generate(40000, (_) => r.nextInt(256)));
@@ -54,7 +59,9 @@ void main() {
   });
 
   Future<ProviderContainer> pump(WidgetTester tester,
-      {CloudConfig config = kFakeConfig, bool on = true}) async {
+      {CloudConfig config = kFakeConfig,
+      bool on = true,
+      ThemeData? theme}) async {
     await settings.put(kFeaturesKey, {Feature.cloudBackup.name: on});
     final c = ProviderContainer(overrides: [
       settingsBoxProvider.overrideWithValue(settings),
@@ -65,6 +72,7 @@ void main() {
       cloudBillingFactoryProvider.overrideWithValue(() => billing),
       cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
       cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+      cloudAppleSignInProvider.overrideWithValue(apple),
       cloudSnapshotProvider.overrideWithValue((dir) async =>
           File('${dir.path}/snap.zip')..writeAsBytesSync(zipBytes)),
     ]);
@@ -75,6 +83,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
       child: MaterialApp(
+        theme: theme,
         home: Scaffold(
           body: ListView(children: [
             cloudBackupSection(restoreZip: (zip) async {
@@ -115,25 +124,78 @@ void main() {
     expect(server.count, 0);
   });
 
+  final appleButton = find.byKey(const ValueKey('cloud-apple-sign-in'));
+
+  testWidgets(
+      'signed out: Sign in with Apple is the only action (no email form), '
+      'black on a light screen, 44 high', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester);
+    await waitFor(tester, appleButton);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(SignInWithAppleButton), findsOneWidget);
+    expect(find.bySemanticsLabel(kCloudAppleSignIn), findsOneWidget);
+    expect(tester.widget<SignInWithAppleButton>(appleButton).style,
+        SignInWithAppleButtonStyle.black);
+    expect(tester.getSize(appleButton).height, 44);
+    expect(server.count + apple.shown, 0, reason: 'nothing until the tap');
+    semantics.dispose();
+  });
+
+  testWidgets('dark theme: the white Apple button', (tester) async {
+    await pump(tester, theme: ThemeData(brightness: Brightness.dark));
+    await waitFor(tester, appleButton);
+    expect(tester.widget<SignInWithAppleButton>(appleButton).style,
+        SignInWithAppleButtonStyle.white);
+  });
+
+  testWidgets('closing the Apple sheet: no message, still signed out',
+      (tester) async {
+    await pump(tester);
+    await waitFor(tester, appleButton);
+    apple.cancel();
+    await tap(tester, appleButton);
+    await tester.pump();
+    expect(apple.shown, 1);
+    expect(find.byKey(const ValueKey('cloud-error')), findsNothing);
+    expect(appleButton, findsOneWidget);
+    expect(server.count, 0);
+  });
+
+  testWidgets('Apple fails: a short message under the button', (tester) async {
+    await pump(tester);
+    await waitFor(tester, appleButton);
+    apple.fail();
+    await tap(tester, appleButton);
+    await waitFor(tester, find.byKey(const ValueKey('cloud-error')));
+    expect(find.text(kCloudAppleFailed), findsOneWidget);
+    expect(appleButton, findsOneWidget);
+  });
+
+  testWidgets('offline: the usual offline message', (tester) async {
+    await pump(tester);
+    await waitFor(tester, appleButton);
+    server.offline = true;
+    await tap(tester, appleButton);
+    await waitFor(tester, find.text(kCloudOffline));
+    expect(appleButton, findsOneWidget);
+  });
+
   testWidgets('the whole flow', (tester) async {
     await pump(tester);
-    await waitFor(tester, find.byKey(const ValueKey('cloud-send-code')));
+    await waitFor(tester, appleButton);
     expect(server.count, 0, reason: 'nothing until the user asks');
 
-    // Sign in by emailed code.
-    await tester.enterText(
-        find.byKey(const ValueKey('cloud-email')), 'shop@example.com');
-    await tap(tester, find.byKey(const ValueKey('cloud-send-code')));
-    await waitFor(tester, find.byKey(const ValueKey('cloud-code')));
-    expect(find.text('We sent a 6-digit code to shop@example.com.'),
-        findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('cloud-code')), '123456');
-    await tap(tester, find.byKey(const ValueKey('cloud-verify')));
+    // One tap: Sign in with Apple.
+    await tap(tester, appleButton);
 
     // Subscribe: the store's prices, never hard-coded ones.
     await waitFor(tester, find.text(r'$0.99 / month'));
+    expect(apple.shown, 1);
     expect(find.text(r'$9.99 / year'), findsOneWidget);
-    expect(find.text('Signed in as shop@example.com'), findsOneWidget);
+    expect(find.text('Signed in as $kFakeAppleSub@privaterelay.appleid.com'),
+        findsOneWidget);
     await tap(
         tester,
         find.byKey(
@@ -217,20 +279,19 @@ void main() {
         of: find.text(kCloudBackUpNow), matching: find.byType(FilledButton)));
     expect(button.onPressed, isNull);
 
-    // Delete account: a fresh code, then everything goes.
+    // Delete account: confirm, Sign in with Apple again, then everything
+    // goes, and the Apple code goes with the request (token revocation).
     await tap(tester, find.byKey(const ValueKey('cloud-account-menu')));
     await tester.pumpAndSettle();
-    await tap(tester, find.text(kCloudDeleteAccount));
+    await tap(tester, find.text(kCloudDeleteAccount).last);
     await tester.pumpAndSettle();
     expect(find.text(kCloudDeleteTitle), findsOneWidget);
-    final codesBefore = server.sentCodes.length;
-    await tap(tester, find.byKey(const ValueKey('cloud-delete-send-code')));
-    await waitFor(tester, find.byKey(const ValueKey('cloud-delete-code')));
-    expect(server.sentCodes.length, codesBefore + 1);
-    await tester.enterText(
-        find.byKey(const ValueKey('cloud-delete-code')), '123456');
+    expect(find.text(kCloudDeleteBody), findsOneWidget);
     await tap(tester, find.byKey(const ValueKey('cloud-delete-confirm')));
     await waitFor(tester, find.byKey(const ValueKey('cloud-deleted-note')));
+    expect(apple.shown, 2);
+    expect(server.deleteBodies.single,
+        {'apple_authorization_code': 'apple-code-2'});
     expect(server.deleted, isTrue);
     expect(store.items, isEmpty, reason: 'sign-in and key erased');
   });

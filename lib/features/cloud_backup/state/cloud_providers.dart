@@ -14,6 +14,7 @@ import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
@@ -83,6 +84,11 @@ final cloudKeyManagerProvider =
     Provider<KeyManager>((_) => const KeyManager(kdf: IsolateKdf()));
 
 final cloudKdfParamsProvider = Provider<KdfParams>((_) => KdfParams.standard);
+
+/// The system Sign in with Apple sheet (tests override it). Nothing is
+/// asked of Apple until the user taps Sign in with Apple.
+final cloudAppleSignInProvider =
+    Provider<AppleSignIn>((_) => const PluginAppleSignIn());
 
 /// Writes a full Open POS backup (with receipt photos, like "Back up
 /// everything") into a folder: the app's existing snapshot code.
@@ -167,6 +173,7 @@ final cloudControllerProvider =
     keys: ref.read(cloudKeyManagerProvider),
     kdfParams: ref.read(cloudKdfParamsProvider),
     isSampleShop: () => ref.read(settingsProvider).sampleShop != null,
+    apple: ref.read(cloudAppleSignInProvider),
   );
   unawaited(c.ready);
   return c;

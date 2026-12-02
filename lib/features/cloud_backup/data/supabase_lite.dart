@@ -15,7 +15,7 @@ import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 /// only when a method is called, and the cloud UI calls them only after
 /// the user switched Cloud backup on and asked for something.
 ///
-/// - Auth (GoTrue): email one-time code (`/auth/v1/otp`, `/auth/v1/verify`),
+/// - Auth (GoTrue): Sign in with Apple (`/auth/v1/token?grant_type=id_token`),
 ///   token refresh, sign-out.
 /// - Edge Functions: `/functions/v1/<name>` with the user's JWT.
 /// - PostgREST: the user's own rows (RLS) and `rpc/my_access`.
@@ -94,19 +94,17 @@ class SupabaseLite {
 
   // ── auth ──────────────────────────────────────────────────────────────
 
-  /// Emails a 6-digit sign-in code. Creates the account on first use.
-  Future<void> sendCode(String email) async {
-    final r = await _http.post(_u('/auth/v1/otp'),
+  /// Signs in with an Apple ID token (native Sign in with Apple) and saves
+  /// the session. [rawNonce] is the nonce before hashing: Apple embedded
+  /// its SHA-256 in [idToken], and GoTrue checks the two match. The first
+  /// sign-in creates the account; the same Apple ID (its stable `sub`)
+  /// always comes back to the same user.
+  Future<CloudSession> signInWithApple(
+      {required String idToken, required String rawNonce}) async {
+    final r = await _http.post(_u('/auth/v1/token', {'grant_type': 'id_token'}),
         headers: _anon,
-        body: jsonEncode({'email': email, 'create_user': true}));
-    _check(r);
-  }
-
-  /// Signs in with the emailed code and saves the session.
-  Future<CloudSession> verifyCode(String email, String code) async {
-    final r = await _http.post(_u('/auth/v1/verify'),
-        headers: _anon,
-        body: jsonEncode({'type': 'email', 'email': email, 'token': code}));
+        body: jsonEncode(
+            {'provider': 'apple', 'id_token': idToken, 'nonce': rawNonce}));
     _check(r);
     final s = CloudSession.fromGoTrue(_json(r), _now());
     await _save(s);

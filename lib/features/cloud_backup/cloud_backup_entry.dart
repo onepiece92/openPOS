@@ -38,17 +38,19 @@ const kCloudResetNote = 'Cloud backup: this signs you out on this device. '
     'Your cloud backups are not deleted; to delete them, use Delete account '
     'in Backup & Restore first.';
 
-/// The pinned "Cloud backup" item at the bottom of the side nav: in every
-/// cloud build (on Android it explains that Cloud backup is coming), never
-/// in the offline build. Null: no item. Building it reads local state only.
+/// The pinned "Cloud backup" item at the bottom of the side nav: only
+/// where Cloud backup exists ([cloudBackupAvailable]: a cloud build on
+/// iOS). Android cloud builds have no sign-in yet (Sign in with Apple
+/// only), so no item; never in the offline build. Null: no item. Building
+/// it reads local state only.
 Widget? cloudBackupNavFooter() {
-  if (kCloudCodeCompiledOut || !isCloudBuild) return null;
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return null;
   return const CloudNavItem();
 }
 
-/// The Cloud backup screen's route, in every cloud build.
+/// The Cloud backup screen's route, only where Cloud backup exists.
 List<RouteBase> cloudBackupRoutes() {
-  if (kCloudCodeCompiledOut || !isCloudBuild) return const [];
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return const [];
   return [
     GoRoute(
         path: kCloudBackupRoute, builder: (_, __) => const CloudBackupScreen()),
