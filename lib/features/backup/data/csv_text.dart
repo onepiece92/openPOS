@@ -5,6 +5,8 @@
 /// columns it knows are numeric, with [CsvRow.numberOf] and friends.
 library;
 
+import 'package:pos_app/core/utils/money.dart';
+
 /// Splits [content] into rows of text cells.
 ///
 /// * Rows end at `\r\n`, `\n` or `\r`, whichever the file uses (mixed is
@@ -56,7 +58,9 @@ List<List<String>> parseCsvText(String content) {
     } else if (c == comma) {
       endCell();
     } else if (c == cr || c == lf) {
-      if (c == cr && i + 1 < content.length && content.codeUnitAt(i + 1) == lf) {
+      if (c == cr &&
+          i + 1 < content.length &&
+          content.codeUnitAt(i + 1) == lf) {
         i++;
       }
       endRow();
@@ -148,6 +152,24 @@ class CsvRow {
     return v;
   }
 
+  /// A money cell: null when blank, else rounded to the cent (half up, as
+  /// [roundMoney] does), so 1.005 is stored as 1.01. A [CsvRowRejected]
+  /// when it is below 0 or above [kMaxMoneyAmount]: the importer leaves
+  /// that row out and lists it in its summary.
+  double? moneyOf(String column) {
+    final v = numberOf(column);
+    if (v == null) return null;
+    if (v < 0) {
+      throw CsvRowRejected(
+          number, '${_title(column)} ${text(column)} is below 0');
+    }
+    if (v > kMaxMoneyAmount) {
+      throw CsvRowRejected(number,
+          '${_title(column)} ${text(column)} is over $kMaxMoneyAmountLabel');
+    }
+    return roundMoney(v);
+  }
+
   /// A whole-number cell (`5` or `5.0`): null when blank.
   int? intOf(String column) {
     final v = numberOf(column);
@@ -189,4 +211,18 @@ class CsvRow {
       .split(' ')
       .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
       .join(' ');
+}
+
+/// A row the importer leaves out (a money cell out of range) while the rest
+/// of the file is imported. Unlike a [FormatException], which stops the
+/// whole import, it is listed in the import summary.
+class CsvRowRejected implements Exception {
+  const CsvRowRejected(this.row, this.reason);
+
+  /// 1-based position in the file (the header is row 1).
+  final int row;
+  final String reason;
+
+  @override
+  String toString() => 'Row $row: $reason';
 }

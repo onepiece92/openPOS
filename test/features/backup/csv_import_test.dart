@@ -29,8 +29,7 @@ void main() {
   Future<List<Product>> products() =>
       (db.select(db.products)..orderBy([(p) => OrderingTerm.asc(p.id)])).get();
   Future<List<Customer>> customers() =>
-      (db.select(db.customers)..orderBy([(c) => OrderingTerm.asc(c.id)]))
-          .get();
+      (db.select(db.customers)..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
   Future<List<Order>> orders() =>
       (db.select(db.orders)..orderBy([(o) => OrderingTerm.asc(o.id)])).get();
 
@@ -52,11 +51,11 @@ void main() {
       expect((await products()).map((p) => p.sku), ['00123', '0001e5']);
     });
 
-    test('a phone keeps its leading zero; a numeric name stays text',
-        () async {
-      await repo.importCustomers('Name,Phone,Email,Loyalty Points,Is Tax Exempt\r\n'
-          'Asha,0412345678,,12,0\r\n'
-          '007,+977 0980,,0,1');
+    test('a phone keeps its leading zero; a numeric name stays text', () async {
+      await repo
+          .importCustomers('Name,Phone,Email,Loyalty Points,Is Tax Exempt\r\n'
+              'Asha,0412345678,,12,0\r\n'
+              '007,+977 0980,,0,1');
       final all = await customers();
       expect(all.map((c) => c.phone), ['0412345678', '+977 0980']);
       expect(all.map((c) => c.name), ['Asha', '007']);
@@ -93,8 +92,8 @@ void main() {
 
       await expectLater(
         repo.importExpenses('Amount,Date\r\n5,not a date'),
-        throwsA(isA<FormatException>().having(
-            (e) => e.message, 'message', allOf(contains('Row 2'), contains('Date')))),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message',
+            allOf(contains('Row 2'), contains('Date')))),
       );
     });
 
@@ -139,9 +138,10 @@ void main() {
 
     test('a line break inside quotes is data, whatever the file uses',
         () async {
-      await repo.importCustomers('Name,Phone\n"Asha\nGurung",01\n"B\r\nC",02\n');
-      expect((await customers()).map((c) => c.name),
-          ['Asha\nGurung', 'B\r\nC']);
+      await repo
+          .importCustomers('Name,Phone\n"Asha\nGurung",01\n"B\r\nC",02\n');
+      expect(
+          (await customers()).map((c) => c.name), ['Asha\nGurung', 'B\r\nC']);
     });
 
     test('headers match whatever their case or padding', () async {
@@ -190,7 +190,8 @@ void main() {
     test('a soft-deleted product is restored, not duplicated', () async {
       final id = await db.productsDao.upsert(ProductsCompanion.insert(
           sku: 'OLD', name: 'Old', price: 1, isActive: const Value(false)));
-      expect(await repo.importProducts('$productsHeader\r\nOLD,Old,2,,0,1,,0,0'),
+      expect(
+          await repo.importProducts('$productsHeader\r\nOLD,Old,2,,0,1,,0,0'),
           1);
       final p = (await products()).single;
       expect(p.id, id);
@@ -268,8 +269,7 @@ void main() {
   group('customers re-import', () {
     const header = 'Name,Phone,Email,Loyalty Points,Is Tax Exempt';
 
-    test('matched on phone, else on name + email; updated in place',
-        () async {
+    test('matched on phone, else on name + email; updated in place', () async {
       const csv = '$header\r\n'
           'Asha,0412345678,a@x.np,10,0\r\n'
           'Bina,,b@x.np,0,1\r\n'
@@ -314,6 +314,52 @@ void main() {
     final rent = (await db.expensesDao.getAllCategories())
         .where((c) => c.name == 'Rent');
     expect(rent, hasLength(1), reason: 'the category is reused');
+  });
+
+  // ── Money columns: rounded to the cent, out-of-range rows left out ──────
+
+  group('money columns', () {
+    test('a price of 1.005 is stored rounded half up, as 1.01', () async {
+      await repo.importProducts('$productsHeader\r\n'
+          'A1,Tea,1.005,Drinks,5,1,,0,0');
+      expect((await products()).single.price, 1.01);
+    });
+
+    test('a row priced -5 is left out and named in the summary', () async {
+      final report = await repo.importProductsReport('$productsHeader\r\n'
+          'A1,Tea,2.50,Drinks,5,1,,0,0\r\n'
+          'B2,Bad,-5,Drinks,5,1,,0,0');
+      expect((await products()).map((p) => p.sku), ['A1']);
+      expect(report.added, 1);
+      expect(report.rejectedRows, ['Row 3: Price -5 is below 0']);
+      expect(report.summary('products'),
+          'Products: 1 added. Not imported: Row 3: Price -5 is below 0');
+    });
+
+    test('a negative price never overwrites an existing product', () async {
+      await repo.importProducts('$productsHeader\r\nA1,Tea,2.50,,,,,,');
+      final report =
+          await repo.importProductsReport('$productsHeader\r\nA1,Tea,-1,,,,,,');
+      expect((await products()).single.price, 2.50);
+      expect(report.rejectedRows, ['Row 2: Price -1 is below 0']);
+    });
+
+    test('a price above the largest amount is left out', () async {
+      final report = await repo.importProductsReport(
+          '$productsHeader\r\nA1,Tea,10000000,Drinks,5,1,,0,0');
+      expect(await products(), isEmpty);
+      expect(
+          report.rejectedRows, ['Row 2: Price 10000000 is over 9,999,999.99']);
+    });
+
+    test('an expense amount is rounded; a negative one is left out', () async {
+      final report = await repo.importExpensesReport('Amount,Date\r\n'
+          '12.345,2026-03-01\r\n'
+          '-4,2026-03-02');
+      expect((await db.expensesDao.getAll()).map((e) => e.amount), [12.35]);
+      expect(report.summary('expenses'),
+          'Expenses: 1 added. Not imported: Row 3: Amount -4 is below 0');
+    });
   });
 
   group('orders', () {
@@ -454,7 +500,12 @@ void main() {
       final csv = [
         ordersHeader,
         orderRow(7, total: 260),
-        orderRow(7, total: 260, item: 'Mystery, bun', sku: 'NOPE', price: 30, qty: 2)
+        orderRow(7,
+                total: 260,
+                item: 'Mystery, bun',
+                sku: 'NOPE',
+                price: 30,
+                qty: 2)
             .replaceFirst('Mystery, bun', '"Mystery, bun"'),
       ].join('\r\n');
       final report = await repo.importOrdersReport(csv);
@@ -500,9 +551,10 @@ void main() {
 
     test('a blank payment method becomes cash', () async {
       await seedTea();
-      await repo.importOrders(
-          [ordersHeader, orderRow(7, method: '', tendered: '0.0', change: '0.0')]
-              .join('\n'));
+      await repo.importOrders([
+        ordersHeader,
+        orderRow(7, method: '', tendered: '0.0', change: '0.0')
+      ].join('\n'));
       expect((await orders()).single.paymentMethod, 'cash');
     });
 
@@ -548,8 +600,8 @@ void main() {
 
   group('receipt for an order with an empty payment method', () {
     Future<ReceiptBodyData> emptyMethodOrder() async {
-      final id = await db.ordersDao.insertOrder(OrdersCompanion.insert(
-          subtotal: 10, total: 10, paymentMethod: ''));
+      final id = await db.ordersDao.insertOrder(
+          OrdersCompanion.insert(subtotal: 10, total: 10, paymentMethod: ''));
       return ReceiptBodyData(
           order: (await db.ordersDao.getById(id))!,
           items: const [],
@@ -562,8 +614,8 @@ void main() {
     testWidgets('on screen', (tester) async {
       late ReceiptBodyData data;
       await tester.runAsync(() async => data = await emptyMethodOrder());
-      await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: ReceiptBody(data: data, fmt: fmt))));
+      await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: ReceiptBody(data: data, fmt: fmt))));
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Payment Mode:'), findsOneWidget);
     });

@@ -60,6 +60,7 @@ class CsvImportReport {
     this.unmatchedLines = 0,
     this.unknownTaxNames = const [],
     this.invalidTaxMixProducts = const [],
+    this.rejectedRows = const [],
   });
 
   /// Rows that became new records.
@@ -81,6 +82,10 @@ class CsvImportReport {
   /// Products whose "Tax Rates" cannot be charged together (an inclusive
   /// on-top rate with an exclusive one); their rates were not applied.
   final List<String> invalidTaxMixProducts;
+
+  /// Rows left out because a money cell was out of range (below 0 or over
+  /// the largest amount), e.g. `Row 3: Price -5 is below 0`.
+  final List<String> rejectedRows;
 
   /// Records written to the database.
   int get written => added + updated;
@@ -104,9 +109,12 @@ class CsvImportReport {
         ? ''
         : '. Invalid tax mix, rates not applied: '
             '${invalidTaxMixProducts.join(', ')}';
+    final rejectedNote = rejectedRows.isEmpty
+        ? ''
+        : '. Not imported: ${rejectedRows.join('; ')}';
     return '$title: ${parts.join(', ')}'
         '${unmatchedLines > 0 ? '. $lines left out: product not found (see order notes)' : ''}'
-        '$taxNote$mixNote';
+        '$taxNote$mixNote$rejectedNote';
   }
 }
 
@@ -197,7 +205,10 @@ class BackupRepository {
   /// match are added, with a generated SKU when the row has none.
   ///
   /// A row with no SKU whose name fits several products is refused rather
-  /// than guessed at. Any error rolls the whole import back.
+  /// than guessed at. Prices are rounded to the cent; a row whose price is
+  /// below 0 or over [kMaxMoneyAmount] is left out and listed in
+  /// [CsvImportReport.rejectedRows]. Any other error rolls the whole import
+  /// back.
   Future<CsvImportReport> importProductsReport(String csvContent) async {
     final table = CsvTable.parse(csvContent);
     if (table.rows.isEmpty) return const CsvImportReport();
@@ -206,6 +217,7 @@ class BackupRepository {
     var added = 0, updated = 0, skipped = 0;
     final unknownTaxNames = <String>[];
     final invalidTaxMixProducts = <String>[];
+    final rejectedRows = <String>[];
     await _db.transaction(() async {
       final activeRates = await _db.taxDao.getActive();
       for (final row in table.rows) {
@@ -213,7 +225,15 @@ class BackupRepository {
 
         final sku = row.text('sku');
         final name = row.text('name');
-        final price = row.numberOf('price');
+        // Rounded to the cent; a price below 0 or too large leaves the row
+        // out (a negative price would make the cart over-charge tax).
+        final double? price;
+        try {
+          price = row.moneyOf('price');
+        } on CsvRowRejected catch (e) {
+          rejectedRows.add('$e');
+          continue;
+        }
         final stock = row.intOf('stock');
         final isTaxable = row.boolOf('is taxable');
         final isHidden = row.boolOf('is hidden');
@@ -317,7 +337,8 @@ class BackupRepository {
         updated: updated,
         skipped: skipped,
         unknownTaxNames: unknownTaxNames,
-        invalidTaxMixProducts: invalidTaxMixProducts);
+        invalidTaxMixProducts: invalidTaxMixProducts,
+        rejectedRows: rejectedRows);
   }
 
   /// The product a products-CSV row refers to, if it exists already.
@@ -336,9 +357,9 @@ class BackupRepository {
     // unambiguous; anything else would be a guess.
     final active = sameName.where((p) => p.isActive).toList();
     if (active.length == 1) return active.single;
-    throw row.error(
-        '"$name" has no SKU and ${sameName.length} products have that '
-        'name. Add the SKU so the right one is updated');
+    throw row
+        .error('"$name" has no SKU and ${sameName.length} products have that '
+            'name. Add the SKU so the right one is updated');
   }
 
   /// A SKU for a row that came without one, as the product form makes them.
@@ -534,11 +555,19 @@ class BackupRepository {
     table.require(['Amount', 'Date']);
 
     var added = 0;
+    final rejectedRows = <String>[];
     await _db.transaction(() async {
       for (final row in table.rows) {
         if (row.isBlank) continue;
 
-        final amount = row.numberOf('amount');
+        // Rounded to the cent; below 0 or too large leaves the row out.
+        final double? amount;
+        try {
+          amount = row.moneyOf('amount');
+        } on CsvRowRejected catch (e) {
+          rejectedRows.add('$e');
+          continue;
+        }
         if (amount == null) throw row.error('Amount is blank');
         final date = row.dateOf('date');
         if (date == null) throw row.error('Date is blank');
@@ -569,7 +598,7 @@ class BackupRepository {
       }
     });
 
-    return CsvImportReport(added: added);
+    return CsvImportReport(added: added, rejectedRows: rejectedRows);
   }
 
   // ── Orders Export ─────────────────────────────────────────────────────────
@@ -819,7 +848,8 @@ class BackupRepository {
         var notes = first.textOrNull('notes');
         if (leftOut.isNotEmpty) {
           unmatchedLines += leftOut.length;
-          final lines = leftOut.length == 1 ? '1 line' : '${leftOut.length} lines';
+          final lines =
+              leftOut.length == 1 ? '1 line' : '${leftOut.length} lines';
           notes = [
             if (notes != null) notes,
             'CSV import: $lines left out, product not found — '
@@ -954,8 +984,9 @@ class BackupRepository {
 /// its quotes doubled.
 String productTaxCsvName(TaxRate rate, List<TaxRate> active) {
   final shared = active.where((t) => t.id != rate.id && t.name == rate.name);
-  final name =
-      shared.isEmpty ? rate.name : '${rate.name} ${formatRatePercent(rate.rate)}';
+  final name = shared.isEmpty
+      ? rate.name
+      : '${rate.name} ${formatRatePercent(rate.rate)}';
   return name.contains(RegExp(r'[;|"]'))
       ? '"${name.replaceAll('"', '""')}"'
       : name;
@@ -995,7 +1026,10 @@ List<String> splitProductTaxCsvNames(String cell) {
 /// The active rate a products-CSV tax name refers to: one rate with that
 /// exact name, else one whose "Name 7%" form matches, else null.
 TaxRate? matchProductTaxCsvName(String wanted, List<TaxRate> active) {
-  final byName = [for (final t in active) if (t.name.trim() == wanted) t];
+  final byName = [
+    for (final t in active)
+      if (t.name.trim() == wanted) t
+  ];
   if (byName.length == 1) return byName.single;
   final byLabel = [
     for (final t in active)
