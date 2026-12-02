@@ -55,4 +55,71 @@ void main() {
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.controller!.text, '10');
   });
+
+  /// Opens the sheet over a page, as the cart does, so Apply can close it.
+  /// Returns what Apply passed on (null when not applied).
+  Future<(double, bool)?> applyFrom(WidgetTester tester,
+      {required double current, required bool isPercent, String? type}) async {
+    (double, bool)? applied;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => showModalBottomSheet<void>(
+              context: ctx,
+              builder: (_) => DiscountSheet(
+                currentDiscount: current,
+                isPercent: isPercent,
+                subtotal: 100,
+                onApply: (amount, pct) => applied = (amount, pct),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    if (type != null) await tester.enterText(find.byType(TextField), type);
+    await tester.pump();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    return applied;
+  }
+
+  String prefill(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  testWidgets('12.345% entered, applied, reopened: pre-fill and discount agree',
+      (tester) async {
+    final first =
+        await applyFrom(tester, current: 0, isPercent: true, type: '12.345');
+    expect(first, isNotNull);
+    final (stored, isPercent) = first!;
+    expect(isPercent, isTrue);
+    expect(stored * 100, (stored * 100).roundToDouble(),
+        reason: 'at most 2 decimals are stored');
+
+    // Reopen and apply untouched: nothing changes.
+    final again = await applyFrom(tester, current: stored, isPercent: true);
+    expect(again, (stored, true));
+  });
+
+  testWidgets('a stored 12.345% pre-fills "12.35", the value Apply keeps',
+      (tester) async {
+    await pump(tester, subtotal: 100, current: 12.345);
+    expect(prefill(tester), '12.35');
+  });
+
+  testWidgets('a stored flat 1.005 pre-fills "1.01"', (tester) async {
+    await pump(tester, subtotal: 100, current: 1.005, isPercent: false);
+    expect(prefill(tester), '1.01');
+  });
+
+  testWidgets('Apply stores a value rounded half up to 2 decimals',
+      (tester) async {
+    final applied = await applyFrom(tester, current: 1.005, isPercent: false);
+    expect(applied, (1.01, false));
+  });
 }

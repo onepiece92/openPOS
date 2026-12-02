@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'package:pos_app/core/utils/money.dart';
 import 'package:pos_app/features/cart/domain/cart_calculator.dart';
 
 // ─── Discount sheet ───────────────────────────────────────────────────────────
 
 class DiscountSheet extends StatefulWidget {
-  const DiscountSheet({
-    super.key,
+  const DiscountSheet({super.key, 
     required this.currentDiscount,
     required this.isPercent,
     required this.subtotal,
@@ -33,7 +34,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
       text: widget.currentDiscount > 0
           ? (widget.isPercent
               ? formatDiscountPercent(widget.currentDiscount)
-              : widget.currentDiscount.toStringAsFixed(2))
+              : roundMoney(widget.currentDiscount).toStringAsFixed(2))
           : '',
     );
   }
@@ -82,6 +83,11 @@ class _DiscountSheetState extends State<DiscountSheet> {
             controller: _ctrl,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            // Two decimals at most, percent or amount: what is typed is what
+            // is stored and pre-filled next time.
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+            ],
             decoration: InputDecoration(
               labelText: _isPercent ? 'Discount %' : 'Discount amount',
               suffixText: _isPercent ? '%' : null,
@@ -104,8 +110,8 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   const Spacer(),
                   Text(
                     '− ${_preview.toStringAsFixed(2)}',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, color: cs.error),
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold, color: cs.error),
                   ),
                 ],
               ),
@@ -131,7 +137,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   onPressed: _parsed <= 0
                       ? null
                       : () {
-                          widget.onApply(_parsed, _isPercent);
+                          widget.onApply(roundMoney(_parsed), _isPercent);
                           Navigator.pop(context);
                         },
                   child: const Text('Apply'),
@@ -145,11 +151,12 @@ class _DiscountSheetState extends State<DiscountSheet> {
   }
 }
 
-/// A stored discount percent as the sheet pre-fills it: at most 2 decimals,
-/// trailing zeros trimmed (12.25 → "12.25", 10.0 → "10", 12.5 → "12.5"), so
-/// reopening the sheet and tapping Apply never changes the discount.
+/// A stored discount percent as the sheet pre-fills it: rounded half up to
+/// 2 decimals as Apply stores it, trailing zeros trimmed (12.25 → "12.25",
+/// 10.0 → "10", 12.345 → "12.35"), so reopening the sheet and tapping Apply
+/// never changes the discount.
 String formatDiscountPercent(double value) {
-  var text = value.toStringAsFixed(2);
+  var text = roundMoney(value).toStringAsFixed(2);
   if (text.contains('.')) {
     text =
         text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
