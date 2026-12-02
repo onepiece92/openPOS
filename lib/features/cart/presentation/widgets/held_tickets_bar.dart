@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 import 'package:pos_app/features/cart/presentation/clear_cart.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/tron_border.dart';
-import 'package:pos_app/core/utils/currency_formatter.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/shared/widgets/customer_avatar.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
@@ -189,7 +188,6 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   Widget build(BuildContext context) {
     final active = ref.watch(activeHeldOrdersProvider);
     final archived = ref.watch(archivedHeldOrdersProvider);
-    final fmt = ref.watch(currencyFormatterProvider);
     final cs = Theme.of(context).colorScheme;
     final dateFmt = DateFormat('dd MMM  HH:mm');
 
@@ -212,9 +210,9 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
             controller: _tabCtrl,
             children: [
               // ── Active tab ──────────────────────────────────────
-              _buildActiveList(context, active, fmt, cs, dateFmt),
+              _buildActiveList(context, active, cs, dateFmt),
               // ── Archived tab ────────────────────────────────────
-              _buildArchivedList(context, archived, fmt, cs, dateFmt),
+              _buildArchivedList(context, archived, cs, dateFmt),
             ],
           ),
         ),
@@ -223,7 +221,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   }
 
   Widget _buildActiveList(BuildContext ctx, List<HeldOrder> active,
-      CurrencyFormatter fmt, ColorScheme cs, DateFormat dateFmt) {
+      ColorScheme cs, DateFormat dateFmt) {
     if (active.isEmpty) {
       return const AppEmptyState(
         icon: Icons.pause_circle_outline_rounded,
@@ -255,9 +253,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
           title: Text(ticket.label),
           subtitle: _TicketSubtitle(
             ticket: ticket,
-            text: '${ticket.itemCount} items · '
-                '${fmt.format(ticket.subtotal)} · '
-                '${dateFmt.format(ticket.createdAt)}',
+            when: dateFmt.format(ticket.createdAt),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -282,7 +278,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
   }
 
   Widget _buildArchivedList(BuildContext ctx, List<HeldOrder> archived,
-      CurrencyFormatter fmt, ColorScheme cs, DateFormat dateFmt) {
+      ColorScheme cs, DateFormat dateFmt) {
     if (archived.isEmpty) {
       return const AppEmptyState(
         icon: Icons.archive_outlined,
@@ -339,9 +335,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
           title: Text(ticket.label),
           subtitle: _TicketSubtitle(
             ticket: ticket,
-            text: '${ticket.itemCount} items · '
-                '${fmt.format(ticket.subtotal)} · '
-                '${dateFmt.format(ticket.createdAt)}',
+            when: dateFmt.format(ticket.createdAt),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -511,16 +505,11 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
         ticket.customerId != null &&
         ref.read(featureOnProvider(Feature.customers)) &&
         ref.read(featureOnProvider(Feature.discounts))) {
-      final customers = ref.read(customersStreamProvider).valueOrNull ?? [];
-      try {
-        final c = customers.firstWhere((c) => c.id == ticket.customerId);
-        if (c.defaultDiscount > 0) {
-          sessionNotifier.setOrderDiscount(
-            c.defaultDiscount,
-            isPercent: c.defaultDiscountIsPercent,
-          );
-        }
-      } catch (_) {}
+      final d = resumedCustomerDiscount(
+          ticket, ref.read(customersStreamProvider).valueOrNull ?? const []);
+      if (d != null) {
+        sessionNotifier.setOrderDiscount(d.amount, isPercent: d.isPercent);
+      }
     }
     nav.pop(); // close the sheet
     unawaited(router.push('/cart')); // open cart detail
@@ -532,14 +521,18 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
 }
 
 /// A ticket's detail line, led by its table's name when it has one, so a
-/// custom ticket name never hides the table.
+/// custom ticket name never hides the table. The amount is the total the
+/// cart shows once the ticket is resumed.
 class _TicketSubtitle extends ConsumerWidget {
-  const _TicketSubtitle({required this.ticket, required this.text});
+  const _TicketSubtitle({required this.ticket, required this.when});
   final HeldOrder ticket;
-  final String text;
+  final String when;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final fmt = ref.watch(currencyFormatterProvider);
+    final total = ref.watch(heldTicketTotalProvider(ticket));
+    final text = '${ticket.itemCount} items · ${fmt.format(total)} · $when';
     final id = ticket.tableId;
     // The table list is read only for a ticket that has a table.
     final table = id == null

@@ -36,12 +36,12 @@ class CartSessionNotifier extends Notifier<CartSession> {
         ? state.copyWith(clearCustomer: true, loyaltyPointsToRedeem: 0)
         : state.copyWith(customerId: id, loyaltyPointsToRedeem: 0);
   }
+
   void setTable(int? id) => id == null
       ? state = state.copyWith(clearTable: true)
       : state = state.copyWith(tableId: id);
-  void setOrderDiscount(double amount, {required bool isPercent}) =>
-      state = state.copyWith(
-          orderDiscount: amount, orderDiscountIsPercent: isPercent);
+  void setOrderDiscount(double amount, {required bool isPercent}) => state =
+      state.copyWith(orderDiscount: amount, orderDiscountIsPercent: isPercent);
   void setTaxEnabled(bool enabled) =>
       state = state.copyWith(taxEnabled: enabled);
   void setLoyaltyPoints(int points) =>
@@ -68,16 +68,7 @@ class CartSessionNotifier extends Notifier<CartSession> {
   /// currently selected (the default taxes after a clearItems). Lines whose
   /// product has its own rates take them from the product, as they are now.
   void resumeTicket(HeldOrder ticket) {
-    state = CartSession(
-      ticketNumber: ticket.ticketNumber,
-      openedAt: ticket.createdAt,
-      heldTicketId: ticket.id,
-      customerId: ticket.customerId,
-      tableId: ticket.tableId,
-      orderDiscount: ticket.orderDiscount,
-      orderDiscountIsPercent: ticket.orderDiscountIsPercent,
-      taxEnabled: ticket.taxEnabled,
-    );
+    state = resumedSession(ticket);
     final rateIds = ticket.taxRateIds;
     if (rateIds != null) {
       ref.read(selectedTaxRatesProvider.notifier).restore(rateIds);
@@ -87,6 +78,49 @@ class CartSessionNotifier extends Notifier<CartSession> {
 
 final cartSessionProvider =
     NotifierProvider<CartSessionNotifier, CartSession>(CartSessionNotifier.new);
+
+/// The session a held [ticket] resumes with
+/// ([CartSessionNotifier.resumeTicket]).
+CartSession resumedSession(HeldOrder ticket) => CartSession(
+      ticketNumber: ticket.ticketNumber,
+      openedAt: ticket.createdAt,
+      heldTicketId: ticket.id,
+      customerId: ticket.customerId,
+      tableId: ticket.tableId,
+      orderDiscount: ticket.orderDiscount,
+      orderDiscountIsPercent: ticket.orderDiscountIsPercent,
+      taxEnabled: ticket.taxEnabled,
+    );
+
+/// The tax rates a held [ticket] resumes with: its own, or the default
+/// taxes for a ticket saved before rates were stored (resume clears the
+/// cart, which resets to the defaults, then restores the ticket's).
+List<int> resumedTaxRateIds(HeldOrder ticket, List<int> defaultIds) =>
+    <int>{...(ticket.taxRateIds ?? defaultIds)}.toList();
+
+/// The customer's default discount a resumed [ticket] takes on, or null.
+/// Only a ticket without an order discount takes it, and only while
+/// Customers and Discounts are on (the caller checks those).
+({double amount, bool isPercent})? resumedCustomerDiscount(
+    HeldOrder ticket, List<Customer> customers) {
+  if (ticket.orderDiscount > 0 || ticket.customerId == null) return null;
+  final c = customers.where((c) => c.id == ticket.customerId).firstOrNull;
+  if (c == null || c.defaultDiscount <= 0) return null;
+  return (amount: c.defaultDiscount, isPercent: c.defaultDiscountIsPercent);
+}
+
+/// [lines] with a saved [item] put back ([CartNotifier.restoreItem]): a
+/// line for the same product and unit takes its quantity, else it is added.
+List<CartItem> withRestoredLine(List<CartItem> lines, CartItem item) {
+  final i = lines.indexWhere((l) => l.sameLine(item.productId, item.unitLabel));
+  if (i < 0) return [...lines, item];
+  return [...lines]..[i] =
+      lines[i].copyWith(quantity: lines[i].quantity + item.quantity);
+}
+
+/// The lines a held ticket's [items] become in the cart on resume.
+List<CartItem> resumedItems(Iterable<CartItem> items) =>
+    items.fold(const <CartItem>[], withRestoredLine);
 
 // ─── Selected tax rates ───────────────────────────────────────────────────────
 
@@ -100,7 +134,12 @@ class SelectedTaxRatesNotifier extends Notifier<List<int>> {
   /// Switches one rate on or off for this sale.
   void toggle(int id, bool on) {
     if (on == state.contains(id)) return;
-    state = on ? [...state, id] : [for (final x in state) if (x != id) x];
+    state = on
+        ? [...state, id]
+        : [
+            for (final x in state)
+              if (x != id) x
+          ];
   }
 
   /// Makes [id] the cart's only rate.
@@ -187,8 +226,7 @@ class CartNotifier extends Notifier<List<CartItem>> {
     // Stock tracking off: nothing is capped (and the catalog isn't read).
     if (!ref.read(featureOnProvider(Feature.stockTracking))) return true;
     final products = ref.read(productsStreamProvider).valueOrNull ?? const [];
-    final product =
-        products.where((p) => p.id == line.productId).firstOrNull;
+    final product = products.where((p) => p.id == line.productId).firstOrNull;
     if (product == null) return true;
     final cap = stockCapFor(product);
     if (cap == null) return true;
@@ -203,8 +241,7 @@ class CartNotifier extends Notifier<List<CartItem>> {
   }
 
   void remove(int productId, {String unitLabel = ''}) {
-    state =
-        state.where((i) => !i.sameLine(productId, unitLabel)).toList();
+    state = state.where((i) => !i.sameLine(productId, unitLabel)).toList();
   }
 
   /// Sets a line's flat discount, capped at the line's gross amount (unit
@@ -238,16 +275,7 @@ class CartNotifier extends Notifier<List<CartItem>> {
   /// Puts a saved line back as it was, without the stock check: resuming a
   /// held ticket must not silently drop lines because stock moved while it
   /// was parked. The line still can't be raised past stock afterwards.
-  void restoreItem(CartItem item) {
-    final existing =
-        state.indexWhere((i) => i.sameLine(item.productId, item.unitLabel));
-    _put(
-        existing,
-        existing >= 0
-            ? state[existing]
-                .copyWith(quantity: state[existing].quantity + item.quantity)
-            : item);
-  }
+  void restoreItem(CartItem item) => state = withRestoredLine(state, item);
 
   void _put(int index, CartItem line) {
     if (index >= 0) {
@@ -301,7 +329,6 @@ class CartSnapshot {
   final List<CartItem> items;
   final CartSession session;
   final List<int> taxRateIds;
-
 }
 
 final cartProvider =
@@ -316,43 +343,83 @@ final cartProvider =
 /// kept, so a held ticket gets its tax back once Taxes is on again), and
 /// with Loyalty off (or Customers off) the customer list is not read.
 final cartSummaryProvider = Provider<CartSummary>((ref) {
-  final taxes = ref.watch(featureOnProvider(Feature.taxes));
+  final taxes = ref.watch(cartTaxesProvider);
   final loyalty = ref.watch(featureOnProvider(Feature.loyalty));
-  final List<TaxRate> selectedRates;
-  final Map<int, List<TaxRate>> productRates;
-  if (taxes) {
-    final selectedIds = ref.watch(selectedTaxRatesProvider);
-    final allRates = ref.watch(taxRatesStreamProvider).valueOrNull ?? const [];
-    final byId = {for (final r in allRates) r.id: r};
-    selectedRates = [
-      for (final id in selectedIds)
-        if (byId[id] != null) byId[id]!,
-    ];
-    // A product's own rates, active ones only: one with none left falls
-    // back to the sale's rates.
-    final own =
-        ref.watch(productTaxesStreamProvider).valueOrNull ?? const {};
-    productRates = {
-      for (final e in own.entries)
-        if (e.value.any(byId.containsKey))
-          e.key: [
-            for (final id in e.value)
-              if (byId[id] != null) byId[id]!,
-          ],
-    };
-  } else {
-    selectedRates = const [];
-    productRates = const {};
-  }
+  final selectedRates = taxes == null
+      ? const <TaxRate>[]
+      : taxes.resolve(ref.watch(selectedTaxRatesProvider));
   return CartCalculator.compute(
     items: ref.watch(cartProvider),
     session: ref.watch(cartSessionProvider),
     selectedRates: selectedRates,
-    productRates: productRates,
+    productRates: taxes?.productRates ?? const {},
     loyaltyEnabled: loyalty,
     loyaltyEarnRate: loyalty ? ref.watch(loyaltyEarnRateProvider) : 0,
     loyaltyPointValue: loyalty ? ref.watch(loyaltyPointValueProvider) : 0,
     customerLoyaltyPoints:
         loyalty ? ref.watch(cartCustomerProvider)?.loyaltyPoints ?? 0 : 0,
   );
+});
+
+/// The active tax rates a cart is computed with, and each product's own.
+class CartTaxes {
+  CartTaxes(List<TaxRate> activeRates, Map<int, List<int>> productRateIds)
+      : _byId = {for (final r in activeRates) r.id: r} {
+    // A product's own rates, active ones only: one with none left falls
+    // back to the sale's rates.
+    productRates = {
+      for (final e in productRateIds.entries)
+        if (e.value.any(_byId.containsKey)) e.key: resolve(e.value),
+    };
+  }
+
+  final Map<int, TaxRate> _byId;
+  late final Map<int, List<TaxRate>> productRates;
+
+  /// [ids] as active rates; ids of rates gone or switched off are left out.
+  List<TaxRate> resolve(Iterable<int> ids) => [
+        for (final id in ids)
+          if (_byId[id] != null) _byId[id]!,
+      ];
+}
+
+/// The cart's tax rates, or null with Taxes off: then the rate streams are
+/// never started (the sale has no tax — the selected rate is kept, so a
+/// held ticket gets its tax back once Taxes is on again).
+final cartTaxesProvider = Provider<CartTaxes?>((ref) {
+  if (!ref.watch(featureOnProvider(Feature.taxes))) return null;
+  return CartTaxes(
+    ref.watch(taxRatesStreamProvider).valueOrNull ?? const [],
+    ref.watch(productTaxesStreamProvider).valueOrNull ?? const {},
+  );
+});
+
+/// The total a held ticket shows: what the cart will show once it is
+/// resumed — same lines, discount, customer discount, tax switch and
+/// rates, through [CartCalculator.compute] as [cartSummaryProvider] does.
+/// (Lines for products deleted since are dropped only on resume.)
+final heldTicketTotalProvider =
+    Provider.autoDispose.family<double, HeldOrder>((ref, ticket) {
+  final taxes = ref.watch(cartTaxesProvider);
+  var session = resumedSession(ticket);
+  if (ticket.orderDiscount <= 0 &&
+      ticket.customerId != null &&
+      ref.watch(featureOnProvider(Feature.customers)) &&
+      ref.watch(featureOnProvider(Feature.discounts))) {
+    final d = resumedCustomerDiscount(
+        ticket, ref.watch(customersStreamProvider).valueOrNull ?? const []);
+    if (d != null) {
+      session = session.copyWith(
+          orderDiscount: d.amount, orderDiscountIsPercent: d.isPercent);
+    }
+  }
+  return CartCalculator.compute(
+    items: resumedItems(ticket.items),
+    session: session,
+    selectedRates: taxes == null
+        ? const []
+        : taxes.resolve(
+            resumedTaxRateIds(ticket, ref.watch(defaultTaxIdsProvider))),
+    productRates: taxes?.productRates ?? const {},
+  ).total;
 });
