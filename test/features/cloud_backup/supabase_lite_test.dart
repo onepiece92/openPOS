@@ -80,6 +80,34 @@ void main() {
       expect(other.userId, isNot(first.userId));
     });
 
+    test(
+        "the Apple ID (sub) is kept with the session from GoTrue's "
+        'identities, and survives a refresh', () async {
+      final c = client();
+      final s = await signIn(c);
+      expect(s.appleSub, kFakeAppleSub);
+      final saved = jsonDecode(store.items[CloudSecrets.session]!) as Map;
+      expect(saved['apple_sub'], kFakeAppleSub);
+      now = now.add(const Duration(minutes: 59, seconds: 30));
+      await c.myAccess();
+      expect(server.refreshes, 1);
+      expect(c.session!.appleSub, kFakeAppleSub);
+      expect(
+          CloudSession.fromGoTrue({
+            'access_token': 'a',
+            'refresh_token': 'r',
+            'user': {
+              'id': 'u',
+              'identities': [
+                {'provider': 'email', 'id': 'x'},
+                {'provider': 'apple', 'id': 'from-id'},
+              ],
+            },
+          }, now)
+              .appleSub,
+          'from-id');
+    });
+
     test('a refused ID token is a plain error and saves nothing', () async {
       final c = client();
       await expectLater(
@@ -169,7 +197,7 @@ void main() {
       expect(t['object_path'], startsWith('$kFakeUserId/'));
       final r = server.requests.last;
       expect(r.url.toString(), '$kFakeUrl/functions/v1/begin-upload');
-      expect(r.headers['Authorization'], 'Bearer access-1');
+      expect(r.headers['Authorization'], 'Bearer ${c.session!.accessToken}');
       expect(r.headers['apikey'], 'anon-key');
     });
 

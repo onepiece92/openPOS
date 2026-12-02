@@ -52,6 +52,9 @@ class SupabaseLite {
 
   http.Client get httpClient => _http;
 
+  /// This client's clock.
+  DateTime now() => _now();
+
   Uri _u(String path, [Map<String, String>? query]) =>
       Uri.parse('${config.supabaseUrl}$path').replace(queryParameters: query);
 
@@ -139,7 +142,17 @@ class SupabaseLite {
             await _dropSession();
           }
           _check(r);
-          final next = CloudSession.fromGoTrue(_json(r), _now());
+          var next = CloudSession.fromGoTrue(_json(r), _now());
+          // A refresh answer without identities keeps the known Apple ID.
+          if (next.appleSub == null && s.appleSub != null) {
+            next = CloudSession(
+                accessToken: next.accessToken,
+                refreshToken: next.refreshToken,
+                expiresAt: next.expiresAt,
+                userId: next.userId,
+                email: next.email,
+                appleSub: s.appleSub);
+          }
           await _save(next);
           return next;
         } finally {

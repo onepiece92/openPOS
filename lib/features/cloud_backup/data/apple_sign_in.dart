@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 /// What one Sign in with Apple returns that Cloud backup uses. Nothing in
@@ -75,15 +76,46 @@ class PluginAppleSignIn extends AppleSignIn {
           identityToken: token,
           authorizationCode: c.authorizationCode,
           rawNonce: raw);
+    } on AppleSignInFailed {
+      rethrow;
     } on SignInWithAppleAuthorizationException catch (e) {
-      if (e.code == AuthorizationErrorCode.canceled) {
+      // Some iOS versions report a dismissed sheet as `unknown`.
+      if (e.code == AuthorizationErrorCode.canceled ||
+          e.code == AuthorizationErrorCode.unknown) {
         throw const AppleSignInCancelled();
       }
       throw AppleSignInFailed(e.code.name);
+    } on PlatformException catch (e) {
+      // Unmapped plugin errors (UnknownSignInWithAppleException is one), a
+      // missing entitlement: Apple's sheet could not run, not "offline".
+      throw AppleSignInFailed('platform_${e.code}');
     } on SignInWithAppleException catch (e) {
+      throw AppleSignInFailed(e.runtimeType.toString());
+    } catch (e) {
+      // MissingPluginException, a malformed answer: the sheet failed.
       throw AppleSignInFailed(e.runtimeType.toString());
     }
   }
+}
+
+/// The payload of a JWT, decoded but NOT verified; null if it is not one.
+/// Used only to compare ids on the device before anything is sent.
+Map<String, dynamic>? jwtPayload(String jwt) {
+  final parts = jwt.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final p = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+    return p is Map<String, dynamic> ? p : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The Apple user id (`sub`) in an Apple identity token, or null.
+String? appleSubOfIdToken(String identityToken) {
+  final sub = jwtPayload(identityToken)?['sub'];
+  return sub is String && sub.isNotEmpty ? sub : null;
 }
 
 /// 32 random bytes, base64url without padding (43 characters).

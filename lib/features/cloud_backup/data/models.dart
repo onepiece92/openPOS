@@ -7,6 +7,7 @@ class CloudSession {
     required this.expiresAt,
     required this.userId,
     this.email,
+    this.appleSub,
   });
 
   final String accessToken;
@@ -14,6 +15,25 @@ class CloudSession {
   final DateTime expiresAt;
   final String userId;
   final String? email;
+
+  /// The Apple user id (`sub`) this account signed in with: from the
+  /// `apple` entry of `user.identities` in GoTrue's token answer. Kept with
+  /// the session so Delete account can check, on the device, that a new
+  /// Apple sign-in is the same Apple ID before anything is sent.
+  final String? appleSub;
+
+  /// The `sub` of the `apple` identity in a GoTrue user object, or null.
+  static String? appleSubOf(Map<String, dynamic> user) {
+    for (final i in (user['identities'] as List? ?? const [])) {
+      if (i is! Map || i['provider'] != 'apple') continue;
+      final data = i['identity_data'];
+      final sub = data is Map ? data['sub'] : null;
+      if (sub is String && sub.isNotEmpty) return sub;
+      final id = i['id'];
+      if (id is String && id.isNotEmpty) return id;
+    }
+    return null;
+  }
 
   /// From a `/auth/v1/token` response (id_token or refresh_token grant).
   factory CloudSession.fromGoTrue(Map<String, dynamic> j, DateTime now) {
@@ -28,6 +48,7 @@ class CloudSession {
       expiresAt: expires,
       userId: user['id'] as String,
       email: user['email'] as String?,
+      appleSub: appleSubOf(user),
     );
   }
 
@@ -37,6 +58,7 @@ class CloudSession {
         'expires_at': expiresAt.toUtc().toIso8601String(),
         'user_id': userId,
         'email': email,
+        'apple_sub': appleSub,
       };
 
   factory CloudSession.fromJson(Map<String, dynamic> j) => CloudSession(
@@ -45,6 +67,7 @@ class CloudSession {
         expiresAt: DateTime.parse(j['expires_at'] as String),
         userId: j['user_id'] as String,
         email: j['email'] as String?,
+        appleSub: j['apple_sub'] as String?,
       );
 }
 

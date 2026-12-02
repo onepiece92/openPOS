@@ -364,12 +364,29 @@ void main() {
       expect(h.server.backups, hasLength(1));
     }
 
+    /// What must be untouched after a refused deletion.
+    Future<void> intact(Map<String, String> before, int requests) async {
+      expect(h.server.count, requests, reason: 'no request at all');
+      expect(h.server.deleteBodies, isEmpty);
+      expect(h.server.deleted, isFalse);
+      expect(h.server.backups, hasLength(1));
+      expect(h.store.items, before, reason: 'session and key intact');
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.controller.accountDeleted, isFalse);
+      expect(h.controller.busy, isFalse);
+    }
+
     test(
-        'Sign in with Apple again, then the server erases (with the Apple '
-        'code) and so does this device', () async {
+        'an old sign-in: Apple again, the matching token signs in again '
+        '(fresh), then the server erases with the Apple code', () async {
       await ready();
+      final before = h.server.count;
       await h.controller.deleteAccount();
       expect(h.apple.shown, 1);
+      expect(h.server.paths.sublist(before), [
+        'POST /auth/v1/token', // id_token: a fresh sign-in, same account
+        'POST /functions/v1/delete-account',
+      ]);
       expect(h.server.deleteBodies.single,
           {'apple_authorization_code': 'apple-code-1'});
       expect(h.server.deleted, isTrue);
@@ -380,47 +397,55 @@ void main() {
       expect(h.controller.error, isNull);
     });
 
-    test(
-        'Apple sheet closed: still sent, without a code; refused when the '
-        'sign-in is old, accepted when it is recent', () async {
-      await ready();
-      h.apple.cancel();
-      await h.controller.deleteAccount();
-      expect(h.server.deleteBodies.single, isEmpty);
-      expect(h.server.deleted, isFalse);
-      expect(h.controller.error, kCloudDeleteNeedsSignIn);
-      expect(h.controller.stage, CloudStage.ready);
-
-      // Signed in a minute ago: the server takes it without the code.
-      h.apple.next = null;
-      await h.controller.signOut();
+    test('a recent sign-in is used as it is: only delete-account is sent',
+        () async {
+      h = Harness();
+      await h.envelopeOnServer();
+      await h.controller.start();
       await h.controller.signInWithApple();
-      h.apple.cancel();
+      expect(h.api.session!.appleSub, kFakeAppleSub,
+          reason: "kept with the session, from GoTrue's identities");
+      final before = h.server.count;
       await h.controller.deleteAccount();
-      expect(h.server.deleteBodies.last, isEmpty);
+      expect(h.apple.shown, 2);
+      expect(h.server.paths.sublist(before),
+          ['POST /functions/v1/delete-account']);
+      expect(h.server.deleteBodies.single,
+          {'apple_authorization_code': 'apple-code-2'});
       expect(h.server.deleted, isTrue);
       expect(h.controller.accountDeleted, isTrue);
     });
 
-    test('Apple fails: nothing is deleted, a short message', () async {
+    test('Apple sheet closed: nothing sent, nothing changes, "not deleted"',
+        () async {
       await ready();
-      h.apple.fail();
+      final store = Map.of(h.store.items), n = h.server.count;
+      h.apple.cancel();
       await h.controller.deleteAccount();
-      expect(h.server.deleteBodies, isEmpty);
-      expect(h.server.deleted, isFalse);
-      expect(h.controller.error, kCloudAppleFailed);
+      expect(h.controller.error, kCloudNotDeleted);
+      await intact(store, n);
     });
 
-    test('a different Apple ID: nothing deleted, signed out', () async {
+    test('the Apple sheet fails: nothing sent, try again', () async {
       await ready();
+      final store = Map.of(h.store.items), n = h.server.count;
+      h.apple.fail();
+      await h.controller.deleteAccount();
+      expect(h.controller.error, kCloudAppleFailed);
+      await intact(store, n);
+    });
+
+    test(
+        'a different Apple ID: checked on the device, zero requests, '
+        'session and key intact', () async {
+      await ready();
+      final store = Map.of(h.store.items), n = h.server.count;
       h.apple.sub = '000777.another.0001';
       await h.controller.deleteAccount();
-      expect(h.server.deleteBodies, isEmpty);
-      expect(h.server.deleted, isFalse);
-      expect(h.server.backups, hasLength(1));
-      expect(h.controller.stage, CloudStage.signedOut);
       expect(h.controller.error, kCloudOtherAppleId);
-      expect(h.store.items, isEmpty);
+      expect(h.server.appleUsers.keys, isNot(contains('000777.another.0001')),
+          reason: 'no account was made for it');
+      await intact(store, n);
     });
   });
 

@@ -56,17 +56,19 @@ const kCloudPurchaseUnconfirmed =
 const kCloudNeedsSubscription = 'An active subscription is needed to back up.';
 
 /// Sign in with Apple did not finish (not a cancel).
-const kCloudAppleFailed =
-    "Couldn't sign in with Apple. Check the connection and try again.";
+const kCloudAppleFailed = "Couldn't sign in with Apple. Try again.";
 
-/// Delete account: the server wants a recent sign-in and the Apple sheet
-/// was closed.
+/// Delete account: the Apple sheet was closed. Nothing was sent.
+const kCloudNotDeleted = 'Account not deleted.';
+
+/// Delete account: the server still wants a recent sign-in.
 const kCloudDeleteNeedsSignIn =
     'For safety, sign in with Apple again, then delete.';
 
-/// Delete account: the Apple sheet signed in to a different account.
-const kCloudOtherAppleId = 'That Apple ID is not the one this cloud account '
-    'uses. Sign in again with the right one.';
+/// Delete account: the Apple sheet answered for a different Apple ID.
+/// Nothing was sent.
+const kCloudOtherAppleId =
+    'Use the Apple ID you signed in with to delete this account.';
 
 /// "Back up now" while the sample shop is loaded: practice data is never
 /// uploaded.
@@ -746,39 +748,46 @@ class CloudController extends ChangeNotifier {
     _set(CloudStage.signedOut);
   }
 
-  /// Delete account (after the user confirmed): Sign in with Apple once
-  /// more, which gives the server the recent sign-in it requires and a
-  /// one-time Apple code it uses to revoke this app's Apple tokens (App
-  /// Review 5.1.1(v)). Then the account and every cloud backup are erased
-  /// on the server, and this device's cloud sign-in and key. The store
-  /// subscription is not cancelled by this (the UI says how to cancel it).
+  /// Delete account (after the user confirmed). The store subscription is
+  /// not cancelled by this (the UI says how to cancel it).
   ///
-  /// The user closed the Apple sheet: the deletion is still sent, without
-  /// the code (Apple's tokens are then not revoked by us). The server
-  /// accepts it only when the last sign-in is under 10 minutes old; else
-  /// [kCloudDeleteNeedsSignIn].
+  /// 1. Sign in with Apple again, for a one-time Apple code the server uses
+  ///    to revoke this app's Apple tokens (App Review 5.1.1(v)). Closed:
+  ///    nothing is sent, [kCloudNotDeleted]. The sheet failed: nothing is
+  ///    sent, [kCloudAppleFailed].
+  /// 2. On the device, before any request: the new identity token's Apple
+  ///    ID (`sub`) must be the one this account signed in with
+  ///    ([CloudSession.appleSub]). Else nothing is sent and nothing here
+  ///    changes ([kCloudOtherAppleId]).
+  /// 3. The server wants a sign-in from the last 10 minutes. When this
+  ///    session's own sign-in is that recent, it is used as it is;
+  ///    otherwise the matching token signs in again first (same account,
+  ///    fresh sign-in).
+  /// 4. delete-account with the code; then this device's cloud sign-in and
+  ///    key are erased.
   Future<void> deleteAccount() async {
-    final uid = api.userId;
-    if (uid == null || busy) return;
-    var otherAccount = false;
+    final session = api.session;
+    if (session == null || busy) return;
     await _signingIn(() async {
-      final cred = await _appleSheet();
-      if (cred != null) {
-        final s = await api.signInWithApple(
+      final AppleCredential cred;
+      try {
+        cred = await apple.signIn();
+      } on AppleSignInCancelled {
+        error = kCloudNotDeleted;
+        return;
+      }
+      final sub = appleSubOfIdToken(cred.identityToken);
+      if (sub == null || sub != session.appleSub) {
+        error = kCloudOtherAppleId;
+        return;
+      }
+      if (!_signedInRecently(api.session ?? session)) {
+        await api.signInWithApple(
             idToken: cred.identityToken, rawNonce: cred.rawNonce);
-        if (s.userId != uid) {
-          // Never delete an account the user did not mean: this sign-in
-          // is ended and nothing is deleted.
-          otherAccount = true;
-          await api.signOut();
-          await _eraseLocal();
-          return;
-        }
       }
       try {
-        await api.invoke('delete-account', {
-          if (cred != null) 'apple_authorization_code': cred.authorizationCode,
-        });
+        await api.invoke('delete-account',
+            {'apple_authorization_code': cred.authorizationCode});
       } on CloudApiException catch (e) {
         if (e.code == 'reauth_required') {
           throw CloudApiException(e.status, e.code, kCloudDeleteNeedsSignIn);
@@ -790,7 +799,20 @@ class CloudController extends ChangeNotifier {
       accountDeleted = true;
       _set(CloudStage.signedOut);
     });
-    if (otherAccount) _set(CloudStage.signedOut, err: kCloudOtherAppleId);
+  }
+
+  /// This session's newest sign-in (the access token's `amr`, read on the
+  /// device) is under 9 minutes old: the server (10 minutes) takes it.
+  bool _signedInRecently(CloudSession s) {
+    final amr = jwtPayload(s.accessToken)?['amr'];
+    if (amr is! List) return false;
+    final now = api.now().millisecondsSinceEpoch ~/ 1000;
+    for (final a in amr) {
+      if (a is! Map || a['method'] != 'oauth') continue;
+      final t = a['timestamp'];
+      if (t is num && t <= now + 60 && now - t < 9 * 60) return true;
+    }
+    return false;
   }
 
   Future<void> _eraseLocal() async {

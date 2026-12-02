@@ -21,10 +21,18 @@ const kFakeUserId = '11111111-2222-3333-4444-555555555555';
 /// The Apple ID (its stable `sub`) the fake user signs in with.
 const kFakeAppleSub = '000123.abcdef0123456789.0042';
 
-/// A fake Apple identity token: the Apple ID and the hex SHA-256 of the
-/// nonce, as Apple embeds it. Not a JWT; [FakeSupabase] reads it.
-String fakeAppleIdToken(String rawNonce, {String sub = kFakeAppleSub}) =>
-    'apple-id-token|$sub|${fakeSha256Hex(rawNonce)}';
+/// A fake Apple identity token: JWT-shaped (unsigned), with the Apple ID
+/// as `sub` and the hex SHA-256 of the nonce, as Apple embeds it.
+String fakeAppleIdToken(String rawNonce, {String sub = kFakeAppleSub}) {
+  String b64(Object o) =>
+      base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+  return '${b64({'alg': 'RS256'})}.${b64({
+        'iss': 'https://appleid.apple.com',
+        'aud': 'com.brandbuilder.openpos',
+        'sub': sub,
+        'nonce': fakeSha256Hex(rawNonce),
+      })}.sig';
+}
 
 String fakeSha256Hex(String s) => const DartSha256()
     .hashSync(utf8.encode(s))
@@ -124,17 +132,54 @@ class FakeSupabase {
   http.Response _err(int status, String code, String message) =>
       _json({'error': code, 'message': message}, status);
 
+  // The session a refresh continues (GoTrue keeps the sign-in's amr).
+  String _lastUserId = kFakeUserId;
+  String _lastEmail = 'shop@example.com';
+  String? _lastAppleSub;
+  int? _lastSignInAt;
+
+  /// A session. With [signInAt] (a Sign in with Apple), the access token is
+  /// JWT-shaped with `amr: [{method: oauth, timestamp}]` like GoTrue's;
+  /// otherwise a plain `access-N` (a sign-in long ago).
   Map<String, dynamic> _session(
-      [String userId = kFakeUserId, String email = 'shop@example.com']) {
+      [String userId = kFakeUserId,
+      String email = 'shop@example.com',
+      String? appleSub,
+      int? signInAt]) {
     tokenSerial++;
-    _validToken = 'access-$tokenSerial';
+    _lastUserId = userId;
+    _lastEmail = email;
+    _lastAppleSub = appleSub;
+    _lastSignInAt = signInAt;
+    String b64(Object o) =>
+        base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+    _validToken = signInAt == null
+        ? 'access-$tokenSerial'
+        : '${b64({'alg': 'HS256'})}.${b64({
+                'sub': userId,
+                'n': tokenSerial,
+                'amr': [
+                  {'method': 'oauth', 'timestamp': signInAt}
+                ],
+              })}.sig';
     _refreshToken = 'refresh-$tokenSerial';
     return {
       'access_token': _validToken,
       'refresh_token': _refreshToken,
       'token_type': 'bearer',
       'expires_in': 3600,
-      'user': {'id': userId, 'email': email},
+      'user': {
+        'id': userId,
+        'email': email,
+        'identities': [
+          if (appleSub != null)
+            {
+              'id': appleSub,
+              'provider': 'apple',
+              'identity_data': {'sub': appleSub, 'email': email},
+            },
+        ],
+      },
     };
   }
 
@@ -158,24 +203,24 @@ class FakeSupabase {
       // the raw nonce sent with it; the Apple ID picks the user.
       final b = body();
       appleSignIns.add(b);
-      final parts = '${b['id_token']}'.split('|');
+      final claims = jwtPayload('${b['id_token']}');
+      final sub = claims?['sub'];
       if (b['provider'] != 'apple' ||
-          parts.length != 3 ||
-          parts[0] != 'apple-id-token' ||
-          parts[2] != fakeSha256Hex('${b['nonce']}')) {
+          sub is! String ||
+          claims!['nonce'] != fakeSha256Hex('${b['nonce']}')) {
         return _json({
           'error_code': 'bad_jwt',
           'msg': 'Bad ID token',
         }, 400);
       }
-      final sub = parts[1];
       final id = appleUsers.putIfAbsent(
           sub,
           () =>
               '99999999-0000-4000-8000-${'${appleUsers.length}'.padLeft(12, '0')}');
       _freshSignIn = true;
       deleted = false;
-      return _json(_session(id, '$sub@privaterelay.appleid.com'));
+      return _json(_session(id, '$sub@privaterelay.appleid.com', sub,
+          now().millisecondsSinceEpoch ~/ 1000));
     }
     if (path == '/auth/v1/token') {
       if (body()['refresh_token'] != _refreshToken) {
@@ -185,7 +230,8 @@ class FakeSupabase {
         }, 400);
       }
       refreshes++;
-      return _json(_session());
+      return _json(
+          _session(_lastUserId, _lastEmail, _lastAppleSub, _lastSignInAt));
     }
 
     // ── TUS (storage host) ──
@@ -455,7 +501,7 @@ class FakeSupabase {
   /// Signs the fake user in on the server side and returns the session
   /// JSON a client would have saved.
   Map<String, dynamic> serverSession() {
-    final s = _session();
+    final s = _session(kFakeUserId, 'shop@example.com', kFakeAppleSub);
     return {
       'access_token': s['access_token'],
       'refresh_token': s['refresh_token'],
@@ -465,6 +511,7 @@ class FakeSupabase {
           .toIso8601String(),
       'user_id': kFakeUserId,
       'email': 'shop@example.com',
+      'apple_sub': kFakeAppleSub,
     };
   }
 
