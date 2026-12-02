@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same Flutter the repo is developed with (pubspec.lock needs >=3.41).
+  FLUTTER_VERSION: "3.44.2"
+
+jobs:
+  analyze-test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Generated *.g.dart files are committed, so no build_runner step.
+      - run: flutter analyze
+      - run: flutter test
+
+  offline-android:
+    name: Offline Android build has no cloud code
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+
+      - name: Merged manifests (offline has no INTERNET, cloud has it)
+        run: bash tool/check_offline_manifest.sh
+
+      # A release build needs a signing key, which CI deliberately never has,
+      # so the final signing step fails ("storeFile" missing / NPE). That step
+      # comes AFTER Dart AOT compile, R8 and bundling; the unsigned
+      # intermediary bundle is all we inspect. Fail only if it was not made.
+      - name: Build offline release bundle (unsigned, no key)
+        run: |
+          rm -rf build/app/intermediates/intermediary_bundle
+          flutter build appbundle --flavor offline --release || true
+          test -f build/app/intermediates/intermediary_bundle/offlineRelease/packageOfflineReleaseBundle/intermediary-bundle.aab
+
+      - name: Offline bundle must not contain cloud code or hosts
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/offline"; mkdir -p "$out"
+          unzip -q build/app/intermediates/intermediary_bundle/offlineRelease/packageOfflineReleaseBundle/intermediary-bundle.aab -d "$out"
+          fail=0
+          # Hosts and ids: nowhere in the bundle.
+          for p in 'supabase.co' 'functions/v1' 'hbpzdspjnnbafwliupgp'; do
+            if grep -rlaF -- "$p" "$out"; then echo "FAIL: found $p"; fail=1; fi
+          done
+          # Dart symbols: only in the compiled Dart (libapp.so). The Android
+          # plugin's own Java classes (e.g. sign_in_with_apple) are in the dex
+          # either way and harmless without INTERNET, so the dex is skipped.
+          # Only cloud_backup_entry.dart (the flag-guarded entry) may remain.
+          libs=$(find "$out" -name libapp.so)
+          test -n "$libs" || { echo "FAIL: no libapp.so"; exit 1; }
+          for p in 'package:sign_in_with_apple' 'SignInWithApple' 'SupabaseLite' \
+                   'features/cloud_backup/state/' 'features/cloud_backup/crypto/' \
+                   'features/cloud_backup/data/' 'cloud_backup_auto'; do
+            if grep -laF -- "$p" $libs; then echo "FAIL: libapp.so contains $p"; fail=1; fi
+          done
+          exit $fail
+
+      # Positive control: the same markers must be found in a cloud build,
+      # otherwise the offline greps above would prove nothing.
+      - name: Cloud build control (markers must be present)
+        run: |
+          set -euo pipefail
+          rm -rf build/app/intermediates/intermediary_bundle
+          flutter build appbundle --flavor cloud --release --dart-define=OPENPOS_CLOUD=true || true
+          aab=build/app/intermediates/intermediary_bundle/cloudRelease/packageCloudReleaseBundle/intermediary-bundle.aab
+          test -f "$aab"
+          out="$RUNNER_TEMP/cloud"; mkdir -p "$out"
+          unzip -q "$aab" -d "$out"
+          libs=$(find "$out" -name libapp.so)
+          for p in 'features/cloud_backup/state/' 'features/cloud_backup/data/secure_store.dart' 'cloud_backup_auto'; do
+            grep -laF -- "$p" $libs >/dev/null || { echo "FAIL: cloud build lacks $p; the offline check is not meaningful"; exit 1; }
+          done
+          echo "cloud control OK"
