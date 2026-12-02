@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:pos_app/features/cart/domain/cart_calculator.dart';
+
 // ─── Discount sheet ───────────────────────────────────────────────────────────
 
 class DiscountSheet extends StatefulWidget {
-  const DiscountSheet({super.key, 
+  const DiscountSheet({
+    super.key,
     required this.currentDiscount,
     required this.isPercent,
     required this.subtotal,
@@ -28,8 +31,9 @@ class _DiscountSheetState extends State<DiscountSheet> {
     _isPercent = widget.isPercent;
     _ctrl = TextEditingController(
       text: widget.currentDiscount > 0
-          ? widget.currentDiscount.toStringAsFixed(
-              widget.isPercent ? 1 : 2)
+          ? (widget.isPercent
+              ? formatDiscountPercent(widget.currentDiscount)
+              : widget.currentDiscount.toStringAsFixed(2))
           : '',
     );
   }
@@ -42,10 +46,12 @@ class _DiscountSheetState extends State<DiscountSheet> {
 
   double get _parsed => double.tryParse(_ctrl.text) ?? 0.0;
 
-  double get _preview {
-    if (_isPercent) return widget.subtotal * (_parsed / 100);
-    return _parsed.clamp(0.0, widget.subtotal);
-  }
+  /// Exactly what the cart will take off: same rounding, same clamp.
+  double get _preview => CartCalculator.orderDiscountFor(
+        subtotal: widget.subtotal,
+        discount: _parsed,
+        isPercent: _isPercent,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -98,8 +104,8 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   const Spacer(),
                   Text(
                     '− ${_preview.toStringAsFixed(2)}',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold, color: cs.error),
+                    style:
+                        TextStyle(fontWeight: FontWeight.bold, color: cs.error),
                   ),
                 ],
               ),
@@ -137,4 +143,16 @@ class _DiscountSheetState extends State<DiscountSheet> {
       ),
     );
   }
+}
+
+/// A stored discount percent as the sheet pre-fills it: at most 2 decimals,
+/// trailing zeros trimmed (12.25 → "12.25", 10.0 → "10", 12.5 → "12.5"), so
+/// reopening the sheet and tapping Apply never changes the discount.
+String formatDiscountPercent(double value) {
+  var text = value.toStringAsFixed(2);
+  if (text.contains('.')) {
+    text =
+        text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+  return text;
 }

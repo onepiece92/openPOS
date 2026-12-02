@@ -45,11 +45,11 @@ class CartCalculator {
     subtotal = roundMoney(subtotal);
 
     // 2. Order-level discount
-    final rawDiscount = session.orderDiscountIsPercent
-        ? subtotal * (session.orderDiscount / 100)
-        : session.orderDiscount;
-    final orderDiscount =
-        subtotal > 0 ? roundMoney(rawDiscount.clamp(0.0, subtotal)) : 0.0;
+    final orderDiscount = orderDiscountFor(
+      subtotal: subtotal,
+      discount: session.orderDiscount,
+      isPercent: session.orderDiscountIsPercent,
+    );
     final discountedSubtotal = roundMoney(subtotal - orderDiscount);
 
     // 3. Prorate the order discount across lines so tax is computed on what
@@ -186,8 +186,9 @@ class CartCalculator {
     if (loyaltyEnabled && session.customerId != null && loyaltyPointValue > 0) {
       // The nudge keeps 10 / 0.1 from flooring to 99.
       final absorbable = ((due + 1e-9) / loyaltyPointValue).floor();
-      maxRedeemablePoints =
-          absorbable < customerLoyaltyPoints ? absorbable : customerLoyaltyPoints;
+      maxRedeemablePoints = absorbable < customerLoyaltyPoints
+          ? absorbable
+          : customerLoyaltyPoints;
       if (maxRedeemablePoints < 0) maxRedeemablePoints = 0;
     }
     final pointsRedeemed =
@@ -215,6 +216,20 @@ class CartCalculator {
       pointsRedeemed: pointsRedeemed,
       maxRedeemablePoints: maxRedeemablePoints,
     );
+  }
+
+  /// The order discount taken off [subtotal] (already rounded): [discount]
+  /// is a percent when [isPercent], else a flat amount. Clamped to
+  /// [0, subtotal] and rounded to the cent. The discount sheet previews
+  /// with this, so what it shows is what the cart applies.
+  static double orderDiscountFor({
+    required double subtotal,
+    required double discount,
+    required bool isPercent,
+  }) {
+    if (subtotal <= 0) return 0.0;
+    final raw = isPercent ? subtotal * (discount / 100) : discount;
+    return roundMoney(raw.clamp(0.0, subtotal));
   }
 
   static TaxRateSpec _spec(TaxRate r) => TaxRateSpec(
