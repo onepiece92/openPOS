@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'package:pos_app/core/database/connection/native.dart';
 import 'package:pos_app/core/database/database_open_errors.dart';
+import 'package:pos_app/core/database/product_taxes_live.dart'
+    show markProductTaxesLive;
 import 'package:pos_app/core/database/upgrade_progress.dart';
 
 import 'package:pos_app/core/database/daos/audit_dao.dart';
@@ -80,8 +82,7 @@ part 'app_database.g.dart';
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase([QueryExecutor? executor])
-      : super(executor ?? _openConnection());
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   /// Bump together with a new `onUpgrade` step below.
   static const int currentSchemaVersion = 16;
@@ -98,6 +99,8 @@ class AppDatabase extends _$AppDatabase {
             await m.createAll();
             await _seedDefaultData();
             await customStatement('PRAGMA user_version = $schemaVersion');
+            // Born live: no dead 1.2.0 product_taxes rows here, ever.
+            await markProductTaxesLive(this);
           });
         },
         onUpgrade: (m, from, to) async {
@@ -178,7 +181,8 @@ class AppDatabase extends _$AppDatabase {
               // its own gap-free sequence.
               await m.addColumn(orders, orders.invoicePrefix);
               await m.addColumn(orders, orders.printCount);
-              await customStatement('DROP INDEX IF EXISTS idx_orders_invoice_no');
+              await customStatement(
+                  'DROP INDEX IF EXISTS idx_orders_invoice_no');
               await m.createIndex(idxOrdersInvoiceNo);
             }
             if (from < 12) {
@@ -338,7 +342,8 @@ class AppDatabase extends _$AppDatabase {
   /// parents so no foreign key is ever left dangling: stock adjustments,
   /// order taxes/overrides/items and returns before orders; orders before
   /// the customers and restaurant tables they point at; product links
-  /// before products; categories before tax rates.
+  /// before products; categories before tax rates. Leaves the database
+  /// marked product-taxes-live (see `product_taxes_live.dart`).
   Future<void> eraseAllData() => transaction(() async {
         for (final t in <TableInfo<Table, Object?>>[
           stockAdjustments,
@@ -364,6 +369,9 @@ class AppDatabase extends _$AppDatabase {
           await delete(t).go();
         }
         await _seedDefaultData();
+        // An erased shop is live like a new one: the rates the real shop
+        // sets up next are its own, and stay through relaunch and restore.
+        await markProductTaxesLive(this);
       });
 
   /// Rebuilds the database file so space freed by a big delete is given back

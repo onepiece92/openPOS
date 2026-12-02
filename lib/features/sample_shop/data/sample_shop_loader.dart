@@ -5,7 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/database/product_taxes_live.dart'
-    show kProductTaxesLiveKey;
+    show clearDeadProductTaxesOnce;
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/services/audit_service.dart';
 import 'package:pos_app/core/utils/percent.dart' show formatPercentNumber;
@@ -131,12 +131,9 @@ Future<void> loadSampleShop({
   SampleOrderHook? afterOrder,
 }) async {
   // The products' own rates are real overrides (the one-time cleanup of
-  // dead 1.2.0 rows must never take them): normally already set at launch.
-  // Written before the sample flag, whose flush makes both durable before
-  // any rows exist.
-  if (box.get(kProductTaxesLiveKey) != true) {
-    await box.put(kProductTaxesLiveKey, true);
-  }
+  // dead 1.2.0 rows must never take them): the database is normally marked
+  // live at launch already; a no-op then. Before any rows exist.
+  await clearDeadProductTaxesOnce(db);
   await settings.setSampleShop(shop.code);
   try {
     await db.transaction(() => _seed(db, shop, country,

@@ -505,8 +505,9 @@ class AppRootState extends State<AppRoot> {
     _container = c;
     final db = c.read(databaseProvider);
     await db.customSelect('SELECT 1').get();
-    // A restored pre-1.3 backup has no flag: its dead rows go too.
-    await clearDeadProductTaxesOnce(db, Hive.box<dynamic>('settings'));
+    // A restored pre-1.3 backup's database is not marked live: its dead
+    // rows go too. A newer backup carries the mark in its own file.
+    await clearDeadProductTaxesOnce(db);
     // A restore puts new files in place; the iOS backup flag is per file.
     unawaited(excludeAppDataFromBackup());
   }

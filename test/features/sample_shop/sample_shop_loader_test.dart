@@ -156,7 +156,7 @@ void main() {
       expect(s.defaultTaxId, rates.first.id);
       expect(s.defaultTaxIds, [rates.first.id]);
       expect(s.features.isOn(Feature.taxes), isTrue);
-      expect(box.get(kProductTaxesLiveKey), isTrue);
+      expect(await productTaxesLive(db), isTrue);
       final own = await db.taxDao.getAllProductTaxes();
       if (shop.ownRates.isEmpty) expect(own, isEmpty);
 
@@ -272,7 +272,7 @@ void main() {
     expect(bothRates, greaterThan(0), reason: 'some sale mixes 7% and 19%');
 
     // The one-time 1.2.0 cleanup never takes them.
-    await clearDeadProductTaxesOnce(db, box);
+    await clearDeadProductTaxesOnce(db);
     expect(await db.taxDao.getAllProductTaxes(), own);
   });
 
