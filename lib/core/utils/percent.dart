@@ -4,6 +4,8 @@
 /// pre-fill turned 8.875 % into 8.88 % when the form was saved.)
 library;
 
+import 'package:pos_app/core/utils/money.dart';
+
 /// The most decimals a percentage can carry anywhere in the app. Rate
 /// inputs accept no more than this, so what is typed, stored, shown and
 /// pre-filled for editing are always the same number.
@@ -33,3 +35,20 @@ String formatRatePercent(double rate) => formatPercent(rate * 100);
 
 /// A stored tax [rate] (fraction) as the digits to edit: 0.08875 → "8.875".
 String formatRateForEdit(double rate) => formatPercentNumber(rate * 100);
+
+/// Input pattern for an order or customer discount (percent or amount):
+/// digits with up to 2 decimals, the precision a discount is stored at.
+final RegExp kDiscountInputPattern = RegExp(r'^\d*\.?\d{0,2}');
+
+/// A stored discount percent as discount fields pre-fill it: rounded half
+/// up to 2 decimals as it is stored, trailing zeros trimmed (12.25 →
+/// "12.25", 10.0 → "10", 12.345 → "12.35"), so reopening the field and
+/// saving never changes the discount.
+String formatDiscountPercent(double value) {
+  var text = roundMoney(value).toStringAsFixed(2);
+  if (text.contains('.')) {
+    text =
+        text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+  return text;
+}

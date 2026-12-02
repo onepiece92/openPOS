@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
 import 'package:pos_app/features/cart/domain/cart_calculator.dart';
 
 // ─── Discount sheet ───────────────────────────────────────────────────────────
@@ -86,7 +87,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
             // Two decimals at most, percent or amount: what is typed is what
             // is stored and pre-filled next time.
             inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+              FilteringTextInputFormatter.allow(kDiscountInputPattern),
             ],
             decoration: InputDecoration(
               labelText: _isPercent ? 'Discount %' : 'Discount amount',
@@ -149,17 +150,4 @@ class _DiscountSheetState extends State<DiscountSheet> {
       ),
     );
   }
-}
-
-/// A stored discount percent as the sheet pre-fills it: rounded half up to
-/// 2 decimals as Apply stores it, trailing zeros trimmed (12.25 → "12.25",
-/// 10.0 → "10", 12.345 → "12.35"), so reopening the sheet and tapping Apply
-/// never changes the discount.
-String formatDiscountPercent(double value) {
-  var text = roundMoney(value).toStringAsFixed(2);
-  if (text.contains('.')) {
-    text =
-        text.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
-  }
-  return text;
 }

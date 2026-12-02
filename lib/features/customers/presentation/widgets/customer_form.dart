@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/utils/async_feedback.dart';
+import 'package:pos_app/core/utils/money.dart';
+import 'package:pos_app/core/utils/percent.dart';
 
 class CustomerForm extends ConsumerStatefulWidget {
   const CustomerForm({super.key, this.customer});
@@ -28,8 +30,9 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
       widget.customer?.defaultDiscountIsPercent ?? false;
   late final _discountCtrl = TextEditingController(
     text: (widget.customer?.defaultDiscount ?? 0) > 0
-        ? widget.customer!.defaultDiscount.toStringAsFixed(
-            widget.customer!.defaultDiscountIsPercent ? 1 : 2)
+        ? (widget.customer!.defaultDiscountIsPercent
+            ? formatDiscountPercent(widget.customer!.defaultDiscount)
+            : roundMoney(widget.customer!.defaultDiscount).toStringAsFixed(2))
         : '',
   );
   bool _loading = false;
@@ -50,7 +53,8 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     final db = ref.read(databaseProvider);
-    final discountVal = double.tryParse(_discountCtrl.text) ?? 0.0;
+    // Stored at 2 decimals, as the cart's discount sheet stores it.
+    final discountVal = roundMoney(double.tryParse(_discountCtrl.text) ?? 0.0);
     final saved = await withErrorSnackbar(
       context,
       () => db.customersDao.upsert(CustomersCompanion(
@@ -204,6 +208,9 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
                 controller: _discountCtrl,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(kDiscountInputPattern),
+                ],
                 decoration: InputDecoration(
                   labelText: _discountIsPercent
                       ? 'Discount percentage'
