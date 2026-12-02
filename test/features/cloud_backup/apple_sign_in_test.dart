@@ -52,18 +52,16 @@ void main() {
     expect(cred.authorizationCode, 'code-1');
   });
 
-  test(
-      'closed sheet, and "unknown" (how some iOS versions report it): '
-      'cancelled, no error', () async {
-    for (final code in [
-      'authorization-error/canceled',
-      'authorization-error/unknown',
-    ]) {
-      answer((_) async => throw PlatformException(code: code));
-      await expectLater(const PluginAppleSignIn().signIn(),
-          throwsA(isA<AppleSignInCancelled>()),
-          reason: code);
-    }
+  test('only "canceled" is a silent cancel; "unknown" is a failure', () async {
+    answer((_) async =>
+        throw PlatformException(code: 'authorization-error/canceled'));
+    await expectLater(const PluginAppleSignIn().signIn(),
+        throwsA(isA<AppleSignInCancelled>()));
+    // Also what a device with no Apple ID or no entitlement reports.
+    answer((_) async =>
+        throw PlatformException(code: 'authorization-error/unknown'));
+    await expectLater(
+        const PluginAppleSignIn().signIn(), throwsA(failed('unknown')));
   });
 
   test(

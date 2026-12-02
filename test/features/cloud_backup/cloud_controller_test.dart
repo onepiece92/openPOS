@@ -10,6 +10,7 @@ import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
+import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
@@ -320,6 +321,18 @@ void main() {
       expect(h.server.count, 0);
     });
 
+    test(
+        "Apple's unknown error (no Apple ID on the device, no entitlement) "
+        'is a failure, not a silent cancel', () async {
+      h = Harness();
+      await h.controller.start();
+      h.apple.next = const AppleSignInFailed('unknown');
+      await h.controller.signInWithApple();
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.controller.error, kCloudAppleFailed);
+      expect(h.server.count, 0);
+    });
+
     test('offline after the sheet: the usual offline message', () async {
       h = Harness();
       await h.controller.start();
@@ -377,8 +390,8 @@ void main() {
     }
 
     test(
-        'an old sign-in: Apple again, the matching token signs in again '
-        '(fresh), then the server erases with the Apple code', () async {
+        'Apple again, the matching token always signs in again (fresh), '
+        'then the server erases with the Apple code', () async {
       await ready();
       final before = h.server.count;
       await h.controller.deleteAccount();
@@ -397,7 +410,7 @@ void main() {
       expect(h.controller.error, isNull);
     });
 
-    test('a recent sign-in is used as it is: only delete-account is sent',
+    test('just signed in: still a fresh sign-in first, then delete-account',
         () async {
       h = Harness();
       await h.envelopeOnServer();
@@ -409,7 +422,7 @@ void main() {
       await h.controller.deleteAccount();
       expect(h.apple.shown, 2);
       expect(h.server.paths.sublist(before),
-          ['POST /functions/v1/delete-account']);
+          ['POST /auth/v1/token', 'POST /functions/v1/delete-account']);
       expect(h.server.deleteBodies.single,
           {'apple_authorization_code': 'apple-code-2'});
       expect(h.server.deleted, isTrue);
@@ -424,6 +437,52 @@ void main() {
       await h.controller.deleteAccount();
       expect(h.controller.error, kCloudNotDeleted);
       await intact(store, n);
+    });
+
+    test("Apple's unknown (a dismissed sheet on some iOS): not deleted",
+        () async {
+      await ready();
+      final store = Map.of(h.store.items), n = h.server.count;
+      h.apple.next = const AppleSignInFailed('unknown');
+      await h.controller.deleteAccount();
+      expect(h.controller.error, kCloudNotDeleted);
+      await intact(store, n);
+    });
+
+    test(
+        'a session that does not know its Apple ID: "sign out and sign in '
+        'again", nothing sent', () async {
+      h = Harness();
+      final k = await h.envelopeOnServer();
+      await h.signedInWithKey(k.masterKey);
+      final saved = jsonDecode(h.store.items[CloudSecrets.session]!)
+          as Map<String, dynamic>
+        ..remove('apple_sub');
+      h.store.items[CloudSecrets.session] = jsonEncode(saved);
+      await h.controller.start();
+      await h.controller.backUpNow();
+      final store = Map.of(h.store.items), n = h.server.count;
+      await h.controller.deleteAccount();
+      expect(h.controller.error, kCloudDeleteSignInAgain);
+      await intact(store, n);
+    });
+
+    test(
+        'the fresh sign-in comes back as another account: no delete '
+        'request, the session is put back', () async {
+      await ready();
+      final store = Map.of(h.store.items);
+      h.server.appleUsers[kFakeAppleSub] =
+          '22222222-3333-4444-5555-666666666666';
+      final before = h.server.count;
+      await h.controller.deleteAccount();
+      expect(h.controller.error, kCloudDeleteNotConfirmed);
+      expect(h.server.paths.sublist(before), ['POST /auth/v1/token']);
+      expect(h.server.deleteBodies, isEmpty);
+      expect(h.server.deleted, isFalse);
+      expect(h.api.userId, kFakeUserId);
+      expect(h.store.items, store, reason: 'session and key as they were');
+      expect(h.controller.accountDeleted, isFalse);
     });
 
     test('the Apple sheet fails: nothing sent, try again', () async {

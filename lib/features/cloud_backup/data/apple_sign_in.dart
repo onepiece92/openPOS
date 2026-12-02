@@ -79,9 +79,10 @@ class PluginAppleSignIn extends AppleSignIn {
     } on AppleSignInFailed {
       rethrow;
     } on SignInWithAppleAuthorizationException catch (e) {
-      // Some iOS versions report a dismissed sheet as `unknown`.
-      if (e.code == AuthorizationErrorCode.canceled ||
-          e.code == AuthorizationErrorCode.unknown) {
+      // Only `canceled` is the user closing the sheet. `unknown` is also
+      // what a device with no Apple ID or a missing entitlement reports, so
+      // it is a failure here (Delete account treats it as not deleted).
+      if (e.code == AuthorizationErrorCode.canceled) {
         throw const AppleSignInCancelled();
       }
       throw AppleSignInFailed(e.code.name);

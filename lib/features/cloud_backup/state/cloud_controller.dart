@@ -65,6 +65,16 @@ const kCloudNotDeleted = 'Account not deleted.';
 const kCloudDeleteNeedsSignIn =
     'For safety, sign in with Apple again, then delete.';
 
+/// Delete account: this session does not know its Apple ID (saved before
+/// it was kept). Nothing was sent.
+const kCloudDeleteSignInAgain =
+    'Sign out and sign in again, then delete your account.';
+
+/// Delete account: the fresh sign-in came back as another account.
+/// Nothing was deleted.
+const kCloudDeleteNotConfirmed =
+    "Couldn't confirm this account. Nothing was deleted.";
+
 /// Delete account: the Apple sheet answered for a different Apple ID.
 /// Nothing was sent.
 const kCloudOtherAppleId =
@@ -752,17 +762,17 @@ class CloudController extends ChangeNotifier {
   /// not cancelled by this (the UI says how to cancel it).
   ///
   /// 1. Sign in with Apple again, for a one-time Apple code the server uses
-  ///    to revoke this app's Apple tokens (App Review 5.1.1(v)). Closed:
-  ///    nothing is sent, [kCloudNotDeleted]. The sheet failed: nothing is
-  ///    sent, [kCloudAppleFailed].
+  ///    to revoke this app's Apple tokens (App Review 5.1.1(v)). Closed (or
+  ///    Apple's `unknown`): nothing is sent, [kCloudNotDeleted]. The sheet
+  ///    failed: nothing is sent, [kCloudAppleFailed].
   /// 2. On the device, before any request: the new identity token's Apple
   ///    ID (`sub`) must be the one this account signed in with
-  ///    ([CloudSession.appleSub]). Else nothing is sent and nothing here
-  ///    changes ([kCloudOtherAppleId]).
-  /// 3. The server wants a sign-in from the last 10 minutes. When this
-  ///    session's own sign-in is that recent, it is used as it is;
-  ///    otherwise the matching token signs in again first (same account,
-  ///    fresh sign-in).
+  ///    ([CloudSession.appleSub]). Not known for this session:
+  ///    [kCloudDeleteSignInAgain]. Another Apple ID: [kCloudOtherAppleId].
+  ///    Either way nothing is sent and nothing here changes.
+  /// 3. Always a fresh sign-in with that token (the server wants one from
+  ///    the last 10 minutes), which must be this same account; else the
+  ///    session is put back, nothing is deleted ([kCloudDeleteNotConfirmed]).
   /// 4. delete-account with the code; then this device's cloud sign-in and
   ///    key are erased.
   Future<void> deleteAccount() async {
@@ -775,15 +785,27 @@ class CloudController extends ChangeNotifier {
       } on AppleSignInCancelled {
         error = kCloudNotDeleted;
         return;
+      } on AppleSignInFailed catch (e) {
+        if (e.code != 'unknown') rethrow;
+        // Some iOS versions report a dismissed sheet as `unknown`.
+        error = kCloudNotDeleted;
+        return;
       }
-      final sub = appleSubOfIdToken(cred.identityToken);
-      if (sub == null || sub != session.appleSub) {
+      final known = session.appleSub;
+      if (known == null) {
+        error = kCloudDeleteSignInAgain;
+        return;
+      }
+      if (appleSubOfIdToken(cred.identityToken) != known) {
         error = kCloudOtherAppleId;
         return;
       }
-      if (!_signedInRecently(api.session ?? session)) {
-        await api.signInWithApple(
-            idToken: cred.identityToken, rawNonce: cred.rawNonce);
+      final fresh = await api.signInWithApple(
+          idToken: cred.identityToken, rawNonce: cred.rawNonce);
+      if (fresh.userId != session.userId) {
+        await api.restoreSession(session);
+        error = kCloudDeleteNotConfirmed;
+        return;
       }
       try {
         await api.invoke('delete-account',
@@ -799,20 +821,6 @@ class CloudController extends ChangeNotifier {
       accountDeleted = true;
       _set(CloudStage.signedOut);
     });
-  }
-
-  /// This session's newest sign-in (the access token's `amr`, read on the
-  /// device) is under 9 minutes old: the server (10 minutes) takes it.
-  bool _signedInRecently(CloudSession s) {
-    final amr = jwtPayload(s.accessToken)?['amr'];
-    if (amr is! List) return false;
-    final now = api.now().millisecondsSinceEpoch ~/ 1000;
-    for (final a in amr) {
-      if (a is! Map || a['method'] != 'oauth') continue;
-      final t = a['timestamp'];
-      if (t is num && t <= now + 60 && now - t < 9 * 60) return true;
-    }
-    return false;
   }
 
   Future<void> _eraseLocal() async {

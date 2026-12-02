@@ -52,8 +52,9 @@ class SupabaseLite {
 
   http.Client get httpClient => _http;
 
-  /// This client's clock.
-  DateTime now() => _now();
+  /// Puts [s] back as the session (Delete account: a sign-in that turned
+  /// out to be another account).
+  Future<void> restoreSession(CloudSession s) => _save(s);
 
   Uri _u(String path, [Map<String, String>? query]) =>
       Uri.parse('${config.supabaseUrl}$path').replace(queryParameters: query);
