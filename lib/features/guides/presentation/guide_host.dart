@@ -190,7 +190,7 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
         onSkip: _ctrl.skip,
       );
       if (showDot) {
-        final dot = _dotCentre(target);
+        final dot = _dotCentre(target, MediaQuery.sizeOf(context));
         children
           ..add(Positioned(
             left: dot.dx - kGuideRingRadius,
@@ -222,8 +222,14 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
 }
 
 /// The dot sits on the control's top-right corner: over its border, clear
-/// of its label (labels are inset from the corner).
-Offset _dotCentre(Rect target) => target.topRight;
+/// of its label (labels are inset from the corner). Nudged in just enough
+/// to keep the whole ring on [screen].
+Offset _dotCentre(Rect target, Size screen) {
+  double fit(double v, double max) => v.clamp(
+      kGuideRingRadius, math.max(kGuideRingRadius, max - kGuideRingRadius));
+  return Offset(
+      fit(target.right, screen.width), fit(target.top, screen.height));
+}
 
 /// Puts the line under the target (or over it when there is no room
 /// below), lined up with the dot and kept on screen.
@@ -235,6 +241,10 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   static const _gap = 8.0;
   static const _margin = 8.0;
 
+  /// Half-height of the band around a target's middle the line never
+  /// covers.
+  static const _tapClear = 24.0;
+
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(
@@ -243,15 +253,28 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size child) {
+    final h = child.height;
+    final maxTop = size.height - h - _margin;
+    // Wholly below, or wholly above (clear of the dot's ring).
     final below = target.bottom + _gap;
-    final above = target.top - kGuideRingRadius - _gap - child.height;
+    final above = math.min(target.top, dot.dy - kGuideRingRadius) - _gap - h;
+    // A tall target (a big tile at large text): keep its middle, where a
+    // tap lands, and the dot clear, and cover only its edge.
+    final middle = target.center.dy;
+    final belowMiddle = math.max(middle + _tapClear, dot.dy + kGuideRingRadius);
+    final aboveMiddle = middle - _tapClear - h;
     final double top;
-    if (below + child.height <= size.height - _margin) {
+    if (below <= maxTop) {
       top = below;
     } else if (above >= _margin) {
       top = above;
+    } else if (belowMiddle <= maxTop) {
+      top = belowMiddle;
+    } else if (aboveMiddle >= _margin &&
+        aboveMiddle > dot.dy + kGuideRingRadius) {
+      top = aboveMiddle;
     } else {
-      top = size.height - child.height - _margin;
+      top = maxTop;
     }
     final left = (dot.dx - child.width + 24)
         .clamp(_margin, math.max(_margin, size.width - child.width - _margin));

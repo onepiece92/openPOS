@@ -41,7 +41,10 @@ void main() {
     final rect = tester.getRect(t.last);
     final dot = find.byType(GuideDot);
     expect(dot, findsOneWidget, reason: 'dot for $id');
-    expect(tester.getCenter(dot), rect.topRight, reason: id);
+    // On the corner (nudged in only to keep the ring on screen).
+    expect((tester.getCenter(dot) - rect.topRight).distance,
+        lessThanOrEqualTo(kGuideRingRadius),
+        reason: id);
     final ring = Rect.fromCircle(
         center: tester.getCenter(dot), radius: kGuideDotRadius + 2);
     for (final text in find
