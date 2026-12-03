@@ -15,6 +15,9 @@ import 'package:pos_app/features/cart/presentation/widgets/grid_product_tile.dar
 import 'package:pos_app/features/cart/presentation/widgets/checkout_bar.dart';
 import 'package:pos_app/features/cart/presentation/widgets/held_tickets_bar.dart';
 import 'package:pos_app/features/cart/presentation/widgets/product_tile.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_launcher.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
@@ -43,6 +46,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       if (!mounted) return;
       _shortcutsFocus.requestFocus();
       maybeShowWhatsNew(context, ref);
+      maybeOfferFirstGuide(context, ref);
     });
   }
 
@@ -508,6 +512,10 @@ class _Chip extends StatelessWidget {
       );
 }
 
+/// The first product is where "Make your first sale" points.
+Widget _firstForGuide(int i, Widget tile) =>
+    i == 0 ? GuideTarget(id: kTargetFirstProduct, child: tile) : tile;
+
 // ─── POS product grid ─────────────────────────────────────────────────────────
 
 class _PosProductGrid extends ConsumerWidget {
@@ -528,8 +536,8 @@ class _PosProductGrid extends ConsumerWidget {
         childAspectRatio: 0.9,
       ),
       itemCount: products.length,
-      itemBuilder: (_, i) =>
-          GridProductTile(product: products[i], units: units, stock: stock),
+      itemBuilder: (_, i) => _firstForGuide(i,
+          GridProductTile(product: products[i], units: units, stock: stock)),
     );
   }
 }
@@ -552,8 +560,8 @@ class _PosProductList extends ConsumerWidget {
         productId: products[i].id,
         nextProductId: products[i + 1 < products.length ? i + 1 : i].id,
       ),
-      itemBuilder: (_, i) =>
-          PosProductTile(product: products[i], units: units, stock: stock),
+      itemBuilder: (_, i) => _firstForGuide(i,
+          PosProductTile(product: products[i], units: units, stock: stock)),
     );
   }
 }

@@ -6,6 +6,8 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 
 // ─── Checkout bar (bottomNavigationBar slot) ──────────────────────────────────
 
@@ -116,24 +118,28 @@ class CheckoutBar extends ConsumerWidget {
           ],
           // ── Checkout CTA ───────────────────────────────────────────
           Expanded(
-            child: SizedBox(
-              height: 56,
-              child: FilledButton(
-                onPressed: () => context.push('/cart'),
-                style: AppTheme.ctaButtonStyle(cs),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Icon(Icons.shopping_cart_checkout_rounded,
-                        color: AppTheme.onBrandOrange),
-                    Text(
-                      '$itemCount',
-                      style: tt.titleSmall?.copyWith(
-                        color: AppTheme.onBrandOrange.withValues(alpha: 0.8),
-                        fontWeight: FontWeight.w700,
+            child: GuideTarget(
+              id: kTargetOpenCart,
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  onPressed: () => context.push('/cart'),
+                  style: AppTheme.ctaButtonStyle(cs),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Icon(Icons.shopping_cart_checkout_rounded,
+                          color: AppTheme.onBrandOrange),
+                      Text(
+                        '$itemCount',
+                        style: tt.titleSmall?.copyWith(
+                          color:
+                              AppTheme.onBrandOrange.withValues(alpha: 0.8),
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

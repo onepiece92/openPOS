@@ -32,6 +32,7 @@ const kAlwaysSuggested = {
   Feature.usageCounting,
   Feature.whatsNew,
   Feature.themeToggle,
+  Feature.guides,
 };
 
 /// The non-minimal presets also print automatically.

@@ -84,6 +84,7 @@ void main() {
       Feature.usageCounting,
       Feature.whatsNew,
       Feature.themeToggle,
+      Feature.guides,
     };
     final expected = <BusinessType, Set<Feature>>{
       BusinessType.foodTruck: {
@@ -134,6 +135,7 @@ void main() {
         Feature.usageCounting,
         Feature.whatsNew,
         Feature.themeToggle,
+        Feature.guides,
         Feature.endOfDay,
       },
       BusinessType.services: {
@@ -149,6 +151,7 @@ void main() {
         Feature.usageCounting,
         Feature.whatsNew,
         Feature.themeToggle,
+        Feature.guides,
       },
     };
 
@@ -193,7 +196,8 @@ void main() {
             f == Feature.reviewReminder ||
                 f == Feature.usageCounting ||
                 f == Feature.whatsNew ||
-                f == Feature.themeToggle,
+                f == Feature.themeToggle ||
+                f == Feature.guides,
             reason: f.name);
       }
       expect(flags.autoPrint, isFalse);

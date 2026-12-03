@@ -49,6 +49,8 @@ enum Feature {
       'After a big update, show what changed, once. What\'s new in Support always works.'),
   themeToggle('Day/night button',
       'A sun/moon button at the top of the sales screen to switch light and dark.'),
+  guides('Guides',
+      'Learn a task by following a dot through the real screens. In Help > Learn.'),
   // Exists only in a cloud build on a device with store purchases (see
   // [available]); never in a preset or kAlwaysSuggested.
   cloudBackup('Cloud backup',
@@ -170,6 +172,7 @@ class FeatureFlags {
   bool get autoPrint => isOn(Feature.autoPrint);
   bool get reviewReminder => isOn(Feature.reviewReminder);
   bool get usageCounting => isOn(Feature.usageCounting);
+  bool get guides => isOn(Feature.guides);
   bool get cloudBackup => isOn(Feature.cloudBackup);
 
   @override

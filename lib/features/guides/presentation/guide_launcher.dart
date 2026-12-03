@@ -1,0 +1,184 @@
+import 'dart:async' show Completer;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/core/restart_notice.dart';
+import 'package:pos_app/core/whats_new/whats_new_dialog.dart'
+    show whatsNewShowing;
+import 'package:pos_app/features/guides/guide.dart';
+import 'package:pos_app/features/guides/guide_controller.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/sample_shop/presentation/try_sample_shop_tile.dart'
+    show openSampleShopOnEmptyShop, shopHasDataOrTickets;
+import 'package:pos_app/shared/widgets/app_dialog.dart';
+
+/// A sale guide asked for in a real shop that has data.
+const kGuideNeedsSampleTitle = 'Practice in the sample shop';
+const kGuideNeedsSampleBody =
+    'This guide makes a practice sale, so it runs only in the sample shop. '
+    'Your shop already has data, and the sample shop never opens over it. '
+    'The same steps are in "Making a sale" in Learn.';
+const kGuideOk = 'OK';
+
+/// The one-time offer after setup.
+const kGuideOfferTitle = 'Learn by doing?';
+const kGuideOfferBody =
+    'Follow the orange dot to make your first sale. It takes about a '
+    'minute, in the sample shop, so practice sales stay out of your real '
+    'sales.';
+const kGuideOfferWhere = 'Guides are always in Help > Learn.';
+const kGuideOfferNo = 'Not now';
+const kGuideOfferYes = 'Show me';
+
+/// True while the first-run offer is decided on or open. The usage
+/// disclosure waits on it, so the two never stack.
+final guideOfferShowing = ValueNotifier<bool>(false);
+
+/// Whether the first-run offer is still to come: Guides on, setup done,
+/// and the offer not answered. The usage disclosure waits for it. One
+/// settings read; Guides off reads nothing more.
+bool guideOfferDue(WidgetRef ref) =>
+    ref.read(featureOnProvider(Feature.guides)) &&
+    ref.read(onboardingCompleteProvider) &&
+    ref.read(guideStoreProvider).offerPending;
+
+/// Starts [guide] from anywhere (Help > Learn, the first-run offer).
+///
+/// A [Guide.sampleShopOnly] guide in a real shop goes through the sample
+/// shop's own, safe way in: on an empty shop, its existing confirmation
+/// and country picker, then the guide; on a shop with data it is refused
+/// with [kGuideNeedsSampleTitle] and nothing changes (the only way to the
+/// sample shop from there is a factory reset, which a guide never offers).
+Future<void> startGuide(
+    BuildContext context, WidgetRef ref, Guide guide) async {
+  if (!ref.read(featureOnProvider(Feature.guides))) return;
+  final ctrl = ref.read(guideControllerProvider.notifier);
+  final router = GoRouter.of(context);
+  void go() {
+    router.go(guide.startRoute);
+    ctrl.start(guide);
+  }
+
+  if (ctrl.canRun(guide)) {
+    go();
+    return;
+  }
+  if (!guide.sampleShopOnly) return;
+  final hasData = await shopHasDataOrTickets(ref);
+  if (!context.mounted) return;
+  if (hasData) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: const Text(kGuideNeedsSampleTitle),
+        content: const Text(kGuideNeedsSampleBody),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(kGuideOk),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+  await openSampleShopOnEmptyShop(context, ref, onLoaded: () {
+    // The controller checks again: it starts only in the sample shop.
+    ctrl.start(guide);
+  });
+}
+
+/// Offers the first guide once, after setup: call after the first frame of
+/// the sales screen. Waits for a restart notice and What's new to go
+/// first. Any answer (or closing it) is final: never offered again.
+Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
+  try {
+    if (!guideOfferDue(ref) || guideOfferShowing.value) return;
+    guideOfferShowing.value = true;
+    await _until(restartNoticeShowing);
+    // What's new decides in the same post-frame callback; let it.
+    await SchedulerBinding.instance.endOfFrame;
+    await _until(whatsNewShowing);
+    if (!context.mounted || !guideOfferDue(ref)) {
+      guideOfferShowing.value = false;
+      return;
+    }
+    final store = ref.read(guideStoreProvider);
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => _ClearsOfferFlag(
+          child: AppDialog(
+        title: const Text(kGuideOfferTitle),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(kGuideOfferBody),
+            SizedBox(height: 12),
+            Text(kGuideOfferWhere),
+          ],
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('guide-offer-no'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(kGuideOfferNo),
+          ),
+          FilledButton(
+            key: const ValueKey('guide-offer-yes'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(kGuideOfferYes),
+          ),
+        ],
+      )),
+    );
+    await store.answerOffer();
+    guideOfferShowing.value = false;
+    if (yes == true && context.mounted) {
+      await startGuide(context, ref, kFirstRunGuide);
+    }
+  } catch (e) {
+    guideOfferShowing.value = false;
+    debugPrint('Guide offer skipped: $e');
+  }
+}
+
+Future<void> _until(ValueNotifier<bool> showing) async {
+  if (!showing.value) return;
+  final gone = Completer<void>();
+  void listener() {
+    if (!showing.value && !gone.isCompleted) gone.complete();
+  }
+
+  showing.addListener(listener);
+  try {
+    await gone.future;
+  } finally {
+    showing.removeListener(listener);
+  }
+}
+
+/// Clears [guideOfferShowing] when the offer goes, also when the whole app
+/// is swapped under it (a restore), where the dialog's future never ends.
+class _ClearsOfferFlag extends StatefulWidget {
+  const _ClearsOfferFlag({required this.child});
+  final Widget child;
+
+  @override
+  State<_ClearsOfferFlag> createState() => _ClearsOfferFlagState();
+}
+
+class _ClearsOfferFlagState extends State<_ClearsOfferFlag> {
+  @override
+  void dispose() {
+    guideOfferShowing.value = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

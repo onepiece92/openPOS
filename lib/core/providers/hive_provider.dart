@@ -95,11 +95,23 @@ const kPromptLastShownAt = 'prompt_last_shown_at';
 /// prompt are paused, and a banner offers "Start my real shop".
 const kSampleShopKey = 'sample_shop';
 
+/// Guides (lib/features/guides): the ids of the guides finished, a
+/// List<String>. Owned by the guide store, which reads and writes it
+/// directly (bookkeeping, not a user setting).
+const kGuidesDoneKey = 'guides_done';
+
+/// The one-time first-run guide offer: [kGuideOfferPending] from the end of
+/// setup until it is answered, then [kGuideOfferAnswered]. Missing on an
+/// install set up before guides existed: never offered there.
+const kGuideOfferKey = 'guide_offer';
+const kGuideOfferPending = 'pending';
+const kGuideOfferAnswered = 'answered';
+
 // ── Raw box provider ─────────────────────────────────────────────────────────
 
 /// The 'settings' box must be opened in main() before the container exists.
-/// Only [SettingsNotifier], the favorites store, the review-state store and
-/// backup touch it directly.
+/// Only [SettingsNotifier], the favorites store, the review-state store,
+/// the guide store and backup touch it directly.
 final settingsBoxProvider = Provider<Box<dynamic>>((ref) {
   return Hive.box<dynamic>('settings');
 });
@@ -391,6 +403,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
     // and the What's new check treats a missing value as an upgrade.
     if (v && _box.get(kWhatsNewSeenKey) == null) {
       await _box.put(kWhatsNewSeenKey, kAppVersion);
+    }
+    // The first guide is offered once, after setup (never on an upgrade).
+    if (v && _box.get(kGuideOfferKey) == null) {
+      await _box.put(kGuideOfferKey, kGuideOfferPending);
     }
     await _write(
         state.copyWith(onboardingComplete: v), {_kOnboardingComplete: v});

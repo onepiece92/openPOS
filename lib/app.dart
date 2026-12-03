@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/audit/presentation/audit_log_screen.dart';
+import 'package:pos_app/features/guides/presentation/guide_host.dart';
 import 'package:pos_app/features/help/presentation/learn_screen.dart';
 import 'package:pos_app/features/help/presentation/shortcuts_screen.dart';
 import 'package:pos_app/features/help/presentation/support_screen.dart';
@@ -143,9 +144,14 @@ class POSApp extends ConsumerWidget {
               },
               child: UsageHost(
                 openUsage: () => router.push(kUsageRoute),
-                child: SampleShopBanner(
-                  navigatorKey: router.routerDelegate.navigatorKey,
-                  child: child!,
+                // The guides' dot and line, over everything (while a guide
+                // runs; otherwise just the child).
+                child: GuideHost(
+                  router: router,
+                  child: SampleShopBanner(
+                    navigatorKey: router.routerDelegate.navigatorKey,
+                    child: child!,
+                  ),
                 ),
               ),
             ),

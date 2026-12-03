@@ -19,6 +19,8 @@ import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/cart/data/place_order.dart';
 import 'package:pos_app/features/customers/domain/customers_provider.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:pos_app/features/printing/domain/auto_print.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/core/utils/money.dart';
@@ -500,22 +502,25 @@ class _PaymentActionBar extends ConsumerWidget {
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 16),
         // At least 56 high, taller when large text wraps the label.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-              minHeight: 56, minWidth: double.infinity),
-          child: FilledButton(
-            onPressed: (placing || cart.isEmpty) ? null : onConfirm,
-            style: AppTheme.ctaButtonStyle(cs),
-            child: placing
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(
-                    'Confirm & Charge  ${fmt.format(paidWithTip(summary.total, tip))}',
-                    textAlign: TextAlign.center,
-                  ),
+        child: GuideTarget(
+          id: kTargetConfirmCharge,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                minHeight: 56, minWidth: double.infinity),
+            child: FilledButton(
+              onPressed: (placing || cart.isEmpty) ? null : onConfirm,
+              style: AppTheme.ctaButtonStyle(cs),
+              child: placing
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      'Confirm & Charge  ${fmt.format(paidWithTip(summary.total, tip))}',
+                      textAlign: TextAlign.center,
+                    ),
+            ),
           ),
         ),
       ),

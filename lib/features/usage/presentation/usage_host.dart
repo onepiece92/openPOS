@@ -9,6 +9,8 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/restart_notice.dart';
 import 'package:pos_app/core/whats_new/whats_new_dialog.dart'
     show whatsNewShowing;
+import 'package:pos_app/features/guides/presentation/guide_launcher.dart'
+    show guideOfferDue, guideOfferShowing;
 import 'package:pos_app/features/usage/application/usage_ask_controller.dart';
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 import 'package:pos_app/features/usage/usage_constants.dart';
@@ -81,6 +83,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     _ask.pending.addListener(_onAsk);
     restartNoticeShowing.addListener(_onRestartNotice);
     whatsNewShowing.addListener(_onRestartNotice);
+    guideOfferShowing.addListener(_onRestartNotice);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _counter.ensureLoaded();
       if (!mounted) return;
@@ -95,6 +98,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     _ask.pending.removeListener(_onAsk);
     restartNoticeShowing.removeListener(_onRestartNotice);
     whatsNewShowing.removeListener(_onRestartNotice);
+    guideOfferShowing.removeListener(_onRestartNotice);
     super.dispose();
   }
 
@@ -118,6 +122,8 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     if (!kUsageFirstRunDisclosure || _disclosing || !mounted) return;
     if (restartNoticeShowing.value) return; // retried when it ends
     if (whatsNewShowing.value) return; // retried when the pop-up closes
+    // The first-run guide offer goes first; retried once it is answered.
+    if (guideOfferShowing.value || guideOfferDue(ref)) return;
     if (!_counter.isLoaded || _counter.disclosureShown) return;
     if (!ref.read(onboardingCompleteProvider)) return;
     // Nothing is counted: nothing to disclose yet. Switching counting on

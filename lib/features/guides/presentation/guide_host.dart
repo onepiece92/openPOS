@@ -1,0 +1,454 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/core/theme/app_theme.dart';
+import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
+import 'package:pos_app/features/guides/guide.dart';
+import 'package:pos_app/features/guides/guide_controller.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
+
+const kGuideSkip = 'Skip';
+const kGuideSkipHint = 'Skip guide';
+const kGuideClose = 'Close';
+
+/// Radius of the dot itself.
+const kGuideDotRadius = 8.0;
+
+/// Outer radius of the ring around it (still, or the pulse's widest).
+const kGuideRingRadius = 18.0;
+
+/// The one overlay of the guides, around the app (above the router's
+/// Navigator, in MaterialApp's builder).
+///
+/// While no guide runs (or Guides is off) it is [child] in a one-child
+/// Stack: no overlay widget, no listener, no ticker. Only while a guide
+/// runs, or its closing line shows, is [_GuideLayer] added on top.
+class GuideHost extends ConsumerStatefulWidget {
+  const GuideHost({super.key, required this.router, required this.child});
+
+  final GoRouter router;
+  final Widget child;
+
+  @override
+  ConsumerState<GuideHost> createState() => _GuideHostState();
+}
+
+class _GuideHostState extends ConsumerState<GuideHost> {
+  /// The app under the overlay: targets are hit tested against it alone.
+  final _appKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final on = ref.watch(featureOnProvider(Feature.guides));
+    // Guides off: the controller is never even built.
+    final visible =
+        on && ref.watch(guideControllerProvider.select((s) => s.visible));
+    return Stack(
+      alignment: Alignment.topLeft,
+      fit: StackFit.passthrough,
+      children: [
+        KeyedSubtree(key: _appKey, child: widget.child),
+        if (visible)
+          Positioned.fill(
+            child: _GuideLayer(router: widget.router, appKey: _appKey),
+          ),
+      ],
+    );
+  }
+}
+
+class _GuideLayer extends ConsumerStatefulWidget {
+  const _GuideLayer({required this.router, required this.appKey});
+  final GoRouter router;
+  final GlobalKey appKey;
+
+  @override
+  ConsumerState<_GuideLayer> createState() => _GuideLayerState();
+}
+
+class _GuideLayerState extends ConsumerState<_GuideLayer>
+    with SingleTickerProviderStateMixin {
+  Rect? _target;
+  bool _worldQueued = false;
+
+  /// Created only when motion is allowed and the dot is shown; with
+  /// reduced motion there is never one.
+  AnimationController? _pulse;
+
+  GuideController get _ctrl => ref.read(guideControllerProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.router.routerDelegate.addListener(_queueWorld);
+    _queueWorld();
+    SchedulerBinding.instance.addPostFrameCallback(_onFrame);
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_queueWorld);
+    _pulse?.dispose();
+    super.dispose();
+  }
+
+  /// Route and cart changes are read after the frame, together: a sale
+  /// clears the cart and opens its receipt in one go, and the guide must
+  /// see both at once.
+  void _queueWorld() {
+    if (_worldQueued) return;
+    _worldQueued = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _worldQueued = false;
+      if (!mounted) return;
+      _ctrl.observe(GuideWorld(
+        location: widget.router.routerDelegate.currentConfiguration.uri.path,
+        cartItems: ref.read(cartProvider).length,
+      ));
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// After every frame while the layer is up: where the step's control is
+  /// now. Re-arms itself for the next frame without asking for one, so an
+  /// idle screen costs nothing.
+  void _onFrame(Duration _) {
+    if (!mounted) return;
+    final state = ref.read(guideControllerProvider);
+    final step = state.currentStep;
+    Rect? rect;
+    final root = widget.appKey.currentContext?.findRenderObject();
+    final self = context.findRenderObject();
+    if (step != null && root is RenderBox && self is RenderBox) {
+      final global = GuideTargets.visibleRect(step.target, root: root);
+      if (global != null) {
+        final origin = self.localToGlobal(Offset.zero);
+        rect = global.shift(-origin);
+      }
+    }
+    if (step != null) _ctrl.targetVisible(rect != null);
+    if (rect != _target) setState(() => _target = rect);
+    SchedulerBinding.instance.addPostFrameCallback(_onFrame);
+  }
+
+  bool _motionAllowed(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return !(mq.disableAnimations || mq.accessibleNavigation);
+  }
+
+  void _syncPulse(bool want) {
+    if (want) {
+      _pulse ??= AnimationController(
+          vsync: this, duration: const Duration(milliseconds: 1400))
+        ..repeat();
+    } else if (_pulse != null) {
+      _pulse!.dispose();
+      _pulse = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(cartProvider.select((c) => c.length), (_, __) => _queueWorld());
+    final state = ref.watch(guideControllerProvider);
+    final outcome = state.outcome;
+    final step = state.currentStep;
+    final guide = state.guide;
+    final target = _target;
+    final showDot = step != null && target != null;
+    _syncPulse(showDot && _motionAllowed(context));
+
+    final children = <Widget>[];
+    if (outcome != null) {
+      children.add(_Docked(
+        child: _OutcomeCard(
+          outcome: outcome,
+          onClose: _ctrl.dismissOutcome,
+        ),
+      ));
+    } else if (step != null && guide != null) {
+      final label = 'Guide, step ${state.step + 1} of ${guide.steps.length}: '
+          '${step.text}';
+      final bubble = _GuideBubble(
+        text: step.text,
+        // The dot carries the words for screen readers; without it, the
+        // line does.
+        readText: !showDot,
+        semanticsLabel: label,
+        onSkip: _ctrl.skip,
+      );
+      if (showDot) {
+        final dot = _dotCentre(target);
+        children
+          ..add(Positioned(
+            left: dot.dx - kGuideRingRadius,
+            top: dot.dy - kGuideRingRadius,
+            width: kGuideRingRadius * 2,
+            height: kGuideRingRadius * 2,
+            child: IgnorePointer(
+              child: GuideDot(semanticsLabel: label, pulse: _pulse),
+            ),
+          ))
+          ..add(Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _BubbleLayout(target: target, dot: dot),
+              child: bubble,
+            ),
+          ));
+      } else {
+        children.add(_Docked(child: bubble));
+      }
+    }
+    // The layer itself lets every tap through; only the line and its
+    // buttons take taps.
+    return Stack(
+      key: const ValueKey('guide-layer'),
+      clipBehavior: Clip.none,
+      children: children,
+    );
+  }
+}
+
+/// The dot sits on the control's top-right corner: over its border, clear
+/// of its label (labels are inset from the corner).
+Offset _dotCentre(Rect target) => target.topRight;
+
+/// Puts the line under the target (or over it when there is no room
+/// below), lined up with the dot and kept on screen.
+class _BubbleLayout extends SingleChildLayoutDelegate {
+  _BubbleLayout({required this.target, required this.dot});
+  final Rect target;
+  final Offset dot;
+
+  static const _gap = 8.0;
+  static const _margin = 8.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+          maxWidth: math.min(360, constraints.maxWidth - 2 * _margin),
+          maxHeight: constraints.maxHeight);
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final below = target.bottom + _gap;
+    final above = target.top - kGuideRingRadius - _gap - child.height;
+    final double top;
+    if (below + child.height <= size.height - _margin) {
+      top = below;
+    } else if (above >= _margin) {
+      top = above;
+    } else {
+      top = size.height - child.height - _margin;
+    }
+    final left = (dot.dx - child.width + 24)
+        .clamp(_margin, math.max(_margin, size.width - child.width - _margin));
+    return Offset(left.toDouble(), top);
+  }
+
+  @override
+  bool shouldRelayout(_BubbleLayout old) =>
+      old.target != target || old.dot != dot;
+}
+
+/// A child pinned to the bottom of the screen, above the system inset.
+class _Docked extends StatelessWidget {
+  const _Docked({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        left: 8,
+        right: 8,
+        bottom: 8 + MediaQuery.of(context).padding.bottom,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: child,
+          ),
+        ),
+      );
+}
+
+/// The pulsing dot: brand orange (the accent, never the error red), with a
+/// ring. [pulse] null (reduced motion): a still ring, no animation.
+class GuideDot extends StatelessWidget {
+  const GuideDot({super.key, required this.semanticsLabel, this.pulse});
+  final String semanticsLabel;
+  final Animation<double>? pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = Theme.of(context).colorScheme.surface;
+    final pulse = this.pulse;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: semanticsLabel,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          key: ValueKey(pulse == null ? 'guide-dot-still' : 'guide-dot-pulse'),
+          painter: _DotPainter(progress: pulse, edge: edge),
+          size: const Size.square(kGuideRingRadius * 2),
+        ),
+      ),
+    );
+  }
+}
+
+class _DotPainter extends CustomPainter {
+  _DotPainter({required this.progress, required this.edge})
+      : super(repaint: progress);
+  final Animation<double>? progress;
+  final Color edge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final t = progress?.value;
+    // The ring: still at its widest, half strength; or growing and fading.
+    final ringR = t == null
+        ? kGuideRingRadius - 2
+        : kGuideDotRadius + (kGuideRingRadius - kGuideDotRadius) * t;
+    final ringA = t == null ? 0.55 : 0.7 * (1 - t);
+    canvas.drawCircle(
+        c,
+        ringR,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = AppTheme.brandOrange.withValues(alpha: ringA));
+    // An edge in the surface colour keeps the dot visible on an orange
+    // button too.
+    canvas.drawCircle(c, kGuideDotRadius + 2, Paint()..color = edge);
+    canvas.drawCircle(
+        c, kGuideDotRadius, Paint()..color = AppTheme.brandOrange);
+  }
+
+  @override
+  bool shouldRepaint(_DotPainter old) =>
+      old.progress != progress || old.edge != edge;
+}
+
+/// The step's one line and Skip.
+class _GuideBubble extends StatelessWidget {
+  const _GuideBubble({
+    required this.text,
+    required this.readText,
+    required this.semanticsLabel,
+    required this.onSkip,
+  });
+  final String text;
+  final bool readText;
+  final String semanticsLabel;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    Widget line = Text(text,
+        key: const ValueKey('guide-text'),
+        style: tt.bodyMedium?.copyWith(color: cs.onInverseSurface));
+    line = readText
+        ? Semantics(label: semanticsLabel, excludeSemantics: true, child: line)
+        : ExcludeSemantics(child: line);
+    return Material(
+      key: const ValueKey('guide-bubble'),
+      color: cs.inverseSurface,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(padding: const EdgeInsets.only(right: 10), child: line),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Semantics(
+                label: kGuideSkipHint,
+                excludeSemantics: true,
+                button: true,
+                child: TextButton(
+                  key: const ValueKey('guide-skip'),
+                  onPressed: onSkip,
+                  style: TextButton.styleFrom(
+                      foregroundColor: cs.onInverseSurface),
+                  child: const Text(kGuideSkip),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The closing line: a tick and the done line, or why the guide stopped.
+class _OutcomeCard extends StatelessWidget {
+  const _OutcomeCard({required this.outcome, required this.onClose});
+  final GuideOutcome outcome;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final done = outcome.kind == GuideOutcomeKind.done;
+    return Material(
+      key: const ValueKey('guide-outcome'),
+      color: cs.inverseSurface,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (done) ...[
+                    const ExcludeSemantics(
+                      child: Icon(Icons.check_circle_rounded,
+                          key: ValueKey('guide-done-tick'),
+                          color: AppTheme.brandOrange),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(outcome.text,
+                        style: tt.bodyMedium
+                            ?.copyWith(color: cs.onInverseSurface)),
+                  ),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const ValueKey('guide-close'),
+                onPressed: onClose,
+                style:
+                    TextButton.styleFrom(foregroundColor: cs.onInverseSurface),
+                child: const Text(kGuideClose),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

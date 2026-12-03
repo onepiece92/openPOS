@@ -8,7 +8,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import 'package:pos_app/core/providers/hive_provider.dart'
-    show kAutoBackupLastAt, kSampleShopKey, kWhatsNewSeenKey, settingsProvider;
+    show
+        kAutoBackupLastAt,
+        kGuideOfferKey,
+        kGuidesDoneKey,
+        kSampleShopKey,
+        kWhatsNewSeenKey,
+        settingsProvider;
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/database/connection/native.dart' show databaseFile;
 import 'package:pos_app/features/backup/data/open_failure_recovery.dart'
@@ -157,8 +163,14 @@ const kSampleShopExitKey = 'sample_shop_exit';
 
 /// Settings a sample-shop exit keeps besides [kSettingsKeptByReset]: the
 /// What's new version already seen (the sample did not make anything
-/// "new") and the country for setup.
-const kSettingsKeptBySampleExit = [kWhatsNewSeenKey, kSampleShopExitKey];
+/// "new"), the country for setup, and the guides: the ones finished in the
+/// sample shop stay ticked, and the first-run guide offer is not repeated.
+const kSettingsKeptBySampleExit = [
+  kWhatsNewSeenKey,
+  kSampleShopExitKey,
+  kGuidesDoneKey,
+  kGuideOfferKey,
+];
 
 /// The country code a finished (or pending) sample-shop exit left for
 /// setup, or null.

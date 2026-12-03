@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pos_app/features/guides/presentation/guides_section.dart';
 import 'package:pos_app/features/help/presentation/article_detail_screen.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 
@@ -16,6 +17,8 @@ class LearnScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Guides, when switched on: learn a task by doing it.
+          const GuidesSection(),
           for (final a in _articles)
             _ArticleCard(
               category: a.category,

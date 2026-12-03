@@ -59,11 +59,7 @@ class TrySampleShopTile extends ConsumerWidget {
   }
 
   Future<void> _start(BuildContext context, WidgetRef ref) async {
-    var hasData = true;
-    try {
-      hasData = hasHeldTickets(ref.read(heldOrdersBoxProvider)) ||
-          await hasShopData(ref.read(databaseProvider));
-    } catch (_) {/* unreadable: treat as data, the safe side */}
+    final hasData = await shopHasDataOrTickets(ref);
     if (!context.mounted) return;
     if (hasData) {
       final reset = await showDialog<bool>(
@@ -88,40 +84,65 @@ class TrySampleShopTile extends ConsumerWidget {
       }
       return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: const Text(kTrySampleConfirmTitle),
-        content: const Text(kTrySampleConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(kOpenSampleShop),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    final router = GoRouter.of(context);
-    final settings = ref.read(settingsProvider);
-    final preferred = <String?>[
-      settings.countryCode,
-      normalizeRegion(ref.read(deviceRegionProvider)),
-    ].where(kSampleShopCountries.contains).firstOrNull;
-    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
-      builder: (routeCtx) => SampleCountryPicker(
-        preferred: preferred,
-        onBack: () => Navigator.pop(routeCtx),
-        onRefused: () => Navigator.pop(routeCtx),
-        onLoaded: () {
-          Navigator.pop(routeCtx);
-          router.go('/pos');
-        },
-      ),
-    ));
+    await openSampleShopOnEmptyShop(context, ref);
   }
+}
+
+/// Whether the shop has any data or a held ticket: then the sample shop is
+/// never loaded. Unreadable counts as data, the safe side.
+Future<bool> shopHasDataOrTickets(WidgetRef ref) async {
+  try {
+    return hasHeldTickets(ref.read(heldOrdersBoxProvider)) ||
+        await hasShopData(ref.read(databaseProvider));
+  } catch (_) {
+    return true;
+  }
+}
+
+/// The way into the sample shop from an EMPTY shop that was set up: asks
+/// [kTrySampleConfirmTitle] (its settings are replaced), then the country
+/// picker, which loads the sample (the loader checks again that the shop
+/// is empty, inside its transaction) and goes to /pos. [onLoaded] runs
+/// after that, once the sample shop is open. True when it was opened.
+Future<bool> openSampleShopOnEmptyShop(BuildContext context, WidgetRef ref,
+    {VoidCallback? onLoaded}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AppDialog(
+      title: const Text(kTrySampleConfirmTitle),
+      content: const Text(kTrySampleConfirmBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text(kOpenSampleShop),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return false;
+  final router = GoRouter.of(context);
+  final settings = ref.read(settingsProvider);
+  final preferred = <String?>[
+    settings.countryCode,
+    normalizeRegion(ref.read(deviceRegionProvider)),
+  ].where(kSampleShopCountries.contains).firstOrNull;
+  var opened = false;
+  await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
+    builder: (routeCtx) => SampleCountryPicker(
+      preferred: preferred,
+      onBack: () => Navigator.pop(routeCtx),
+      onRefused: () => Navigator.pop(routeCtx),
+      onLoaded: () {
+        opened = true;
+        Navigator.pop(routeCtx);
+        router.go('/pos');
+      },
+    ),
+  ));
+  if (opened) onLoaded?.call();
+  return opened;
 }

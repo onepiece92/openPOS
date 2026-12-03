@@ -11,6 +11,8 @@ import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
 import 'package:pos_app/features/cart/presentation/widgets/cart_line_item.dart';
 import 'package:pos_app/features/cart/presentation/widgets/order_summary.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_header.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
@@ -82,14 +84,17 @@ class CartDetailScreen extends ConsumerWidget {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: SizedBox(
-                  height: 56,
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => context.push('/payment'),
-                    style: AppTheme.ctaButtonStyle(cs),
-                    child: Text(
-                      'Checkout  •  ${fmt.format(summary.total)}',
+                child: GuideTarget(
+                  id: kTargetCheckout,
+                  child: SizedBox(
+                    height: 56,
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => context.push('/payment'),
+                      style: AppTheme.ctaButtonStyle(cs),
+                      child: Text(
+                        'Checkout  •  ${fmt.format(summary.total)}',
+                      ),
                     ),
                   ),
                 ),
