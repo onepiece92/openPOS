@@ -204,10 +204,15 @@ void main() {
       expect(String.fromCharCodes(enc).contains('A' * 50), isFalse);
     });
 
-    test('wrong master key fails', () async {
+    test('a key that does not open the DEK: damaged, not a wrong passphrase',
+        () async {
+      // The caller is already unlocked, so this is a damaged or altered
+      // file; "wrong passphrase" would send the user to reset good keys.
       final enc = await _enc(c, mk, _data(2000));
-      expect(() => _dec(c, randomBytes(32), enc),
-          throwsA(isA<WrongSecretException>()));
+      await expectLater(
+          _dec(c, randomBytes(32), enc),
+          throwsA(isA<CorruptBackupException>()
+              .having((e) => e, 'not', isNot(isA<WrongSecretException>()))));
     });
 
     test('flipped byte is detected', () async {
@@ -216,10 +221,103 @@ void main() {
       expect(() => _dec(c, mk, enc), throwsA(isA<CorruptBackupException>()));
     });
 
-    test('truncation on a chunk boundary is detected', () async {
+    test('truncation mid-chunk is detected', () async {
       final enc = await _enc(c, mk, _data(4000));
+      // The last chunk is 928 + 16 bytes, so this cuts inside chunk 2.
       final cut = enc.sublist(0, enc.length - (1024 + 16));
       expect(() => _dec(c, mk, cut), throwsA(isA<CorruptBackupException>()));
+    });
+
+    // 4000 bytes in 1024-byte chunks: 1024, 1024, 1024, 928.
+    int chunksAt(Uint8List enc, int chunks, int lastPlain) =>
+        enc.length - ((chunks - 1) * 1040 + lastPlain + 16);
+
+    test('truncation exactly on a chunk boundary is detected', () async {
+      final enc = await _enc(c, mk, _data(4000));
+      final at = chunksAt(enc, 4, 928);
+      // Header plus exactly chunks 0 and 1: chunk 1 was sealed not final.
+      final cut = enc.sublist(0, at + 2 * 1040);
+      await expectLater(
+          _dec(c, mk, cut), throwsA(isA<CorruptBackupException>()));
+      // Header only: no chunk at all.
+      await expectLater(_dec(c, mk, enc.sublist(0, at)),
+          throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('dropping exactly the final chunk is detected', () async {
+      final enc = await _enc(c, mk, _data(4000));
+      final cut = enc.sublist(0, enc.length - (928 + 16));
+      await expectLater(
+          _dec(c, mk, cut), throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('data appended after the final chunk is detected', () async {
+      final enc = await _enc(c, mk, _data(4000));
+      for (final extra in [1, 96, 1040, 5000]) {
+        final longer = Uint8List.fromList([...enc, ...List.filled(extra, 7)]);
+        await expectLater(
+            _dec(c, mk, longer), throwsA(isA<CorruptBackupException>()),
+            reason: '+$extra bytes');
+      }
+    });
+
+    test('a duplicated chunk is detected', () async {
+      final enc = await _enc(c, mk, _data(4000));
+      final at = chunksAt(enc, 4, 928);
+      final c1 = enc.sublist(at + 1040, at + 2080);
+      final dup = Uint8List.fromList(
+          [...enc.sublist(0, at + 2080), ...c1, ...enc.sublist(at + 2080)]);
+      await expectLater(
+          _dec(c, mk, dup), throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('zero-length input: an empty backup round-trips, an empty file fails',
+        () async {
+      final enc = await _enc(c, mk, Uint8List(0));
+      // One final chunk holding only its tag.
+      final at = enc.length - 16;
+      expect(ByteData.sublistView(enc).getUint16(57), 72);
+      expect(await _dec(c, mk, enc), isEmpty);
+      await expectLater(_dec(c, mk, enc.sublist(0, at)),
+          throwsA(isA<CorruptBackupException>()));
+      await expectLater(
+          _dec(c, mk, Uint8List(0)), throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('a plaintext an exact multiple of the chunk size: no empty chunk',
+        () async {
+      final plain = _data(3 * 1024);
+      final enc = await _enc(c, mk, plain);
+      final at = enc.length - 3 * 1040;
+      // Header, wrapped DEK, meta: then exactly three full chunks, the
+      // third sealed final.
+      final metaLen = ByteData.sublistView(enc).getUint32(57 + 2 + 72);
+      expect(at, 57 + 2 + 72 + 4 + metaLen);
+      expect(await _dec(c, mk, enc), plain);
+      // Dropping the (full) final chunk ends on one sealed not final.
+      await expectLater(_dec(c, mk, enc.sublist(0, enc.length - 1040)),
+          throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('hostile lengths read as a damaged file', () async {
+      final enc = await _enc(c, mk, _data(500));
+      final bd = ByteData.sublistView(enc);
+      final metaAt = 57 + 2 + 72;
+      Uint8List withU16(int at, int v) =>
+          Uint8List.fromList(enc)..buffer.asByteData().setUint16(at, v);
+      Uint8List withU32(int at, int v) =>
+          Uint8List.fromList(enc)..buffer.asByteData().setUint32(at, v);
+      expect(bd.getUint16(57), 72);
+      for (final v in [0, 1, 39, 71, 73, 65535]) {
+        await expectLater(
+            _dec(c, mk, withU16(57, v)), throwsA(isA<CorruptBackupException>()),
+            reason: 'wrappedDekLen $v');
+      }
+      for (final v in [0, 1, 39, (1 << 20) + 1, 0xffffffff]) {
+        await expectLater(_dec(c, mk, withU32(metaAt, v)),
+            throwsA(isA<CorruptBackupException>()),
+            reason: 'metaLen $v');
+      }
     });
 
     test('reordered chunks are detected', () async {
@@ -289,12 +387,14 @@ void main() {
       // check passes, the AEAD does not.
       final edited = Uint8List.fromList(enc)
         ..setRange(41, 57, BackupCrypto.uuidBytes(_otherBackup)!);
-      await expectLater(_dec(c, mk, edited, backup: _otherBackup),
-          throwsA(isA<WrongSecretException>()));
+      await expectLater(
+          _dec(c, mk, edited, backup: _otherBackup),
+          throwsA(isA<CorruptBackupException>().having((e) => e.message,
+              'message', 'Header failed its integrity check.')));
       final user = Uint8List.fromList(enc)
         ..setRange(25, 41, BackupCrypto.uuidBytes(_otherUser)!);
       await expectLater(_dec(c, mk, user, user: _otherUser),
-          throwsA(isA<WrongSecretException>()));
+          throwsA(isA<CorruptBackupException>()));
     });
 
     test('a flipped chunk size or nonce prefix fails', () async {
@@ -413,7 +513,7 @@ void main() {
               masterKey: randomBytes(32),
               expectedUserId: _user,
               expectedBackupId: _backup),
-          throwsA(isA<WrongSecretException>()));
+          throwsA(isA<CorruptBackupException>()));
       expect(out.existsSync(), isFalse);
       // Another backup's id: refused, and no plaintext left either.
       await expectLater(

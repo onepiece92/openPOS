@@ -111,6 +111,9 @@ class BackupCrypto {
 
   /// Length of the header H that every AAD binds.
   static const headerLength = 4 + 1 + 4 + 16 + 16 + 16;
+
+  /// The wrapped DEK: nonce 24 + key 32 + tag 16.
+  static const wrappedDekLength = 24 + 32 + 16;
   static const _magic = [0x4f, 0x50, 0x43, 0x42]; // OPCB
   static const _macLen = 16;
   static final _aadDek = utf8.encode('opcb/v2/dek');
@@ -226,8 +229,9 @@ class BackupCrypto {
   /// Decrypts an `.opcb` stream that must be backup [expectedBackupId] of
   /// account [expectedUserId]. Yields plaintext; throws
   /// [OldBackupFormatException] (version 1), [BackupMismatchException]
-  /// (other ids, before any decryption), [CorruptBackupException] or
-  /// [WrongSecretException]. [onMeta] gets the sealed metadata before the
+  /// (other ids, before any decryption) or [CorruptBackupException]
+  /// (anything else, a DEK that will not open included: the caller is
+  /// already unlocked). [onMeta] gets the sealed metadata before the
   /// first plaintext. Plaintext is only trustworthy once the stream
   /// completed without error.
   Stream<List<int>> decrypt({
@@ -265,13 +269,26 @@ class BackupCrypto {
       throw CorruptBackupException('Bad chunk size.');
     }
     final prefix = h.sublist(9, 25);
+    // Lengths are checked before use: a hostile value must read as a
+    // damaged file, not as some other error.
     final dekLen = ByteData.sublistView(await r.need(2)).getUint16(0);
+    if (dekLen != wrappedDekLength) throw CorruptBackupException('Bad header.');
     final wrappedDek = await r.need(dekLen);
     final metaLen = ByteData.sublistView(await r.need(4)).getUint32(0);
-    if (metaLen > 1 << 20) throw CorruptBackupException('Bad header.');
+    if (metaLen < 24 + _macLen || metaLen > 1 << 20) {
+      throw CorruptBackupException('Bad header.');
+    }
     final metaBytes = await r.need(metaLen);
 
-    final dek = await unwrapKey(masterKey, wrappedDek, _cat(_aadDek, h));
+    // The caller is already unlocked (its key passed the key check), so a
+    // DEK that will not open means a damaged or altered file, never a wrong
+    // passphrase: saying so keeps anyone from resetting good keys.
+    final Uint8List dek;
+    try {
+      dek = await unwrapKey(masterKey, wrappedDek, _cat(_aadDek, h));
+    } on WrongSecretException {
+      throw CorruptBackupException('Header failed its integrity check.');
+    }
     final key = SecretKey(dek);
     final List<int> clear;
     try {
