@@ -1,6 +1,6 @@
 // Ported from the Open POS Cloud backup companion (app/lib/crypto/), same
-// file format and envelope. The security review may swap the primitives for
-// libsodium later; the format stays.
+// envelope. The security review may swap the primitives for libsodium
+// later; the format stays.
 
 import 'dart:async';
 import 'dart:convert';
@@ -8,21 +8,40 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 
-/// `.opcb` file format (version 1), all integers big-endian:
+/// `.opcb` file format, version 2. All integers big-endian.
 ///
-///   "OPCB" | version u8 | chunkSize u32 | noncePrefix[16]
-///   | wrappedDekLen u16 | wrappedDek (DEK wrapped by the master key)
-///   | metaLen u32 | meta (JSON, XChaCha20-Poly1305 under the DEK)
-///   | chunk* where every chunk is ciphertext||mac(16)
+/// The header H is the first [BackupCrypto.headerLength] (57) bytes:
 ///
-/// Chunk i uses nonce = noncePrefix || i (u64) and AAD = [isFinal]. Every
-/// chunk but the last holds exactly [chunkSize] plaintext bytes, so the last
-/// chunk is the one with nothing after it. A truncated file ends on a chunk
-/// that was sealed as "not final", which fails authentication.
+///   "OPCB" | version u8 (2) | chunkSize u32 | noncePrefix[16]
+///   | userId[16] | backupId[16]
+///
+/// userId is the account's auth uid and backupId the app's own v4 id for
+/// this backup (the server's backups.id), both as raw UUID bytes. Then:
+///
+///   wrappedDekLen u16 | wrappedDek (nonce24 || ct32 || tag16)
+///   | metaLen u32 | metaBox (nonce24 || ct || tag16)
+///   | chunk* where every chunk is ct || tag16
+///
+/// Every AEAD binds H, so no header byte can change without failing:
+///   DEK wrap (under the master key): AAD = "opcb/v2/dek"   || H
+///   meta (JSON, under the DEK):      AAD = "opcb/v2/meta"  || H
+///   chunk i (under the DEK):         AAD = "opcb/v2/chunk" || H || isFinal u8
+/// with chunk nonce = noncePrefix || i (u64). Every chunk but the last holds
+/// exactly chunkSize plaintext bytes, so the last chunk is the one with
+/// nothing after it. A truncated file ends on a chunk sealed as "not
+/// final", which fails authentication.
+///
+/// Before any AEAD the reader compares the header's ids with the ones it
+/// was asked for ([BackupMismatchException]): the server cannot pass off
+/// another backup, or another account's, as the chosen one.
+///
+/// Version 1 (no ids, constant AADs) was only ever made by test builds and
+/// is refused ([OldBackupFormatException]).
 class BackupMeta {
   BackupMeta({
     required this.schemaVersion,
@@ -30,39 +49,73 @@ class BackupMeta {
     required this.createdAt,
     required this.size,
     required this.sha256,
+    this.deviceId,
+    this.deviceName,
   });
 
-  final int? schemaVersion; // Open POS schemaVersion, if known
+  /// The sealed meta's format version.
+  static const version = 2;
+
+  /// Open POS's database schemaVersion: authoritative for "newer app".
+  final int schemaVersion;
   final String kind; // 'manual' | 'auto'
   final DateTime createdAt;
   final int size;
   final String sha256; // hex of the plaintext zip
 
+  /// The install that made it (see CloudDevice).
+  final String? deviceId;
+  final String? deviceName;
+
   Map<String, dynamic> toJson() => {
+        'v': version,
         'schemaVersion': schemaVersion,
         'kind': kind,
         'createdAt': createdAt.toUtc().toIso8601String(),
         'size': size,
         'sha256': sha256,
+        'deviceId': deviceId,
+        'deviceName': deviceName,
       };
 
-  factory BackupMeta.fromJson(Map<String, dynamic> j) => BackupMeta(
-        schemaVersion: j['schemaVersion'] as int?,
+  /// Throws [CorruptBackupException] unless `v` is 2 and every required
+  /// field (schemaVersion included) is there.
+  factory BackupMeta.fromJson(Map<String, dynamic> j) {
+    final sv = j['schemaVersion'];
+    if (j['v'] != version || sv is! int) {
+      throw CorruptBackupException('Backup details are missing.');
+    }
+    try {
+      return BackupMeta(
+        schemaVersion: sv,
         kind: j['kind'] as String,
         createdAt: DateTime.parse(j['createdAt'] as String),
         size: j['size'] as int,
         sha256: j['sha256'] as String,
+        deviceId: j['deviceId'] as String?,
+        deviceName: j['deviceName'] as String?,
       );
+    } on TypeError {
+      throw CorruptBackupException('Backup details are missing.');
+    } on FormatException {
+      throw CorruptBackupException('Backup details are missing.');
+    }
+  }
 }
 
 class BackupCrypto {
   const BackupCrypto({this.chunkSize = defaultChunkSize});
 
   static const defaultChunkSize = 64 * 1024;
+  static const formatVersion = 2;
+
+  /// Length of the header H that every AAD binds.
+  static const headerLength = 4 + 1 + 4 + 16 + 16 + 16;
   static const _magic = [0x4f, 0x50, 0x43, 0x42]; // OPCB
   static const _macLen = 16;
-  static const _aadMeta = [0x6d, 0x65, 0x74, 0x61]; // meta
-  static const _aadDek = [0x64, 0x65, 0x6b]; // dek
+  static final _aadDek = utf8.encode('opcb/v2/dek');
+  static final _aadMeta = utf8.encode('opcb/v2/meta');
+  static final _aadChunk = utf8.encode('opcb/v2/chunk');
 
   final int chunkSize;
 
@@ -88,29 +141,58 @@ class BackupCrypto {
     return n;
   }
 
-  /// Encrypts [plain] and yields the `.opcb` bytes in pieces.
-  /// Memory use is one chunk, not the whole file.
+  /// The 16 raw bytes of a UUID string (any case), or null when it is not
+  /// one.
+  static Uint8List? uuidBytes(String s) {
+    try {
+      return Uuid.parseAsByteList(s, validationMode: ValidationMode.nonStrict);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Uint8List _uuidOrThrow(String s, String name) =>
+      uuidBytes(s) ?? (throw ArgumentError.value(s, name, 'not a UUID'));
+
+  static Uint8List _header(
+      int chunkSize, Uint8List prefix, Uint8List user, Uint8List backup) {
+    return (BytesBuilder()
+          ..add(_magic)
+          ..addByte(formatVersion)
+          ..add(_u32(chunkSize))
+          ..add(prefix)
+          ..add(user)
+          ..add(backup))
+        .toBytes();
+  }
+
+  static List<int> _cat(List<int> a, List<int> b) => [...a, ...b];
+
+  /// Encrypts [plain] for account [userId] as backup [backupId] and yields
+  /// the `.opcb` bytes in pieces. Memory use is one chunk, not the whole
+  /// file.
   Stream<List<int>> encrypt({
     required Stream<List<int>> plain,
     required Uint8List masterKey,
     required BackupMeta meta,
+    required String userId,
+    required String backupId,
   }) async* {
+    final h = _header(chunkSize, randomBytes(16),
+        _uuidOrThrow(userId, 'userId'), _uuidOrThrow(backupId, 'backupId'));
+    final prefix = h.sublist(9, 25);
     final dek = randomBytes(32);
-    final prefix = randomBytes(16);
-    final wrappedDek = await wrapKey(masterKey, dek, _aadDek);
+    final wrappedDek = await wrapKey(masterKey, dek, _cat(_aadDek, h));
     final metaBox = await _aead.encrypt(
       utf8.encode(jsonEncode(meta.toJson())),
       secretKey: SecretKey(dek),
       nonce: randomBytes(24),
-      aad: _aadMeta,
+      aad: _cat(_aadMeta, h),
     );
     final metaBytes = metaBox.concatenation();
 
     final head = BytesBuilder()
-      ..add(_magic)
-      ..addByte(1)
-      ..add(_u32(chunkSize))
-      ..add(prefix)
+      ..add(h)
       ..add(_u16(wrappedDek.length))
       ..add(wrappedDek)
       ..add(_u32(metaBytes.length))
@@ -118,66 +200,104 @@ class BackupCrypto {
     yield head.toBytes();
 
     final key = SecretKey(dek);
+    final chunkAad = _cat(_aadChunk, h);
     var index = 0;
     // Hold one full chunk back so the last one can be sealed as final.
     Uint8List? pending;
     await for (final piece in _rechunk(plain, chunkSize)) {
       if (pending != null) {
-        yield await _seal(key, prefix, index++, pending, false);
+        yield await _seal(key, prefix, chunkAad, index++, pending, false);
       }
       pending = piece;
     }
-    yield await _seal(key, prefix, index, pending ?? Uint8List(0), true);
+    yield await _seal(
+        key, prefix, chunkAad, index, pending ?? Uint8List(0), true);
   }
 
-  Future<List<int>> _seal(SecretKey key, Uint8List prefix, int i,
+  Future<List<int>> _seal(SecretKey key, Uint8List prefix, List<int> aad, int i,
       Uint8List data, bool isFinal) async {
     final box = await _aead.encrypt(data,
-        secretKey: key, nonce: _nonce(prefix, i), aad: [isFinal ? 1 : 0]);
+        secretKey: key,
+        nonce: _nonce(prefix, i),
+        aad: [...aad, isFinal ? 1 : 0]);
     return [...box.cipherText, ...box.mac.bytes];
   }
 
-  /// Decrypts an `.opcb` stream. Yields plaintext; throws
-  /// [CorruptBackupException] / [WrongSecretException]. Read [meta] with
-  /// [readMeta] first if you need it. Plaintext is only trustworthy once the
-  /// stream completed without error.
+  /// Decrypts an `.opcb` stream that must be backup [expectedBackupId] of
+  /// account [expectedUserId]. Yields plaintext; throws
+  /// [OldBackupFormatException] (version 1), [BackupMismatchException]
+  /// (other ids, before any decryption), [CorruptBackupException] or
+  /// [WrongSecretException]. [onMeta] gets the sealed metadata before the
+  /// first plaintext. Plaintext is only trustworthy once the stream
+  /// completed without error.
   Stream<List<int>> decrypt({
     required Stream<List<int>> encrypted,
     required Uint8List masterKey,
+    required String expectedUserId,
+    required String expectedBackupId,
     void Function(BackupMeta meta)? onMeta,
   }) async* {
     final r = _Reader(encrypted);
     final magic = await r.take(5);
     if (magic == null ||
-        !_listEq(magic.sublist(0, 4), _magic) ||
-        magic[4] != 1) {
+        magic.length < 5 ||
+        !_listEq(magic.sublist(0, 4), _magic)) {
       throw CorruptBackupException('Not an Open POS Cloud Backup file.');
     }
-    final cs = ByteData.sublistView(await r.need(4)).getUint32(0);
+    if (magic[4] == 1) throw OldBackupFormatException();
+    if (magic[4] != formatVersion) {
+      throw CorruptBackupException('This backup was made by a newer version '
+          'of Open POS. Update the app to restore it.');
+    }
+    final h = Uint8List.fromList([...magic, ...await r.need(4 + 16 + 32)]);
+    // The ids first: a file that is not the chosen backup is refused
+    // before any key is used on it.
+    final wantUser = uuidBytes(expectedUserId);
+    final wantBackup = uuidBytes(expectedBackupId);
+    if (wantUser == null ||
+        wantBackup == null ||
+        !_listEq(h.sublist(25, 41), wantUser) ||
+        !_listEq(h.sublist(41, 57), wantBackup)) {
+      throw BackupMismatchException();
+    }
+    final cs = ByteData.sublistView(h).getUint32(5);
     if (cs < 1024 || cs > 16 * 1024 * 1024) {
       throw CorruptBackupException('Bad chunk size.');
     }
-    final prefix = await r.need(16);
+    final prefix = h.sublist(9, 25);
     final dekLen = ByteData.sublistView(await r.need(2)).getUint16(0);
     final wrappedDek = await r.need(dekLen);
     final metaLen = ByteData.sublistView(await r.need(4)).getUint32(0);
     if (metaLen > 1 << 20) throw CorruptBackupException('Bad header.');
     final metaBytes = await r.need(metaLen);
 
-    final dek = await unwrapKey(masterKey, wrappedDek, _aadDek);
+    final dek = await unwrapKey(masterKey, wrappedDek, _cat(_aadDek, h));
     final key = SecretKey(dek);
+    final List<int> clear;
     try {
-      final clear = await _aead.decrypt(
+      clear = await _aead.decrypt(
           SecretBox.fromConcatenation(metaBytes,
               nonceLength: 24, macLength: _macLen),
           secretKey: key,
-          aad: _aadMeta);
-      onMeta?.call(BackupMeta.fromJson(
-          jsonDecode(utf8.decode(clear)) as Map<String, dynamic>));
+          aad: _cat(_aadMeta, h));
     } on SecretBoxAuthenticationError {
       throw CorruptBackupException('Header failed its integrity check.');
     }
+    final Object? json;
+    try {
+      json = jsonDecode(utf8.decode(clear));
+    } on FormatException {
+      throw CorruptBackupException('Backup details are missing.');
+    }
+    if (json is! Map<String, dynamic>) {
+      throw CorruptBackupException('Backup details are missing.');
+    }
+    // Always parsed: a file without valid sealed meta is refused even when
+    // the caller does not want it.
+    final meta = BackupMeta.fromJson(json);
+    onMeta?.call(meta);
 
+    final chunkAad = _cat(_aadChunk, h);
     final blockLen = cs + _macLen;
     var index = 0;
     Uint8List? block = await r.take(blockLen);
@@ -185,13 +305,13 @@ class BackupCrypto {
     while (true) {
       final next = block!.length == blockLen ? await r.take(blockLen) : null;
       final isFinal = next == null;
-      yield await _open(key, prefix, index++, block, isFinal);
+      yield await _open(key, prefix, chunkAad, index++, block, isFinal);
       if (isFinal) break;
       block = next;
     }
   }
 
-  Future<List<int>> _open(SecretKey key, Uint8List prefix, int i,
+  Future<List<int>> _open(SecretKey key, Uint8List prefix, List<int> aad, int i,
       Uint8List block, bool isFinal) async {
     if (block.length < _macLen) {
       throw CorruptBackupException('Backup is truncated.');
@@ -202,7 +322,7 @@ class BackupCrypto {
             nonce: _nonce(prefix, i),
             mac: Mac(block.sublist(block.length - _macLen))),
         secretKey: key,
-        aad: [isFinal ? 1 : 0],
+        aad: [...aad, isFinal ? 1 : 0],
       );
     } on SecretBoxAuthenticationError {
       throw CorruptBackupException(
@@ -212,13 +332,18 @@ class BackupCrypto {
 
   // ---- file helpers ----------------------------------------------------
 
-  /// Encrypts [src] into [dest]. Returns the metadata that was sealed.
+  /// Encrypts [src] into [dest] for account [userId] as backup [backupId].
+  /// Returns the metadata that was sealed.
   Future<BackupMeta> encryptFile({
     required File src,
     required File dest,
     required Uint8List masterKey,
+    required String userId,
+    required String backupId,
+    required int schemaVersion,
     String kind = 'manual',
-    int? schemaVersion,
+    String? deviceId,
+    String? deviceName,
     DateTime? now,
     bool Function()? cancelled,
   }) async {
@@ -228,12 +353,18 @@ class BackupCrypto {
       createdAt: now ?? DateTime.now(),
       size: await src.length(),
       sha256: await sha256OfFile(src),
+      deviceId: deviceId,
+      deviceName: deviceName,
     );
     final sink = dest.openWrite();
     try {
       // [cancelled] is checked between chunks: a stop lands within one.
-      await for (final c
-          in encrypt(plain: src.openRead(), masterKey: masterKey, meta: meta)) {
+      await for (final c in encrypt(
+          plain: src.openRead(),
+          masterKey: masterKey,
+          meta: meta,
+          userId: userId,
+          backupId: backupId)) {
         if (cancelled?.call() ?? false) throw CancelledException();
         sink.add(c);
       }
@@ -243,12 +374,15 @@ class BackupCrypto {
     return meta;
   }
 
-  /// Decrypts [src] into [dest] and verifies size and SHA-256. On any
-  /// failure [dest] is deleted, so no partial plaintext is left behind.
+  /// Decrypts [src] (backup [expectedBackupId] of [expectedUserId]) into
+  /// [dest] and verifies size and SHA-256. On any failure [dest] is
+  /// deleted, so no partial plaintext is left behind.
   Future<BackupMeta> decryptFile({
     required File src,
     required File dest,
     required Uint8List masterKey,
+    required String expectedUserId,
+    required String expectedBackupId,
   }) async {
     BackupMeta? meta;
     final sha = Sha256().newHashSink();
@@ -258,6 +392,8 @@ class BackupCrypto {
       await for (final c in decrypt(
           encrypted: src.openRead(),
           masterKey: masterKey,
+          expectedUserId: expectedUserId,
+          expectedBackupId: expectedBackupId,
           onMeta: (m) => meta = m)) {
         sha.add(c);
         size += c.length;

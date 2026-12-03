@@ -11,8 +11,9 @@
 //     https://www.ietf.org/archive/id/draft-irtf-cfrg-xchacha-03.txt
 //
 // The "format pin" group has no published source: its expected bytes were
-// captured from this repository's code at 41bf853 so that any accidental
-// change to the wrap or .opcb layout fails here.
+// captured from this repository's code (the wrap at 41bf853, the .opcb v2
+// file on 2026-12-03) so that any accidental change to the wrap or .opcb
+// layout fails here.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -21,6 +22,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
+import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 
 /// Hex to bytes; ignores spaces, colons and newlines.
@@ -210,70 +212,136 @@ void main() {
       expect(j['version'], 1);
     });
 
-    // A v1 .opcb captured from BackupCrypto(chunkSize: 1024).encrypt with
-    // masterKey = 40..5f, plaintext[i] = (7i + 3) & 0xff for 1100 bytes, and
-    // meta {schemaVersion 16, manual, 2026-12-03T00:00Z, size 1100,
-    // sha256 "ab" * 32}.
+    // A v2 .opcb captured (2026-12-03) from BackupCrypto(chunkSize: 1024)
+    // .encrypt with masterKey = 40..5f, plaintext[i] = (7i + 3) & 0xff for
+    // 1100 bytes, userId 6f1c2a9e-1111-4c2d-9b7a-0123456789ab, backupId
+    // abcdef01-2345-4678-9abc-def012345678, and meta {schemaVersion 16,
+    // manual, 2026-12-03T00:00Z, size 1100, sha256 "ab" * 32, deviceId
+    // 11111111-aaaa-4bbb-8ccc-000000000001, deviceName "Front till"}.
     final pinMk = _seq(0x40, 32);
     final pinPlain =
         Uint8List.fromList(List.generate(1100, (i) => (i * 7 + 3) & 0xff));
-    final pinOpcb = _hex(_opcbV1);
+    const pinUser = '6f1c2a9e-1111-4c2d-9b7a-0123456789ab';
+    const pinBackup = 'abcdef01-2345-4678-9abc-def012345678';
+    final pinOpcb = _hex(_opcbV2);
 
-    test('.opcb v1: captured file still decrypts to the same data', () async {
-      expect(pinOpcb.length, 1438);
-      BackupMeta? meta;
+    Future<Uint8List> open(Uint8List f,
+        {String user = pinUser,
+        String backup = pinBackup,
+        void Function(BackupMeta)? onMeta}) async {
       final out = BytesBuilder();
       await for (final p in const BackupCrypto().decrypt(
-          encrypted: Stream.value(pinOpcb),
+          encrypted: Stream.value(f),
           masterKey: pinMk,
-          onMeta: (m) => meta = m)) {
+          expectedUserId: user,
+          expectedBackupId: backup,
+          onMeta: onMeta)) {
         out.add(p);
       }
-      expect(out.toBytes(), pinPlain);
+      return out.toBytes();
+    }
+
+    test('.opcb v2: captured file still decrypts to the same data', () async {
+      expect(pinOpcb.length, 1552);
+      BackupMeta? meta;
+      expect(await open(pinOpcb, onMeta: (m) => meta = m), pinPlain);
       expect(meta!.toJson(), {
+        'v': 2,
         'schemaVersion': 16,
         'kind': 'manual',
         'createdAt': '2026-12-03T00:00:00.000Z',
         'size': 1100,
         'sha256': 'ab' * 32,
+        'deviceId': '11111111-aaaa-4bbb-8ccc-000000000001',
+        'deviceName': 'Front till',
       });
     });
 
-    test('.opcb v1: fresh file layout is pinned', () async {
+    test('.opcb v2: captured header layout', () {
+      final pin = ByteData.sublistView(pinOpcb);
+      // H = "OPCB" | 2 | chunkSize u32 | noncePrefix[16] | userId[16]
+      //     | backupId[16]: 57 bytes.
+      expect(BackupCrypto.headerLength, 57);
+      expect(pinOpcb.sublist(0, 5), [0x4f, 0x50, 0x43, 0x42, 0x02]);
+      expect(pin.getUint32(5), 1024);
+      expect(_toHex(pinOpcb.sublist(25, 41)), pinUser.replaceAll('-', ''));
+      expect(_toHex(pinOpcb.sublist(41, 57)), pinBackup.replaceAll('-', ''));
+      // wrappedDekLen u16 = 24 nonce + 32 DEK + 16 tag.
+      expect(pin.getUint16(57), 72);
+      final metaLen = pin.getUint32(57 + 2 + 72);
+      expect(metaLen, 285);
+      // Then two chunks: 1024 + 16 and 76 + 16.
+      expect(pinOpcb.length - (57 + 2 + 72 + 4 + metaLen),
+          (1024 + 16) + (76 + 16));
+    });
+
+    test('.opcb v2: the captured file opens only as its own backup', () async {
+      await expectLater(
+          open(pinOpcb, backup: '12345678-9abc-4def-8123-456789abcdef'),
+          throwsA(isA<BackupMismatchException>()));
+      await expectLater(
+          open(pinOpcb, user: '0a0b0c0d-2222-4e3f-8a9b-abcdefabcdef'),
+          throwsA(isA<BackupMismatchException>()));
+      // Every byte of H is authenticated: flip each in turn (keeping the
+      // ids the reader is asked for) and nothing opens.
+      for (var i = 0; i < 57; i++) {
+        final f = Uint8List.fromList(pinOpcb)..[i] ^= 0x01;
+        String uuidAt(int at) {
+          final h = _toHex(f.sublist(at, at + 16));
+          return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+              '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+        }
+
+        await expectLater(open(f, user: uuidAt(25), backup: uuidAt(41)),
+            throwsA(isA<CryptoException>()),
+            reason: 'header byte $i');
+      }
+    });
+
+    test('.opcb v2: fresh file layout matches the pin', () async {
       final meta = BackupMeta(
           schemaVersion: 16,
           kind: 'manual',
           createdAt: DateTime.utc(2026, 12, 3),
           size: 1100,
-          sha256: 'ab' * 32);
+          sha256: 'ab' * 32,
+          deviceId: '11111111-aaaa-4bbb-8ccc-000000000001',
+          deviceName: 'Front till');
       final b = BytesBuilder();
       await for (final p in const BackupCrypto(chunkSize: 1024).encrypt(
-          plain: Stream.value(pinPlain), masterKey: pinMk, meta: meta)) {
+          plain: Stream.value(pinPlain),
+          masterKey: pinMk,
+          meta: meta,
+          userId: pinUser,
+          backupId: pinBackup)) {
         b.add(p);
       }
       final f = b.toBytes();
       final bd = ByteData.sublistView(f);
-      final pin = ByteData.sublistView(pinOpcb);
       expect(f.length, pinOpcb.length);
-      // "OPCB", version 1, chunk size 1024 big-endian: identical bytes.
+      // "OPCB", version 2, chunk size: identical bytes.
       expect(f.sublist(0, 9), pinOpcb.sublist(0, 9));
-      expect(f.sublist(0, 5), [0x4f, 0x50, 0x43, 0x42, 0x01]);
-      expect(bd.getUint32(5), 1024);
-      // 16-byte random nonce prefix at 9..25, then the wrapped DEK length:
-      // 24 nonce + 32 DEK + 16 mac.
-      expect(bd.getUint16(25), 72);
-      expect(pin.getUint16(25), 72);
-      final metaLen = bd.getUint32(27 + 72);
-      expect(metaLen, pin.getUint32(27 + 72));
-      // Then two chunks: 1024 + 16 and 76 + 16.
-      expect(f.length - (27 + 72 + 4 + metaLen), (1024 + 16) + (76 + 16));
-      // And it opens to the same plaintext.
-      final out = BytesBuilder();
-      await for (final p in const BackupCrypto()
-          .decrypt(encrypted: Stream.value(f), masterKey: pinMk)) {
-        out.add(p);
-      }
-      expect(out.toBytes(), pinPlain);
+      // 16-byte random nonce prefix at 9..25, then the same ids.
+      expect(f.sublist(25, 57), pinOpcb.sublist(25, 57));
+      expect(bd.getUint16(57), 72);
+      expect(bd.getUint32(57 + 2 + 72), 285);
+      expect(await open(f), pinPlain);
+    });
+
+    // The v1 file pinned at 41bf853 (chunk size 1024, masterKey 40..5f, no
+    // ids): version 1 was only made by test builds and is now refused.
+    test('.opcb v1: the captured v1 file is refused as a test version',
+        () async {
+      final v1 = _hex(_opcbV1);
+      expect(v1.length, 1438);
+      expect(v1[4], 1);
+      await expectLater(
+          open(v1),
+          throwsA(isA<OldBackupFormatException>().having(
+              (e) => e.message,
+              'message',
+              'This backup was made by a test version of Open POS and '
+                  "can't be restored. Delete it and back up again.")));
     });
   });
 }
@@ -324,3 +392,54 @@ const _opcbV1 =
     '0d6fb6758cbc8af3cd735c4a7cfd33b6a26e71a164387bcb3abb1427b975fc57'
     'a47469d4b18f5e6b941f085fa0aa7020269b4afdaeb40be53d5a5fad3017cb75'
     '29ff06a79f57f562ca598d0da62817917188663f3174485e5e44d1509b38';
+
+const _opcbV2 =
+    '4f5043420200000400fd56eba9118db30a98cda5b0f0ef200c6f1c2a9e11114c'
+    '2d9b7a0123456789ababcdef01234546789abcdef01234567800488a2cd3d43c'
+    '28e330e851141d092aff90da4fd934733d7f2280d60067c47beaf2ceded9acfc'
+    'c508df185291cc67c144c81cbcb28e3f53cf5b1154ce28693461b34d512c50d1'
+    'bc7f160000011dd5ea9c848fcef1927866b6f7909109c4da047667d7f897ff45'
+    '3e760204a8bba1e5b0354b615e7d78c5e8c0bf92b6a41b02e099f5a02dfaf69d'
+    'cbaa9bb9c709419ad728f0bddd4f6d531bc7007322ddc24373e2c5ae1db391c9'
+    'd9fc19abb38464433829e1dd46e7df4e109812d361bc5f089f12434606cbae06'
+    '5a840749cd634ad1eee8cd66b15ed5824682b4ab9a1ac9c9cc49153cfa23284c'
+    'ea94192a9f170592237551863ce3b2b34ffb413fdd95ef2584e1479e248730da'
+    '1334b6622f07af0e889dcc2a4da119583427da7153b244580869614640e80405'
+    '6e50274b84e3f348d6c5ca05a329661464a98e6aff665fbfa6abeaaf3e591f8d'
+    '54c6a7c61f8e06bef3495d83ce1ebedfc42353a09b1e97616ad9f951c6bd5b26'
+    '2d867c4d59487ef185e8d41081f3e96654e9093632f1391a84bf19dbabefee43'
+    'b110fd0b4a423f6607dfce36815019fbc129a03a4923414b9f95174be366bd08'
+    '2d57ed77b08324c7205349d3fa3aacaad0b08cb858736351f29884d31b2f4a87'
+    '3c6047220b6c2412ae00fe99b3f3b87c8922a07fad2cdc9339b3ba203f10160c'
+    '1d4abd390bbba95c420ca79c0bf94334611b4da328f84241afbb5bddaf303bed'
+    'a6789e20ba267be9be6616212755c9f609ee5663c539ccf029500a8b9a82773e'
+    '7b9ed481f1ebe8cb75311f06e3fa9e9d6974e167eae42461088924f28d96ff31'
+    '80e995868070bd4462c75ad5489a35fd49ed249019a7d36e0aa8b1f9a69be7ba'
+    'a6b590def18f68a7815a59b9cb6e5c37a7d98c0921ab515803d4501fdd564fa5'
+    '7f7797c7725f3b5dbe573b99a892754eda90787f2f395db861e19353a62a9cc1'
+    'e189685ae3dbff8d022040d5e8da7013caae4cf347191f6dc1bfefab658cc28a'
+    '956641fb45f4c45145f82372056f83fb73f228a61f4258ce0a0489b6ee5b5dca'
+    'd46126c6f894c4b520f12ab3770ed62db8c1c40fd77360a5d053b2d311ab6498'
+    'a2c8a076deb307720e6aa6ab1a8f0af71b489b46f15c3817972345f5b1df906c'
+    'e189cd50f396bc446868ff2adbbdc7d5b5a160a8d8a5e3ede2b7fe769d980df1'
+    '1e4627fa9cfd148992255da962ccdf72ba46ac924ad351e8946583736c56d31e'
+    'bdfd7840776c38488d189818d6a2196245e2b966ee05d1455384c8cb67d0d1bb'
+    '83f2706922a6831db753636ea5f7c9a092fbc546d376398c9b645d8ebe1fc84b'
+    '9e684f90c302de76fcc6243ec0bb334da87f38c117112d6a0ee6f472e2a38d29'
+    '209ea05d4614818086ce8b1eadf94aa3b1b27d8e3eaab95cb4bb14b93863af9e'
+    'ac3210150b9ddf5f3fe7d6745f56aa034aea459e9d2b3ad5b711b14b55b91dae'
+    '5722bdd324cc0699e1a8225d6c4ef20afaf1ce2383b7efb6c689cdb435d6106e'
+    '89599935096e1138a8dd01296b16c4257da70fd2ba72dc6404aeffd83c1a47a5'
+    '041ca435dcec6d0fb307128136198b53a7ea57ac920c3a3bae36b2427b063d30'
+    'dc1618bd7ad0c596d695037abcac97df885ed0da8f83e1f8dbfc10081974a97f'
+    'a9818a5b0eeb55cccacb0e1e0547acb6622f376267767adaa125a235eb9f4f01'
+    '3c24df2fa675b3ae8b76891b43094ae64872717be1ecd5095e997489d8d40dc1'
+    '98f186b9c6930148c1b6ee9c6daddb16c6d3b97c4c5ad4ae75eaeefcab72729e'
+    'a0c4c3666625c337bd82f26f552ce3a067e6db9312fc6217a86c3af57003825b'
+    'f378e5a50057801ef0af7b3e23518487e84a3ee8ac1af96e08bb3abe98226bb6'
+    'd7257d1109350658e6da53647c9fd52444300ec1c3a905ebf338e3d20dcd0ea1'
+    '5e161c2aacb4a153657ff33f3dec9a21eda5ac5f92647c6c0697e916e3fc6026'
+    '864c75ebc36ccd35dcb66aabc6cf5bb9e51f30f232292f2ccd50946b1c3f016b'
+    '5fb4a6898faeec4478d72289629f89ef9ed37eab1748373ea7c270d273c99884'
+    'cb91040032fb05cba8fd4c16ff75eec88def76fdc5efa7e67b0ab98373a4cb56'
+    'c5c21f068245cbfda90b39f500affee8';

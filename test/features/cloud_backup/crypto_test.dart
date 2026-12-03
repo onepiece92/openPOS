@@ -20,24 +20,69 @@ BackupMeta _meta(int size) => BackupMeta(
     kind: 'manual',
     createdAt: DateTime.utc(2026, 11, 27),
     size: size,
-    sha256: '');
+    sha256: '',
+    deviceId: '11111111-aaaa-4bbb-8ccc-000000000001',
+    deviceName: 'Front till');
 
-Future<Uint8List> _enc(BackupCrypto c, Uint8List mk, Uint8List plain) async {
+const _user = '6f1c2a9e-1111-4c2d-9b7a-0123456789ab';
+const _otherUser = '0a0b0c0d-2222-4e3f-8a9b-abcdefabcdef';
+const _backup = 'abcdef01-2345-4678-9abc-def012345678';
+const _otherBackup = '12345678-9abc-4def-8123-456789abcdef';
+
+Future<Uint8List> _enc(BackupCrypto c, Uint8List mk, Uint8List plain,
+    {String user = _user, String backup = _backup, BackupMeta? meta}) async {
   final b = BytesBuilder();
   await for (final p in c.encrypt(
-      plain: Stream.value(plain), masterKey: mk, meta: _meta(plain.length))) {
+      plain: Stream.value(plain),
+      masterKey: mk,
+      meta: meta ?? _meta(plain.length),
+      userId: user,
+      backupId: backup)) {
     b.add(p);
   }
   return b.toBytes();
 }
 
-Future<Uint8List> _dec(BackupCrypto c, Uint8List mk, Uint8List enc) async {
+Future<Uint8List> _dec(BackupCrypto c, Uint8List mk, Uint8List enc,
+    {String user = _user,
+    String backup = _backup,
+    void Function(BackupMeta)? onMeta}) async {
   final b = BytesBuilder();
-  await for (final p
-      in c.decrypt(encrypted: Stream.value(enc), masterKey: mk)) {
+  await for (final p in c.decrypt(
+      encrypted: Stream.value(enc),
+      masterKey: mk,
+      expectedUserId: user,
+      expectedBackupId: backup,
+      onMeta: onMeta)) {
     b.add(p);
   }
   return b.toBytes();
+}
+
+/// [enc] with its meta box resealed: same header and DEK, other JSON.
+/// Needs the DEK, so it unwraps it with [mk] the way the reader does.
+Future<Uint8List> _withMetaJson(
+    Uint8List mk, Uint8List enc, Map<String, dynamic> json) async {
+  final aead = Xchacha20.poly1305Aead();
+  final h = enc.sublist(0, BackupCrypto.headerLength);
+  final bd = ByteData.sublistView(enc);
+  final dekLen = bd.getUint16(57);
+  final wrapped = enc.sublist(59, 59 + dekLen);
+  final dek =
+      await unwrapKey(mk, wrapped, [...utf8.encode('opcb/v2/dek'), ...h]);
+  final metaAt = 59 + dekLen;
+  final metaLen = bd.getUint32(metaAt);
+  final box = await aead.encrypt(utf8.encode(jsonEncode(json)),
+      secretKey: SecretKey(dek),
+      nonce: randomBytes(24),
+      aad: [...utf8.encode('opcb/v2/meta'), ...h]);
+  final meta = box.concatenation();
+  return Uint8List.fromList([
+    ...enc.sublist(0, metaAt),
+    ...(ByteData(4)..setUint32(0, meta.length)).buffer.asUint8List(),
+    ...meta,
+    ...enc.sublist(metaAt + 4 + metaLen),
+  ]);
 }
 
 /// Records the params of every derive. Not Argon2: a cheap stand-in so a
@@ -194,6 +239,117 @@ void main() {
     });
   });
 
+  group('format v2: bound to its account and backup', () {
+    final mk = randomBytes(32);
+
+    test('round trip: ids in the header, meta sealed with v 2', () async {
+      final plain = _data(3000);
+      final enc = await _enc(c, mk, plain);
+      expect(enc[4], 2);
+      expect(enc.sublist(25, 41), BackupCrypto.uuidBytes(_user));
+      expect(enc.sublist(41, 57), BackupCrypto.uuidBytes(_backup));
+      BackupMeta? meta;
+      // Any case of the same ids is the same id.
+      expect(
+          await _dec(c, mk, enc,
+              user: _user.toUpperCase(), onMeta: (m) => meta = m),
+          plain);
+      expect(meta!.toJson()['v'], 2);
+      expect(meta!.schemaVersion, 16);
+      expect(meta!.deviceName, 'Front till');
+    });
+
+    test('another account: BackupMismatchException, before any key use',
+        () async {
+      final enc = await _enc(c, mk, _data(2000));
+      // Even with a wrong key: the ids are compared first.
+      for (final key in [mk, randomBytes(32)]) {
+        await expectLater(
+            _dec(c, key, enc, user: _otherUser),
+            throwsA(isA<BackupMismatchException>().having(
+                (e) => e.message,
+                'message',
+                "This file isn't the backup you chose. "
+                    'Nothing was restored.')));
+      }
+    });
+
+    test('another backup id: BackupMismatchException', () async {
+      final enc = await _enc(c, mk, _data(2000));
+      await expectLater(_dec(c, mk, enc, backup: _otherBackup),
+          throwsA(isA<BackupMismatchException>()));
+      await expectLater(_dec(c, mk, enc, backup: 'not-a-uuid'),
+          throwsA(isA<BackupMismatchException>()));
+    });
+
+    test('a hand-edited header id fails authentication (H is in the AAD)',
+        () async {
+      final enc = await _enc(c, mk, _data(2000));
+      // Rewrite the backup id in the header to the one asked for: the id
+      // check passes, the AEAD does not.
+      final edited = Uint8List.fromList(enc)
+        ..setRange(41, 57, BackupCrypto.uuidBytes(_otherBackup)!);
+      await expectLater(_dec(c, mk, edited, backup: _otherBackup),
+          throwsA(isA<WrongSecretException>()));
+      final user = Uint8List.fromList(enc)
+        ..setRange(25, 41, BackupCrypto.uuidBytes(_otherUser)!);
+      await expectLater(_dec(c, mk, user, user: _otherUser),
+          throwsA(isA<WrongSecretException>()));
+    });
+
+    test('a flipped chunk size or nonce prefix fails', () async {
+      final enc = await _enc(c, mk, _data(3000));
+      // Chunk size 1024 -> 1025 (still in bounds).
+      final cs = Uint8List.fromList(enc)..[8] ^= 1;
+      expect(ByteData.sublistView(cs).getUint32(5), 1025);
+      await expectLater(_dec(c, mk, cs), throwsA(isA<CryptoException>()));
+      for (final at in [9, 17, 24]) {
+        final np = Uint8List.fromList(enc)..[at] ^= 0x80;
+        await expectLater(_dec(c, mk, np), throwsA(isA<CryptoException>()));
+      }
+    });
+
+    test('a version 1 file is refused as a test version', () async {
+      final enc = await _enc(c, mk, _data(100))
+        ..[4] = 1;
+      await expectLater(
+          _dec(c, mk, enc),
+          throwsA(isA<OldBackupFormatException>().having(
+              (e) => e.message,
+              'message',
+              'This backup was made by a test version of Open POS and '
+                  "can't be restored. Delete it and back up again.")));
+    });
+
+    test('meta without schemaVersion, or not v 2, is refused', () async {
+      final plain = _data(500);
+      final enc = await _enc(c, mk, plain);
+      final good = _meta(500).toJson();
+      // The reseal helper itself is sound: the same JSON opens.
+      expect(await _dec(c, mk, await _withMetaJson(mk, enc, good)), plain);
+      for (final bad in [
+        {...good}..remove('schemaVersion'),
+        {...good, 'schemaVersion': null},
+        {...good, 'schemaVersion': '16'},
+        {...good}..remove('v'),
+        {...good, 'v': 1},
+        {...good, 'v': 3},
+      ]) {
+        await expectLater(_dec(c, mk, await _withMetaJson(mk, enc, bad)),
+            throwsA(isA<CorruptBackupException>()),
+            reason: '$bad');
+      }
+      expect(() => BackupMeta.fromJson({...good}..remove('schemaVersion')),
+          throwsA(isA<CorruptBackupException>()));
+    });
+
+    test('encrypt refuses ids that are not UUIDs', () async {
+      expect(() => _enc(c, mk, _data(10), user: 'me'), throwsArgumentError);
+      expect(
+          () => _enc(c, mk, _data(10), backup: 'latest'), throwsArgumentError);
+    });
+  });
+
   group('chunking', () {
     test('rechunk emits exact sizes regardless of input pieces', () async {
       final input = Stream.fromIterable([_data(300), _data(1), _data(2500)]);
@@ -221,8 +377,19 @@ void main() {
       final enc = File('${dir.path}/a.opcb');
       final out = File('${dir.path}/b.zip');
       const big = BackupCrypto();
-      await big.encryptFile(src: src, dest: enc, masterKey: mk);
-      final meta = await big.decryptFile(src: enc, dest: out, masterKey: mk);
+      await big.encryptFile(
+          src: src,
+          dest: enc,
+          masterKey: mk,
+          userId: _user,
+          backupId: _backup,
+          schemaVersion: 16);
+      final meta = await big.decryptFile(
+          src: enc,
+          dest: out,
+          masterKey: mk,
+          expectedUserId: _user,
+          expectedBackupId: _backup);
       expect(out.readAsBytesSync(), src.readAsBytesSync());
       expect(meta.size, 200000);
     });
@@ -232,10 +399,31 @@ void main() {
       final src = File('${dir.path}/a.zip')..writeAsBytesSync(_data(5000));
       final enc = File('${dir.path}/a.opcb');
       final out = File('${dir.path}/b.zip');
-      await c.encryptFile(src: src, dest: enc, masterKey: mk);
+      await c.encryptFile(
+          src: src,
+          dest: enc,
+          masterKey: mk,
+          userId: _user,
+          backupId: _backup,
+          schemaVersion: 16);
       await expectLater(
-          c.decryptFile(src: enc, dest: out, masterKey: randomBytes(32)),
+          c.decryptFile(
+              src: enc,
+              dest: out,
+              masterKey: randomBytes(32),
+              expectedUserId: _user,
+              expectedBackupId: _backup),
           throwsA(isA<WrongSecretException>()));
+      expect(out.existsSync(), isFalse);
+      // Another backup's id: refused, and no plaintext left either.
+      await expectLater(
+          c.decryptFile(
+              src: enc,
+              dest: out,
+              masterKey: mk,
+              expectedUserId: _user,
+              expectedBackupId: _otherBackup),
+          throwsA(isA<BackupMismatchException>()));
       expect(out.existsSync(), isFalse);
     });
   });

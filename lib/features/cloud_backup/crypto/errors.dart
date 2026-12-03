@@ -25,3 +25,19 @@ class CancelledException extends CryptoException {
 class CorruptBackupException extends CryptoException {
   CorruptBackupException(super.message);
 }
+
+/// The file opened is not the backup that was chosen: its sealed account
+/// or backup id differs from the one asked for (the server served another
+/// backup, or another account's). Checked before anything is decrypted.
+class BackupMismatchException extends CryptoException {
+  BackupMismatchException()
+      : super("This file isn't the backup you chose. Nothing was restored.");
+}
+
+/// A version 1 `.opcb`: made only by test builds before the format bound
+/// each file to its account and backup. Never restored.
+class OldBackupFormatException extends CryptoException {
+  OldBackupFormatException()
+      : super('This backup was made by a test version of Open POS and '
+            "can't be restored. Delete it and back up again.");
+}
