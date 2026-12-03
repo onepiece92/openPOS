@@ -2,7 +2,7 @@
 /// fetched), and the pure rule for which of them to show.
 library;
 
-import 'package:pos_app/core/build_flags.dart' show cloudBackupAvailable;
+import 'package:pos_app/core/build_flags.dart' show cloudBackupAvailable, kCloudPurchasesAvailable;
 
 /// One release's notes.
 class ReleaseNote {
@@ -11,7 +11,8 @@ class ReleaseNote {
     required this.major,
     required this.title,
     required this.bullets,
-    this.cloudBullets = const [],
+    this.iosBullet,
+    this.iosCloudBullet,
   });
 
   /// `major.minor.patch`, e.g. `1.2.0`.
@@ -28,18 +29,36 @@ class ReleaseNote {
   /// 3 to 6 short lines.
   final List<String> bullets;
 
-  /// Extra lines shown only where Cloud backup exists on this install
-  /// ([cloudBackupAvailable]); the offline build never mentions it.
-  final List<String> cloudBullets;
+  /// One extra line for iPhone and iPad builds, used when Cloud backup
+  /// does not exist on this install. Null: no line.
+  final String? iosBullet;
 
-  /// [bullets], plus [cloudBullets] where Cloud backup exists.
-  List<String> get shownBullets =>
-      [...bullets, if (cloudBackupAvailable) ...cloudBullets];
+  /// The same line when Cloud backup exists ([cloudBackupAvailable]).
+  /// Falls back to [iosBullet] when null.
+  final String? iosCloudBullet;
+
+  /// [bullets] plus the iOS line on iPhone and iPad. [ios] and [cloud] are
+  /// injectable for tests; by default they read the real install.
+  List<String> shownBullets({bool? ios, bool? cloud}) {
+    final onIos = ios ?? kCloudPurchasesAvailable;
+    final hasCloud = cloud ?? cloudBackupAvailable;
+    final extra = hasCloud ? (iosCloudBullet ?? iosBullet) : iosBullet;
+    return [...bullets, if (onIos && extra != null) extra];
+  }
 }
 
 /// Shown under the bullets of every release.
 const kWhatsNewOfflineLine =
     'Your data stays on this device. No account, no internet needed.';
+
+/// The footer where Cloud backup exists on this install.
+const kWhatsNewCloudLine =
+    'Works fully offline. Your data stays on this device unless you turn on '
+    'Cloud backup.';
+
+/// The footer for this install; [cloud] is injectable for tests.
+String whatsNewFooter({bool? cloud}) =>
+    (cloud ?? cloudBackupAvailable) ? kWhatsNewCloudLine : kWhatsNewOfflineLine;
 
 /// The releases, in any order ([planWhatsNew] sorts). Add an entry per
 /// release; flag it `major: true` only when it brings major changes, since
@@ -52,20 +71,22 @@ const kReleaseNotes = <ReleaseNote>[
     bullets: [
       'Taxes: set a rate on each product, and switch taxes on or off for '
           'each sale.',
-      'Try a sample shop from Settings to look around with ready-made '
-          'products.',
-      'Empty screens now tell you what to do next, with a button to start.',
-      'The side menu folds into groups, and held tickets can have your own '
-          'names. New app icon.',
+      'Try a sample shop from Settings. Empty screens now show what to do '
+          'next, with a button to start.',
+      'The side menu folds into groups, held tickets can have your own '
+          'names, and the app has a new icon.',
       'Fixes: the discount preview, held-ticket totals and CSV import '
           'rounding now match the cart. Dialogs fit small screens and large '
           'text.',
+      'Support: WhatsApp is now the main way to reach us, from Help > '
+          'Support.',
     ],
-    cloudBullets: [
-      'Cloud backup is optional and paid, and end-to-end encrypted. iPhone '
-          'and iPad only for now. It is off until you turn it on in '
-          'Features.',
-    ],
+    iosBullet: 'On iPhone and iPad, Open POS data is no longer part of '
+        'iCloud or computer backups. Make a backup file in the app.',
+    iosCloudBullet: 'On iPhone and iPad, Open POS data is no longer part of '
+        'iCloud or computer backups. Make a backup file in the app, or turn '
+        'on the optional, paid Cloud backup (Sign in with Apple) in '
+        'Features.',
   ),
   ReleaseNote(
     version: '1.2.0',

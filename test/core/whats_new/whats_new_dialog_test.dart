@@ -49,7 +49,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1200));
     expect(find.text('Updated to 1.2.0'), findsOneWidget);
     expect(find.textContaining('Bullet number 0'), findsOneWidget);
-    expect(find.text(kWhatsNewOfflineLine), findsOneWidget);
+    expect(find.text(whatsNewFooter()), findsOneWidget);
     await tester.tap(find.text(kWhatsNewGotIt));
     await tester.pumpAndSettle();
     expect(find.text('Updated to 1.2.0'), findsNothing);

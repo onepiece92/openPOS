@@ -163,7 +163,7 @@ class _WhatsNewDialogState extends State<WhatsNewDialog>
                   Text(many ? '${n.version}: ${n.title}' : n.title,
                       style: tt.titleSmall),
                   const SizedBox(height: 8),
-                  for (final b in n.shownBullets)
+                  for (final b in n.shownBullets())
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Row(
@@ -176,7 +176,7 @@ class _WhatsNewDialogState extends State<WhatsNewDialog>
                     ),
                   const SizedBox(height: 4),
                 ],
-                Text(kWhatsNewOfflineLine,
+                Text(whatsNewFooter(),
                     style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
                 const SizedBox(height: 8),
               ],

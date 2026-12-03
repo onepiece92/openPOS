@@ -23,6 +23,41 @@ WhatsNewPlan plan(String current, String? seen,
 List<String> versions(WhatsNewPlan p) => [for (final r in p.show) r.version];
 
 void main() {
+  group('1.3.0 note gating', () {
+    final n = kReleaseNotes.firstWhere((r) => r.version == '1.3.0');
+    test('offline or Android: 5 bullets, old footer, no iOS line', () {
+      final b = n.shownBullets(ios: false, cloud: false);
+      expect(b.length, 5);
+      expect(b.any((x) => x.contains('iCloud')), isFalse);
+      expect(whatsNewFooter(cloud: false), kWhatsNewOfflineLine);
+    });
+    test('iOS without cloud: 6 bullets, no Cloud wording', () {
+      final b = n.shownBullets(ios: true, cloud: false);
+      expect(b.length, 6);
+      expect(b.last, contains('iCloud'));
+      expect(b.last, isNot(contains('Cloud backup')));
+    });
+    test('iOS cloud build: 6 bullets with Cloud wording and new footer', () {
+      final b = n.shownBullets(ios: true, cloud: true);
+      expect(b.length, 6);
+      expect(b.last, contains('Cloud backup (Sign in with Apple)'));
+      expect(whatsNewFooter(cloud: true), kWhatsNewCloudLine);
+    });
+    test('no text says end-to-end', () {
+      final all = <String?>[
+        ...n.bullets,
+        n.iosBullet,
+        n.iosCloudBullet,
+        n.title,
+        kWhatsNewCloudLine,
+        kWhatsNewOfflineLine,
+      ];
+      for (final t in all) {
+        expect(t!.toLowerCase(), isNot(contains('end-to-end')));
+      }
+    });
+  });
+
   group('compareVersions', () {
     test('1.10.0 is newer than 1.9.0', () {
       expect(compareVersions('1.10.0', '1.9.0'), greaterThan(0));
