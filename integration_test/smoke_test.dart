@@ -44,8 +44,20 @@ Future<void> openDrawer(WidgetTester t) async {
   await settle(t, 800);
 }
 
+const _navGroupOf = {
+  '/products': 'Catalogue',
+  '/settings': 'Shop',
+  '/features': 'Shop',
+  '/help/support': 'Help',
+};
+
 Future<void> goTo(WidgetTester t, String route) async {
   await openDrawer(t);
+  // Side-nav groups are collapsed on every opening; /pos is pinned.
+  final group = _navGroupOf[route];
+  if (group != null) {
+    await tap(t, find.byKey(ValueKey('nav-group-header-$group')));
+  }
   final tile = find.byKey(ValueKey('nav-$route'));
   await t.scrollUntilVisible(tile, 100,
       scrollable: find.descendant(
@@ -70,6 +82,7 @@ void main() {
     await settle(t, 1000);
 
     // ── Onboarding ──────────────────────────────────────────────────────
+    await tap(t, find.byKey(const ValueKey('setup-real'))); // setup choice
     await waitFor(t, find.text('What kind of business?'));
     await tap(t, find.byKey(const ValueKey('business-foodTruck')));
     await waitFor(t, find.text("Here's what we suggest"));
@@ -92,14 +105,14 @@ void main() {
     await waitFor(t, find.text("You're all set!"));
     await shot('onboarding-confirm');
     await tap(t, find.text('Finish Setup'));
-    await waitFor(t, find.text('POS'));
-    await waitFor(t, find.text('Add Product')); // empty catalogue state
+    await waitFor(t, find.text('Open POS'));
+    await waitFor(t, find.text('Add product')); // empty catalogue state
     step('onboarding');
     await shot('pos-empty');
 
     // ── Add product ─────────────────────────────────────────────────────
     await goTo(t, '/products');
-    await tap(t, find.text('Add Product'));
+    await tap(t, find.text('Add product'));
     await waitFor(t, find.text('New Product'));
     await t.enterText(find.widgetWithText(TextFormField, 'Product name *'), 'Smoke item');
     await t.enterText(find.widgetWithText(TextFormField, 'Selling price *'), '1.00');
@@ -228,12 +241,13 @@ void main() {
     await settle(t);
     final header = find.byKey(const ValueKey('nav-group-header-Sales'));
     final orders = find.byKey(const ValueKey('nav-/orders'));
-    expect(orders, findsOneWidget);
-    await tap(t, header);
-    expect(orders, findsNothing, reason: 'Sales group collapsed');
-    await shot('nav-collapsed');
+    // Every opening starts with all groups collapsed (accordion).
+    expect(orders, findsNothing, reason: 'Sales group starts collapsed');
     await tap(t, header);
     expect(orders, findsOneWidget, reason: 'Sales group expanded');
+    await shot('nav-expanded');
+    await tap(t, header);
+    expect(orders, findsNothing, reason: 'Sales group collapsed');
     step('nav groups');
     debugPrint('TOTAL ${sw.elapsed.inSeconds}s');
   });
