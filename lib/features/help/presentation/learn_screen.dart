@@ -485,10 +485,12 @@ class _ArticleCard extends StatelessWidget {
                           Icon(Icons.schedule_rounded,
                               size: 13, color: cs.onSurfaceVariant),
                           const SizedBox(width: 4),
-                          Text(
-                            '$readTime read',
-                            style: tt.labelSmall
-                                ?.copyWith(color: cs.onSurfaceVariant),
+                          Flexible(
+                            child: Text(
+                              '$readTime read',
+                              style: tt.labelSmall
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
                           ),
                         ],
                       ),

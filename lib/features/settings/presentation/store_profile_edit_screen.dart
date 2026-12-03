@@ -159,9 +159,10 @@ class _StoreProfileEditScreenState
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: SizedBox(
-            height: 56,
-            width: double.infinity,
+          // At least 56 high, taller when large text needs it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                minHeight: 56, minWidth: double.infinity),
             child: FilledButton(
               onPressed: _loading ? null : _save,
               style: AppTheme.ctaButtonStyle(cs),

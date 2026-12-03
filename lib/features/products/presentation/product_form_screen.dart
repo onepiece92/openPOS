@@ -504,11 +504,16 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           prefixIcon: Icon(Icons.category_rounded),
                           border: OutlineInputBorder(),
                         ),
+                        isExpanded: true,
                         items: [
                           const DropdownMenuItem(
-                              value: null, child: Text('No category')),
+                              value: null,
+                              child: Text('No category',
+                                  overflow: TextOverflow.ellipsis)),
                           ...cats.map((c) => DropdownMenuItem(
-                              value: c.id, child: Text(c.name))),
+                              value: c.id,
+                              child: Text(c.name,
+                                  overflow: TextOverflow.ellipsis))),
                         ],
                         onChanged: (v) => setState(() => _categoryId = v),
                       ),
@@ -849,9 +854,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: SizedBox(
-            height: 56,
-            width: double.infinity,
+          // At least 56 high, taller when large text needs it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                minHeight: 56, minWidth: double.infinity),
             child: FilledButton(
               onPressed: _loading ? null : _save,
               style: AppTheme.ctaButtonStyle(cs),
