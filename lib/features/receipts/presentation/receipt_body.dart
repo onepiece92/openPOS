@@ -71,20 +71,19 @@ class ReceiptBody extends StatelessWidget {
                 divider,
 
                 // ── Customer + Bill number ────────────────────────────────
-                Row(
+                // Side by side when they fit; on a narrow screen or with
+                // large text the bill number moves under the name.
+                _SpreadRow(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: customerName == null
-                          ? const SizedBox.shrink()
-                          : Text(customerName,
-                              style: bodyStyle.copyWith(color: cs.onSurface)),
-                    ),
-                    Text(
-                      'Paid Bill No.: ${order.displayNo}',
-                      style: bodyStyle.copyWith(color: cs.onSurface),
-                    ),
-                  ],
+                  start: customerName == null
+                      ? const SizedBox.shrink()
+                      : Text(customerName,
+                          style: bodyStyle.copyWith(color: cs.onSurface)),
+                  end: Text(
+                    'Paid Bill No.: ${order.displayNo}',
+                    textAlign: TextAlign.end,
+                    style: bodyStyle.copyWith(color: cs.onSurface),
+                  ),
                 ),
                 if (data.table != null)
                   Padding(
@@ -190,19 +189,16 @@ class ReceiptBody extends StatelessWidget {
                 Text('Payment',
                     style: headerStyle.copyWith(color: cs.onSurface)),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Payment Mode: ${order.paymentLabel}',
-                        style: bodyStyle.copyWith(color: cs.onSurface),
-                      ),
-                    ),
-                    Text(
-                      dateFmt.format(order.createdAt),
-                      style: labelStyle.copyWith(fontSize: 12),
-                    ),
-                  ],
+                _SpreadRow(
+                  start: Text(
+                    'Payment Mode: ${order.paymentLabel}',
+                    style: bodyStyle.copyWith(color: cs.onSurface),
+                  ),
+                  end: Text(
+                    dateFmt.format(order.createdAt),
+                    textAlign: TextAlign.end,
+                    style: labelStyle.copyWith(fontSize: 12),
+                  ),
                 ),
                 if (order.tenderedAmount != null) ...[
                   const SizedBox(height: 4),
@@ -331,11 +327,39 @@ class _BillRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
+        child: _SpreadRow(
+          start: Text(label, style: labelStyle),
+          end: Text(value, textAlign: TextAlign.end, style: valueStyle),
+        ),
+      );
+}
+
+/// [start] at the start of a line and [end] at its end, like a Row with a
+/// Spacer between them, but on a narrow screen or with large text the start
+/// wraps (and the end, past 60% of the width) instead of overflowing.
+/// Where both fit it looks the same as the Row. On screen only: printed
+/// receipts and PDFs are laid out by their own code.
+class _SpreadRow extends StatelessWidget {
+  const _SpreadRow({
+    required this.start,
+    required this.end,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+  });
+  final Widget start;
+  final Widget end;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) => Row(
+          crossAxisAlignment: crossAxisAlignment,
           children: [
-            Text(label, style: labelStyle),
-            const Spacer(),
-            Text(value, style: valueStyle),
+            Expanded(child: start),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
+              child: end,
+            ),
           ],
         ),
       );

@@ -226,33 +226,51 @@ class _DetailBody extends StatelessWidget {
         // ── Status + date header ───────────────────────────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Row(
-            children: [
-              _StatusChip(
-                  status:
-                      data.isPartlyRefunded ? 'partly_refunded' : order.status),
-              const Spacer(),
-              Row(
-                children: [
-                  Icon(
-                    order.paymentMethod == 'cash'
-                        ? Icons.payments_rounded
-                        : Icons.credit_card_rounded,
-                    size: 16,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(order.paymentMethod.toUpperCase(),
-                      style:
-                          tt.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
-                  const SizedBox(width: 12),
-                  Text(
-                    DateFormat('dd MMM yyyy  HH:mm').format(order.createdAt),
-                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ],
+          // Chip at the start, payment and date at the end; on a narrow
+          // screen or with large text they wrap onto more lines.
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                _StatusChip(
+                    status: data.isPartlyRefunded
+                        ? 'partly_refunded'
+                        : order.status),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          order.paymentMethod == 'cash'
+                              ? Icons.payments_rounded
+                              : Icons.credit_card_rounded,
+                          size: 16,
+                          color: cs.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(order.paymentMethod.toUpperCase(),
+                              style: tt.labelMedium
+                                  ?.copyWith(color: cs.onSurfaceVariant)),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      DateFormat('dd MMM yyyy  HH:mm').format(order.createdAt),
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
 
