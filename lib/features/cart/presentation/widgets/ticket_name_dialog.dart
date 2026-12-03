@@ -7,6 +7,7 @@ import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:pos_app/shared/widgets/suggest_field.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Asks for a ticket name. The grey suggestion is the automatic label; Tab
 /// (or the "Use" chip on touch) fills it, and Enter or the button with the
@@ -64,7 +65,7 @@ class _TicketNameDialogState extends State<_TicketNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
       title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,

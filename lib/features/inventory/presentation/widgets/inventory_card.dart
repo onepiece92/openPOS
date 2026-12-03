@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/utils/async_feedback.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 class InventoryCard extends ConsumerWidget {
   const InventoryCard({super.key, 
@@ -130,7 +131,7 @@ class InventoryCard extends ConsumerWidget {
             product.stockQuantity > 0 ? product.stockQuantity.toString() : '');
     final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         content: TextField(
           controller: ctrl,

@@ -20,6 +20,7 @@ import 'package:pos_app/features/cart/presentation/providers/held_orders_notifie
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Pass [productId] for edit mode; omit (null) for add mode.
 class ProductFormScreen extends ConsumerStatefulWidget {
@@ -357,7 +358,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         .ticketsWithProduct(widget.productId!));
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AppDialog(
         title: const Text('Delete product?'),
         content: Text(
           'This product will be hidden from the catalog. Past order history is preserved.'
@@ -414,7 +415,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     final qty = await showDialog<int>(
       // ignore: use_build_context_synchronously
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text('Qty of "${picked.name}"'),
         content: TextField(
           controller: qtyCtrl,

@@ -7,6 +7,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 const kFeaturesScreenIntro =
     "Switch off what your shop doesn't use. Nothing is deleted: switch a "
@@ -118,7 +119,7 @@ class _FeaturesScreenState extends ConsumerState<FeaturesScreen> {
       if (!mounted) return;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: Text(
               f == Feature.taxes ? kTaxesOffTitle : 'Turn off ${f.label}?'),
           content: Text(body),

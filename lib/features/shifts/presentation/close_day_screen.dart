@@ -17,6 +17,7 @@ import 'package:pos_app/features/shifts/domain/shift_summary.dart';
 import 'package:pos_app/features/shifts/presentation/shift_summary_panel.dart';
 import 'package:pos_app/features/shifts/shift_settings.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Parses a money field with the shared rules ([parseMoneyInput]): null
 /// when empty, malformed, ambiguous ("1,234"), too precise or too large.
@@ -200,7 +201,7 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
       setState(() => _figures = fresh.figures);
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: const Text('Close day?'),
           content: Text(
             'Expected cash ${_fmt.format(fresh.expectedCash)}\n'

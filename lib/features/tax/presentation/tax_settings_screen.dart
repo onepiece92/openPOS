@@ -13,6 +13,7 @@ import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/tax/domain/tax_mix.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Tax Rates: one row per rate, with a toggle for "apply to new sales".
 /// Every rate switched on here is on a new sale by default; the cart can
@@ -163,7 +164,7 @@ class TaxSettingsScreen extends ConsumerWidget {
       if (!context.mounted) return;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: Text('Turn off ${t.name}?'),
           content: Text(deactivateRateQuestion(using, isDefault)),
           actions: [

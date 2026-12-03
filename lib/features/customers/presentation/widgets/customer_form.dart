@@ -7,6 +7,7 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/utils/async_feedback.dart';
 import 'package:pos_app/core/utils/money.dart';
 import 'package:pos_app/core/utils/percent.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 class CustomerForm extends ConsumerStatefulWidget {
   const CustomerForm({super.key, this.customer});
@@ -79,7 +80,7 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
   Future<void> _delete() async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AppDialog(
         title: const Text('Delete customer?'),
         content:
             const Text('This will permanently remove the customer profile.'),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/features/cart/domain/held_order.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 const kCartClearedMessage = 'Cart cleared';
 const kCartClearedUndo = 'Undo';
@@ -77,7 +78,7 @@ Future<void> clearCartWithUndo(BuildContext context, WidgetRef ref) async {
   if (ticket != null) {
     final choice = await showDialog<ClearChoice>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('Clear cart?'),
         content: Text('This cart is open from "${ticket!.label}".'),
         actions: [

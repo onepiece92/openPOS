@@ -39,6 +39,7 @@ import 'package:pos_app/features/usage/domain/usage_event.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/startup.dart'
     show StartupResult, checkDatabaseFileBeforeOpen, startReviewClock;
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Owns the Riverpod container so the whole app can be hot-restarted —
 /// needed to restore a backup: close DB + Hive, swap files on disk, then
@@ -1164,7 +1165,7 @@ class _RestoreFailedScreen extends StatelessWidget {
     if (backups.isEmpty) {
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           content: const Text(kNoAutoBackups),
           actions: [
             TextButton(
@@ -1204,7 +1205,7 @@ class _RestoreFailedScreen extends StatelessWidget {
   Future<void> _confirmStartFresh(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text(kStartFreshTitle),
         content: const Text(kStartFreshMessage),
         actions: [

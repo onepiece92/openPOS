@@ -26,6 +26,7 @@ import 'package:pos_app/features/tips/tip_math.dart';
 import 'package:pos_app/features/tips/tips_settings.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // ─── Payment screen (/checkout/payment) ──────────────────────────────────────
 
@@ -145,7 +146,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       final fmt = ref.read(currencyFormatterProvider);
       final keep = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: const Text('Large tip'),
           content: Text('Tip is larger than the sale: ${fmt.format(tip)} on '
               '${fmt.format(summary.total)}. Keep it?'),

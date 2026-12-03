@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/utils/invoice_prefix.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // ── Invoices ──────────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ class InvoiceSection extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
         final error = invoicePrefixError(ctrl.text);
-        return AlertDialog(
+        return AppDialog(
           title: const Text('Invoice prefix'),
           content: Column(
             mainAxisSize: MainAxisSize.min,

@@ -8,6 +8,7 @@ import 'package:pos_app/core/utils/async_feedback.dart';
 import 'package:pos_app/features/printing/data/android_sdk.dart';
 import 'package:pos_app/features/printing/domain/receipt_printer.dart';
 import 'package:pos_app/features/printing/domain/scan_permissions.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 class PrinterSetupScreen extends ConsumerStatefulWidget {
   const PrinterSetupScreen({super.key});
@@ -97,7 +98,7 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
       if (!mounted) return false;
       final proceed = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: const Text('Location access'),
           content: const Text(
             'Android 11 and older require location access to find Bluetooth '

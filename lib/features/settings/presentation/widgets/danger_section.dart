@@ -9,6 +9,7 @@ import 'package:pos_app/features/backup/data/snapshot_service.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart'
     show cloudBackupResetNote;
 import 'package:pos_app/features/settings/data/factory_reset.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // ── Danger Zone ───────────────────────────────────────────────────────────────
 
@@ -98,7 +99,7 @@ class DangerSection extends ConsumerWidget {
       barrierDismissible: false,
       builder: (_) => const PopScope(
         canPop: false,
-        child: AlertDialog(content: Text(kSavingBackupFirst)),
+        child: AppDialog(content: Text(kSavingBackupFirst)),
       ),
     ));
     try {
@@ -117,9 +118,9 @@ class DangerSection extends ConsumerWidget {
       String confirm = kFactoryResetConfirmButton}) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: title == null ? null : Text(title),
-        content: SingleChildScrollView(child: Text(text)),
+        content: Text(text),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -174,45 +175,43 @@ class _ResetDialogState extends State<_ResetDialog> {
         ? '$kFactoryResetBody\n\n${latestBackupLine(widget.latestBackup)}'
         : factoryResetConfirmText(
             latestBackup: widget.latestBackup, willBackUp: widget.willBackUp);
-    return AlertDialog(
+    return AppDialog(
       title: const Text(kFactoryResetTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(text),
-            if (widget.cloudNote case final note?) ...[
-              const SizedBox(height: 16),
-              Text(note, key: const ValueKey('reset-cloud-note')),
-            ],
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(text),
+          if (widget.cloudNote case final note?) ...[
             const SizedBox(height: 16),
-            Text(kResetBackupsQuestion, style: tt.titleSmall),
-            RadioGroup<bool>(
-              groupValue: _deleteBackups,
-              onChanged: (v) => setState(() => _deleteBackups = v ?? false),
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RadioListTile<bool>(
-                    key: ValueKey('reset-keep-backups'),
-                    value: false,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(kResetKeepBackups),
-                    subtitle: Text(kResetKeepBackupsMeans),
-                  ),
-                  RadioListTile<bool>(
-                    key: ValueKey('reset-delete-backups'),
-                    value: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(kResetDeleteBackups),
-                    subtitle: Text(kResetDeleteBackupsMeans),
-                  ),
-                ],
-              ),
-            ),
+            Text(note, key: const ValueKey('reset-cloud-note')),
           ],
-        ),
+          const SizedBox(height: 16),
+          Text(kResetBackupsQuestion, style: tt.titleSmall),
+          RadioGroup<bool>(
+            groupValue: _deleteBackups,
+            onChanged: (v) => setState(() => _deleteBackups = v ?? false),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RadioListTile<bool>(
+                  key: ValueKey('reset-keep-backups'),
+                  value: false,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(kResetKeepBackups),
+                  subtitle: Text(kResetKeepBackupsMeans),
+                ),
+                RadioListTile<bool>(
+                  key: ValueKey('reset-delete-backups'),
+                  value: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(kResetDeleteBackups),
+                  subtitle: Text(kResetDeleteBackupsMeans),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       actions: [
         TextButton(

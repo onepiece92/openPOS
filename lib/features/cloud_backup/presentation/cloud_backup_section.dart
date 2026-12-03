@@ -19,6 +19,7 @@ import 'package:pos_app/features/cloud_backup/crypto/kdf.dart'
     show UnsupportedKdfException;
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // Plain, global wording.
 const kCloudSectionTitle = 'Cloud backup';
@@ -331,7 +332,7 @@ class _RestoreFirst extends StatelessWidget {
   Future<void> _anyway(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text(kCloudBackUpAnywayConfirm),
         content: const Text(kCloudBackUpAnywayBody),
         actions: [
@@ -422,7 +423,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
         title: const Text('Device name'),
         content: TextField(
           key: const ValueKey('cloud-device-name-field'),
@@ -452,7 +453,7 @@ Future<void> restoreCloudBackup(BuildContext context, CloudController c,
   final when = DateFormat.yMMMd().add_jm().format(b.createdAt);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AppDialog(
       title: const Text('Restore this cloud backup?'),
       content: Text(
         [
@@ -507,7 +508,7 @@ class _BackupRow extends StatelessWidget {
     final when = DateFormat.yMMMd().add_jm().format(backup.createdAt);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('Delete this cloud backup?'),
         content: Text('${backup.deviceName ?? 'Unnamed device'}, $when\n\n'
             'It is deleted for good. Backups on this device are not '
@@ -569,7 +570,7 @@ class _AccountLine extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text(kCloudDeleteTitle),
         content: const Text(kCloudDeleteBody),
         actions: [
@@ -795,7 +796,7 @@ class _WordsDialogState extends State<_WordsDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
         title: const Text('Recovery words'),
         content: TextField(
           key: const ValueKey('cloud-words'),

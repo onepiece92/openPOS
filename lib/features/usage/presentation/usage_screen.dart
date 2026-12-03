@@ -14,6 +14,7 @@ import 'package:pos_app/features/usage/domain/usage_event.dart';
 import 'package:pos_app/features/usage/domain/usage_summary.dart';
 import 'package:pos_app/features/usage/usage_constants.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Feedback & usage summary: pick what to improve, type a message, tick the
 /// usage details to include, and send exactly the previewed text through
@@ -103,7 +104,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   Future<void> _confirmReset() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('Reset usage counts?'),
         content: const Text(
             'This deletes every count on this device. It cannot be undone.'),

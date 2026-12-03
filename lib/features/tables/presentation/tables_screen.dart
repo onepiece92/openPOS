@@ -14,6 +14,7 @@ import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 class TablesScreen extends ConsumerWidget {
   const TablesScreen({super.key, this.showBack = false});
@@ -140,7 +141,7 @@ class TablesScreen extends ConsumerWidget {
       BuildContext context, WidgetRef ref, PosTable table) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text('Delete ${table.name}?'),
         content: const Text(
           'This removes the table from the floor list. Past orders that '

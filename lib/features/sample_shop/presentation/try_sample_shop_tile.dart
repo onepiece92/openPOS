@@ -12,6 +12,7 @@ import 'package:pos_app/features/onboarding/domain/locale_country.dart';
 import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
 import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart';
 import 'package:pos_app/features/settings/presentation/widgets/danger_section.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 const kTrySampleTileMeans =
     'Practice with sample products, customers and sales.';
@@ -67,7 +68,7 @@ class TrySampleShopTile extends ConsumerWidget {
     if (hasData) {
       final reset = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: const Text(kTrySampleHasDataTitle),
           content: const Text(kTrySampleHasDataBody),
           actions: [
@@ -89,7 +90,7 @@ class TrySampleShopTile extends ConsumerWidget {
     }
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text(kTrySampleConfirmTitle),
         content: const Text(kTrySampleConfirmBody),
         actions: [

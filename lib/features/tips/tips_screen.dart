@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/tips/tips_settings.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Money > Tips: the preset percentages and the tip base. Reachable only
 /// while the Tips feature is on (the router sends it to /pos otherwise).
@@ -143,7 +144,7 @@ class TipPresetsEditor extends ConsumerWidget {
             }
           }
 
-          return AlertDialog(
+          return AppDialog(
             title: Text(editing == null ? 'Add percentage' : 'Edit percentage'),
             content: TextField(
               controller: ctrl,

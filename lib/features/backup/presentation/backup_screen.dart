@@ -17,6 +17,7 @@ import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Switches automatic backups on or off — the Backup screen's tile and the
 /// Settings row both call this, on the one setting, so they always agree.
@@ -59,7 +60,7 @@ Future<void> confirmAndRestoreBackup(
   if (!context.mounted) return;
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => AppDialog(
       title: const Text('Restore this backup?'),
       content: Text(
         'Backup from $when ($size)'
@@ -207,7 +208,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       {bool isExpenses = false, bool isOrders = false}) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppDialog(
         title: Text('Import $type?'),
         content: Text(isOrders
             ? csvImportExplanation.orders

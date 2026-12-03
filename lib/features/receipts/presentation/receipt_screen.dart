@@ -18,6 +18,7 @@ import 'package:pos_app/features/review/application/review_controller.dart';
 import 'package:pos_app/features/review/review_providers.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 final _receiptProvider =
     FutureProvider.family<ReceiptBodyData, int>((ref, orderId) async {
@@ -193,7 +194,7 @@ class _ShareMenu extends StatelessWidget {
     final controller = TextEditingController(text: existing ?? '');
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('Send to'),
         content: TextField(
           controller: controller,

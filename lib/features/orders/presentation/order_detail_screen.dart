@@ -21,6 +21,7 @@ import 'package:pos_app/features/orders/domain/order_number.dart';
 import 'package:pos_app/features/printing/domain/auto_print.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// The void dialog's text: only what this void will actually do.
 @visibleForTesting
@@ -313,7 +314,7 @@ class _DetailBody extends StatelessWidget {
     );
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('Void transaction?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -418,7 +419,7 @@ class _DetailBody extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final error = tipOnlyOrder ? null : amountError(amountCtrl.text);
-          return AlertDialog(
+          return AppDialog(
             title: Text(tipOnlyOrder ? 'Refund tip?' : 'Refund order?'),
             content: Column(
               mainAxisSize: MainAxisSize.min,

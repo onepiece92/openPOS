@@ -28,6 +28,7 @@ import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/usage/usage_providers.dart';
 import 'package:pos_app/features/usage/domain/usage_event.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 
@@ -548,7 +549,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     final nameCtrl = TextEditingController();
     final newId = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('New Category'),
         content: TextField(
           controller: nameCtrl,
@@ -645,7 +646,7 @@ class _ExpenseFormState extends ConsumerState<_ExpenseForm> {
     final cs = Theme.of(context).colorScheme;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AppDialog(
         title: const Text('Delete expense?'),
         content:
             const Text('This will permanently remove this expense record.'),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 const kSampleBannerText = 'Sample shop: practice freely.';
 const kSampleBannerButton = 'Start my real shop';
@@ -85,7 +86,7 @@ class SampleShopBanner extends ConsumerWidget {
     if (context == null) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text(kSampleExitTitle),
         content: const Text(kSampleExitBody),
         actions: [

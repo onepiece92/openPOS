@@ -9,6 +9,7 @@ import 'package:pos_app/shared/widgets/app_empty_state.dart';
 import 'package:pos_app/shared/widgets/app_sheet.dart';
 import 'package:pos_app/features/products/domain/products_provider.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 // ── Palette cycled by category id ─────────────────────────────────────────────
 const _palette = [
@@ -179,7 +180,7 @@ class CategoriesScreen extends ConsumerWidget {
   ) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AppDialog(
         title: const Text('Delete category?'),
         content: Text(
           '"${cat.name}" will be removed. Products in this category will become uncategorised.',

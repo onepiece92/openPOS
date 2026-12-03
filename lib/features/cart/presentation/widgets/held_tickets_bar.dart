@@ -19,6 +19,7 @@ import 'package:pos_app/features/tables/domain/tables_provider.dart';
 import 'package:pos_app/features/cart/presentation/widgets/ticket_name_dialog.dart';
 import 'package:pos_app/shared/empty_state_text.dart';
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 enum _ResumeAction { cancel, save, discard }
 
@@ -299,7 +300,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
             onTap: () async {
               final confirm = await showDialog<bool>(
                 context: ctx,
-                builder: (dCtx) => AlertDialog(
+                builder: (dCtx) => AppDialog(
                   title: const Text('Delete all archived?'),
                   content: Text(
                     'This will permanently delete ${archived.length} archived ${archived.length == 1 ? 'ticket' : 'tickets'}.',
@@ -352,7 +353,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
                 onPressed: () async {
                   final confirm = await showDialog<bool>(
                     context: ctx,
-                    builder: (dCtx) => AlertDialog(
+                    builder: (dCtx) => AppDialog(
                       title: const Text('Delete this ticket?'),
                       content: Text(
                         '${ticket.label} (${ticket.ticketNumber}) will be '
@@ -412,7 +413,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
       final router = GoRouter.of(context);
       showDialog<_ResumeAction>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => AppDialog(
           title: const Text('Save current cart?'),
           content: const Text(
               'You have items in your cart. Save them as a ticket or discard before resuming.'),
