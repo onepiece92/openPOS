@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
@@ -38,14 +40,31 @@ Future<Uint8List> _dec(BackupCrypto c, Uint8List mk, Uint8List enc) async {
   return b.toBytes();
 }
 
+/// Records the params of every derive. Not Argon2: a cheap stand-in so a
+/// 64 MiB [KdfParams.standard] derive costs nothing.
+class _RecordingKdf implements PassphraseKdf {
+  final seen = <KdfParams>[];
+
+  @override
+  Future<Uint8List> derive(
+      String passphrase, Uint8List salt, KdfParams params) async {
+    seen.add(params);
+    final h = await Sha256().hash([
+      ...utf8.encode(passphrase),
+      ...salt,
+      ...utf8.encode(jsonEncode(params.toJson())),
+    ]);
+    return Uint8List.fromList(h.bytes);
+  }
+}
+
 void main() {
-  const km = KeyManager();
+  const km = KeyManager(newParams: KdfParams.testing);
   const c = BackupCrypto(chunkSize: 1024);
 
   group('key envelope', () {
     test('passphrase unlocks the master key; wrong one fails', () async {
-      final k = await km.createKeys('correct horse battery',
-          params: KdfParams.testing);
+      final k = await km.createKeys('correct horse battery');
       final mk =
           await km.unlockWithPassphrase(k.envelope, 'correct horse battery');
       expect(mk, k.masterKey);
@@ -54,7 +73,7 @@ void main() {
     });
 
     test('24 recovery words unwrap the master key', () async {
-      final k = await km.createKeys('a passphrase', params: KdfParams.testing);
+      final k = await km.createKeys('a passphrase');
       expect(k.recoveryWords.length, 24);
       final mk = await km.unlockWithRecovery(k.envelope,
           k.recoveryWords.map((w) => ' ${w.toUpperCase()} ').toList());
@@ -62,9 +81,8 @@ void main() {
     });
 
     test('wrong or invalid recovery words fail', () async {
-      final k = await km.createKeys('a passphrase', params: KdfParams.testing);
-      final other =
-          await km.createKeys('x passphrase', params: KdfParams.testing);
+      final k = await km.createKeys('a passphrase');
+      final other = await km.createKeys('x passphrase');
       expect(() => km.unlockWithRecovery(k.envelope, other.recoveryWords),
           throwsA(isA<WrongSecretException>()));
       expect(() => km.unlockWithRecovery(k.envelope, ['abandon', 'abandon']),
@@ -72,15 +90,55 @@ void main() {
     });
 
     test('envelope survives JSON; passphrase change keeps recovery', () async {
-      final k =
-          await km.createKeys('first passphrase', params: KdfParams.testing);
+      final k = await km.createKeys('first passphrase');
       final env = KeyEnvelope.fromJson(k.envelope.toJson());
-      final env2 = await km.rewrapPassphrase(env, k.masterKey, 'second one!',
-          params: KdfParams.testing);
+      final env2 = await km.rewrapPassphrase(env, k.masterKey, 'second one!');
       expect(await km.unlockWithPassphrase(env2, 'second one!'), k.masterKey);
       expect(() => km.unlockWithPassphrase(env2, 'first passphrase'),
           throwsA(isA<WrongSecretException>()));
       expect(await km.unlockWithRecovery(env2, k.recoveryWords), k.masterKey);
+    });
+
+    test('rewrap ignores weak server-supplied params; uses standard', () async {
+      // The server hands back an envelope at the weakest settings it may
+      // ask for. The new pass wrap must still use KdfParams.standard.
+      const minimum = KdfParams(
+          memoryKiB: KdfParams.minMemoryKiB, iterations: 1, parallelism: 1);
+      expect(minimum.withinBounds, isTrue);
+      final kdf = _RecordingKdf();
+      final app = KeyManager(kdf: kdf); // the app's default newParams
+      final mk = randomBytes(32);
+      final weak = KeyEnvelope(
+        params: minimum,
+        salt: randomBytes(16),
+        wrappedMkPass: randomBytes(72),
+        wrappedMkRecovery: randomBytes(72),
+        keyCheck: await keyCheckOf(mk),
+      );
+      final env2 = await app.rewrapPassphrase(weak, mk, 'a new passphrase');
+      expect(kdf.seen, hasLength(1));
+      expect(kdf.seen.single.toJson(), KdfParams.standard.toJson());
+      expect(env2.params.toJson(), KdfParams.standard.toJson());
+      expect(env2.params.toJson(), isNot(minimum.toJson()));
+      // The stored params really are the ones the wrap was made with.
+      expect(await app.unlockWithPassphrase(env2, 'a new passphrase'), mk);
+      expect(kdf.seen.last.toJson(), KdfParams.standard.toJson());
+      expect(env2.wrappedMkRecovery, weak.wrappedMkRecovery);
+    });
+
+    test('rewrap uses the injected newParams, not the envelope', () async {
+      const minimum = KdfParams(
+          memoryKiB: KdfParams.minMemoryKiB, iterations: 1, parallelism: 1);
+      final kdf = _RecordingKdf();
+      final k = await KeyManager(kdf: kdf, newParams: KdfParams.testing)
+          .createKeys('first passphrase');
+      final served = KeyEnvelope.fromJson(
+          {...k.envelope.toJson(), 'kdf_params': minimum.toJson()});
+      final env2 = await KeyManager(kdf: kdf, newParams: KdfParams.testing)
+          .rewrapPassphrase(served, k.masterKey, 'second one!');
+      expect(env2.params.toJson(), KdfParams.testing.toJson());
+      expect(kdf.seen.map((p) => p.memoryKiB),
+          everyElement(KdfParams.testing.memoryKiB));
     });
   });
 

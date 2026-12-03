@@ -150,7 +150,6 @@ class CloudController extends ChangeNotifier {
     CloudUploadState? uploadState,
     this.schemaVersion,
     KeyManager? keys,
-    this.kdfParams = KdfParams.standard,
     this.crypto = const BackupCrypto(),
     this.deviceLabel = 'iPhone or iPad',
     this.maxBackupBytes = kCloudMaxBackupBytes,
@@ -192,7 +191,6 @@ class CloudController extends ChangeNotifier {
   final CloudUploadState uploadState;
   final int? schemaVersion;
   final KeyManager keys;
-  final KdfParams kdfParams;
   final BackupCrypto crypto;
   final String deviceLabel;
 
@@ -411,8 +409,7 @@ class CloudController extends ChangeNotifier {
   static String? passphraseProblem(String p) => checkPassphrase(p).problem;
 
   /// Makes the keys on this device. Nothing leaves it until [commitKeys].
-  Future<NewKeys> createKeys(String passphrase) =>
-      keys.createKeys(passphrase, params: kdfParams);
+  Future<NewKeys> createKeys(String passphrase) => keys.createKeys(passphrase);
 
   /// Saves the wrapped key (never the passphrase or the words) and unlocks.
   ///

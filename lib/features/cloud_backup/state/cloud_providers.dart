@@ -83,8 +83,6 @@ final cloudBillingFactoryProvider =
 final cloudKeyManagerProvider =
     Provider<KeyManager>((_) => const KeyManager(kdf: IsolateKdf()));
 
-final cloudKdfParamsProvider = Provider<KdfParams>((_) => KdfParams.standard);
-
 /// The system Sign in with Apple sheet (tests override it). Nothing is
 /// asked of Apple until the user taps Sign in with Apple.
 final cloudAppleSignInProvider =
@@ -171,7 +169,6 @@ final cloudControllerProvider =
     uploadState: ref.read(cloudUploadStateProvider),
     schemaVersion: AppDatabase.currentSchemaVersion,
     keys: ref.read(cloudKeyManagerProvider),
-    kdfParams: ref.read(cloudKdfParamsProvider),
     isSampleShop: () => ref.read(settingsProvider).sampleShop != null,
     apple: ref.read(cloudAppleSignInProvider),
   );

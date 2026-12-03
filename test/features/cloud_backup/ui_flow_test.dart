@@ -70,8 +70,8 @@ void main() {
       cloudSecureStoreProvider.overrideWithValue(store),
       cloudWorkDirProvider.overrideWithValue(() async => work),
       cloudBillingFactoryProvider.overrideWithValue(() => billing),
-      cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-      cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+      cloudKeyManagerProvider
+          .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
       cloudAppleSignInProvider.overrideWithValue(apple),
       cloudSnapshotProvider.overrideWithValue((dir) async =>
           File('${dir.path}/snap.zip')..writeAsBytesSync(zipBytes)),

@@ -70,8 +70,8 @@ void main() {
   });
 
   Future<NewKeys> keysOnServer(Harness h) async {
-    final k = await const KeyManager()
-        .createKeys('a good passphrase', params: KdfParams.testing);
+    final k = await const KeyManager(newParams: KdfParams.testing)
+        .createKeys('a good passphrase');
     h.server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
     return k;
   }
@@ -287,8 +287,8 @@ void main() {
         debugCloudPlatform = null;
       });
       await tester.runAsync(() async {
-        final k = await const KeyManager()
-            .createKeys('a good passphrase', params: KdfParams.testing);
+        final k = await const KeyManager(newParams: KdfParams.testing)
+            .createKeys('a good passphrase');
         server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
         store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
         store.items[CloudSecrets.masterKey] = await cachedKeyEntry(k.masterKey);
@@ -305,8 +305,8 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-          cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+          cloudKeyManagerProvider.overrideWithValue(
+              const KeyManager(newParams: KdfParams.testing)),
           cloudSnapshotProvider.overrideWithValue((dir) async =>
               File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
         ],
@@ -762,16 +762,16 @@ void main() {
     });
 
     test('the same passphrase in any Unicode form unlocks (NFKC)', () async {
-      final k = await const KeyManager()
-          .createKeys('ﬁsh and chips daily', params: KdfParams.testing);
+      final k = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('ﬁsh and chips daily');
       final mk = await const KeyManager()
           .unlockWithPassphrase(k.envelope, 'fish and chips daily');
       expect(mk, k.masterKey);
     });
 
     test('recovery needs exactly 24 words', () async {
-      final k = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final k = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       await expectLater(
           const KeyManager()
               .unlockWithRecovery(k.envelope, k.recoveryWords.sublist(0, 23)),
@@ -808,8 +808,8 @@ void main() {
 
   group('security Lows', () {
     test('an empty key_check counts as none, not a mismatch', () async {
-      final k = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final k = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       final env =
           KeyEnvelope.fromJson({...k.envelope.toJson(), 'key_check': ''});
       expect(

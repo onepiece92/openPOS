@@ -238,8 +238,8 @@ void main() {
 
     test('key envelope: inserted once with its key check, read back', () async {
       expect(await c.fetchEnvelope(), isNull);
-      final keys = await const KeyManager()
-          .createKeys('a long passphrase', params: KdfParams.testing);
+      final keys = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a long passphrase');
       await c.saveEnvelope(keys.envelope);
       final post = server.requests.last as http.Request;
       // Insert once: no upsert, and the key check value goes with it.

@@ -111,11 +111,20 @@ class NewKeys {
 
 /// Creates, unlocks and re-wraps the master key (MK).
 class KeyManager {
-  const KeyManager({this.kdf = const Argon2idKdf()});
+  const KeyManager({
+    this.kdf = const Argon2idKdf(),
+    this.newParams = KdfParams.standard,
+  });
   final PassphraseKdf kdf;
 
-  Future<NewKeys> createKeys(String passphrase,
-      {KdfParams params = KdfParams.standard}) async {
+  /// The settings every new pass wrap is made with ([createKeys] and
+  /// [rewrapPassphrase]). Always [KdfParams.standard] in the app; tests pass
+  /// [KdfParams.testing]. Never taken from a server-held envelope, so a
+  /// tampered envelope cannot weaken the next wrap.
+  final KdfParams newParams;
+
+  Future<NewKeys> createKeys(String passphrase) async {
+    final params = newParams;
     final mk = randomBytes(32);
     final recovery =
         Mnemonic.generate(Language.english, length: MnemonicLength.words24);
@@ -174,10 +183,13 @@ class KeyManager {
   }
 
   /// Passphrase change: only the pass wrap is replaced. No backup is touched.
+  ///
+  /// The new wrap always uses [newParams], never `env.params`: the envelope
+  /// comes from the server, which must not be able to choose weaker settings
+  /// for the new passphrase.
   Future<KeyEnvelope> rewrapPassphrase(
-      KeyEnvelope env, Uint8List mk, String newPassphrase,
-      {KdfParams? params}) async {
-    final p = params ?? env.params;
+      KeyEnvelope env, Uint8List mk, String newPassphrase) async {
+    final p = newParams;
     p.check();
     final salt = randomBytes(16);
     final kek = await kdf.derive(normalizePassphrase(newPassphrase), salt, p);

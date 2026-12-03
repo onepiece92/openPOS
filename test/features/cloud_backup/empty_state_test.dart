@@ -45,8 +45,8 @@ void main() {
     final server = FakeSupabase(access: access);
     final store = MemorySecureStore();
     await tester.runAsync(() async {
-      final k = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final k = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       store.items[CloudSecrets.masterKey] = await cachedKeyEntry(k.masterKey);
@@ -65,8 +65,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-        cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-        cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+        cloudKeyManagerProvider
+            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
         cloudSnapshotProvider.overrideWithValue((dir) async =>
             File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
       ],

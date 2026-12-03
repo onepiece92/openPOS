@@ -267,8 +267,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-        cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-        cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+        cloudKeyManagerProvider
+            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
         cloudSnapshotProvider.overrideWithValue((dir) async =>
             File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
         cloudBackgroundSchedulerProvider.overrideWithValue(bg),
@@ -285,8 +285,8 @@ void main() {
     });
 
     Future<void> signedInUnlocked() async {
-      final keys = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final keys = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       store.items[CloudSecrets.masterKey] =
@@ -454,8 +454,8 @@ void main() {
         settings.put(kFeaturesKey, {Feature.cloudBackup.name: on});
 
     Future<void> signedInUnlocked() async {
-      final keys = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final keys = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       store.items[CloudSecrets.masterKey] =
@@ -476,8 +476,8 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-          cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+          cloudKeyManagerProvider.overrideWithValue(
+              const KeyManager(newParams: KdfParams.testing)),
           cloudSnapshotProvider.overrideWithValue(snapshot ??
               (dir) async => File('${dir.path}/snap.zip')
                 ..writeAsBytesSync(Uint8List(5000))),
@@ -683,8 +683,8 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-          cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+          cloudKeyManagerProvider.overrideWithValue(
+              const KeyManager(newParams: KdfParams.testing)),
           cloudBackgroundSchedulerProvider.overrideWithValue(bg),
           cloudShopIsEmptyProvider.overrideWithValue(() async => false),
         ],

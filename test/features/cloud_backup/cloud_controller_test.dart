@@ -65,8 +65,7 @@ class Harness {
       keychainOwned: () => owned,
       markKeychainOwned: () async => owned = true,
       schemaVersion: 16,
-      keys: const KeyManager(),
-      kdfParams: KdfParams.testing,
+      keys: const KeyManager(newParams: KdfParams.testing),
       apple: apple,
     );
   }
@@ -104,8 +103,8 @@ class Harness {
   }
 
   Future<NewKeys> envelopeOnServer() async {
-    final k = await const KeyManager()
-        .createKeys('a good passphrase', params: KdfParams.testing);
+    final k = await const KeyManager(newParams: KdfParams.testing)
+        .createKeys('a good passphrase');
     server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
     return k;
   }

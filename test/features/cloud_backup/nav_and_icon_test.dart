@@ -59,8 +59,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(() => billing),
-        cloudKeyManagerProvider.overrideWithValue(const KeyManager()),
-        cloudKdfParamsProvider.overrideWithValue(KdfParams.testing),
+        cloudKeyManagerProvider
+            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
         cloudSnapshotProvider.overrideWithValue((dir) async =>
             File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
         cloudLastChangeProvider.overrideWith((_) => Stream.value(lastChange)),
@@ -312,8 +312,8 @@ void main() {
     testWidgets('a tap is Back up now; rapid taps start exactly one upload',
         (tester) async {
       // Signed in, unlocked, subscribed.
-      final keys = await const KeyManager()
-          .createKeys('a good passphrase', params: KdfParams.testing);
+      final keys = await const KeyManager(newParams: KdfParams.testing)
+          .createKeys('a good passphrase');
       server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       store.items[CloudSecrets.masterKey] =
