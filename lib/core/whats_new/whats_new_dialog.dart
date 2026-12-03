@@ -163,7 +163,7 @@ class _WhatsNewDialogState extends State<WhatsNewDialog>
                   Text(many ? '${n.version}: ${n.title}' : n.title,
                       style: tt.titleSmall),
                   const SizedBox(height: 8),
-                  for (final b in n.bullets)
+                  for (final b in n.shownBullets)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Row(

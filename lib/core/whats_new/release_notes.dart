@@ -2,6 +2,8 @@
 /// fetched), and the pure rule for which of them to show.
 library;
 
+import 'package:pos_app/core/build_flags.dart' show cloudBackupAvailable;
+
 /// One release's notes.
 class ReleaseNote {
   const ReleaseNote({
@@ -9,6 +11,7 @@ class ReleaseNote {
     required this.major,
     required this.title,
     required this.bullets,
+    this.cloudBullets = const [],
   });
 
   /// `major.minor.patch`, e.g. `1.2.0`.
@@ -24,6 +27,14 @@ class ReleaseNote {
 
   /// 3 to 6 short lines.
   final List<String> bullets;
+
+  /// Extra lines shown only where Cloud backup exists on this install
+  /// ([cloudBackupAvailable]); the offline build never mentions it.
+  final List<String> cloudBullets;
+
+  /// [bullets], plus [cloudBullets] where Cloud backup exists.
+  List<String> get shownBullets =>
+      [...bullets, if (cloudBackupAvailable) ...cloudBullets];
 }
 
 /// Shown under the bullets of every release.
@@ -34,6 +45,28 @@ const kWhatsNewOfflineLine =
 /// release; flag it `major: true` only when it brings major changes, since
 /// that is what makes the pop-up appear after an update.
 const kReleaseNotes = <ReleaseNote>[
+  ReleaseNote(
+    version: '1.3.0',
+    major: true,
+    title: 'Taxes per product, a sample shop and a tidier menu',
+    bullets: [
+      'Taxes: set a rate on each product, and switch taxes on or off for '
+          'each sale.',
+      'Try a sample shop from Settings to look around with ready-made '
+          'products.',
+      'Empty screens now tell you what to do next, with a button to start.',
+      'The side menu folds into groups, and held tickets can have your own '
+          'names. New app icon.',
+      'Fixes: the discount preview, held-ticket totals and CSV import '
+          'rounding now match the cart. Dialogs fit small screens and large '
+          'text.',
+    ],
+    cloudBullets: [
+      'Cloud backup is optional and paid, and end-to-end encrypted. iPhone '
+          'and iPad only for now. It is off until you turn it on in '
+          'Features.',
+    ],
+  ),
   ReleaseNote(
     version: '1.2.0',
     major: true,
