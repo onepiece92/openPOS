@@ -40,10 +40,24 @@ void main() {
     test('iOS cloud build: 6 bullets with Cloud wording and new footer', () {
       final b = n.shownBullets(ios: true, cloud: true);
       expect(b.length, 6);
-      expect(b.last, contains('Cloud backup (Sign in with Apple)'));
+      expect(b.last,
+          contains('end-to-end encrypted Cloud backup (Sign in with Apple)'));
       expect(whatsNewFooter(cloud: true), kWhatsNewCloudLine);
     });
-    test('no text says end-to-end', () {
+    test('only the iOS cloud bullet says end-to-end', () {
+      final others = <String?>[
+        ...n.bullets,
+        n.iosBullet,
+        n.title,
+        kWhatsNewCloudLine,
+        kWhatsNewOfflineLine,
+      ];
+      for (final t in others) {
+        expect(t!.toLowerCase(), isNot(contains('end-to-end')));
+      }
+      expect(n.iosCloudBullet, contains('end-to-end encrypted'));
+    });
+    test('no absolute claims about reading data', () {
       final all = <String?>[
         ...n.bullets,
         n.iosBullet,
@@ -53,7 +67,10 @@ void main() {
         kWhatsNewOfflineLine,
       ];
       for (final t in all) {
-        expect(t!.toLowerCase(), isNot(contains('end-to-end')));
+        final l = t!.toLowerCase();
+        for (final bad in ['never read', "can't read", 'cannot read']) {
+          expect(l, isNot(contains(bad)));
+        }
       }
     });
   });
