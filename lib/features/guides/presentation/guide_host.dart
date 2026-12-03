@@ -107,11 +107,18 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
       _worldQueued = false;
       if (!mounted) return;
       _ctrl.observe(GuideWorld(
-        location: widget.router.routerDelegate.currentConfiguration.uri.path,
+        location: _location(),
         cartItems: ref.read(cartProvider).length,
       ));
     });
     SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  /// The top screen's path, a pushed one included (`/cart` over `/pos`).
+  String _location() {
+    final delegate = widget.router.routerDelegate;
+    if (delegate.currentConfiguration.isEmpty) return '';
+    return delegate.state.uri.path;
   }
 
   /// After every frame while the layer is up: where the step's control is
