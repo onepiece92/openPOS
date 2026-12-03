@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -13,12 +14,14 @@ import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
 import '../../_support/temp_hive.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
@@ -180,6 +183,106 @@ void main() {
     await tap(tester, appleButton);
     await waitFor(tester, find.text(kCloudOffline));
     expect(appleButton, findsOneWidget);
+  });
+
+  testWidgets(
+      'a backup whose sealed date is not the listed one: asked again, '
+      'Cancel restores nothing', (tester) async {
+    // Signed in and unlocked on a device that has backed up before.
+    server.access = 'upload';
+    final k = (await tester.runAsync(() =>
+        const KeyManager(newParams: KdfParams.testing)
+            .createKeys('a good passphrase')))!;
+    server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
+    store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
+    store.items[CloudSecrets.masterKey] =
+        (await tester.runAsync(() => cachedKeyEntry(k.masterKey)))!;
+    await settings.put(kCloudKeychainOwnedKey, true);
+    await settings.put(kCloudDeviceHistoryKey, true);
+    // This device backed up on Nov 25; the newest listed is Nov 20.
+    await settings.put(
+        kCloudLastBackupAtKey, DateTime.utc(2026, 11, 25).toIso8601String());
+
+    // The list says Nov 20; the file was sealed on Nov 17 on "Back office".
+    const id = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    final sealed = DateTime.utc(2026, 11, 17, 10);
+    final listed = DateTime.utc(2026, 11, 20, 10);
+    await tester.runAsync(() async {
+      final tmp = Directory.systemTemp.createTempSync('m2_ui');
+      final src = File('${tmp.path}/z.zip')..writeAsBytesSync(zipBytes);
+      final enc = File('${tmp.path}/z.opcb');
+      await const BackupCrypto().encryptFile(
+          src: src,
+          dest: enc,
+          masterKey: k.masterKey,
+          userId: kFakeUserId,
+          backupId: id,
+          schemaVersion: 1,
+          deviceName: 'Back office',
+          now: sealed);
+      server.objects['$kFakeUserId/$id.opcb'] = enc.readAsBytesSync();
+      server.backups.add({
+        'id': id,
+        'object_path': '$kFakeUserId/$id.opcb',
+        'size_bytes': enc.lengthSync(),
+        'kind': 'manual',
+        'device_id': '99999999-9999-4999-8999-999999999999',
+        'device_name': 'Old iPad',
+        'created_at': listed.toIso8601String(),
+      });
+      tmp.deleteSync(recursive: true);
+    });
+
+    await pump(tester);
+    final row = find.byKey(const ValueKey('cloud-restore-$id'));
+    await waitFor(tester, row);
+    // The only sign of a hidden newer backup: shown on the list...
+    expect(find.byKey(const ValueKey('cloud-missing-backups')), findsOneWidget);
+    expect(find.text(kCloudMissingBackups), findsOneWidget);
+
+    // ...and in the first dialog, which says it is the list's information.
+    await tap(tester, row);
+    await tester.pumpAndSettle();
+    final first = tester
+        .widget<Text>(find.byKey(const ValueKey('cloud-restore-confirm-text')))
+        .data!;
+    expect(first, startsWith('From the list: Old iPad, '));
+    expect(first, contains(kCloudMissingBackups));
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
+
+    // Downloaded and decrypted: the sealed date is not the listed one.
+    final second = find.byKey(const ValueKey('cloud-date-mismatch-text'));
+    await waitFor(tester, second);
+    expect(
+        tester.widget<Text>(second).data,
+        cloudDateMismatchText(
+            sealed: sealed.toLocal(),
+            sealedDevice: 'Back office',
+            listed: listed.toLocal()));
+    expect(tester.widget<Text>(second).data,
+        allOf(contains('Back office'), endsWith('Restore it anyway?')));
+    // Cancel is the default (it has the focus).
+    expect(
+        tester
+            .widget<TextButton>(
+                find.byKey(const ValueKey('cloud-date-mismatch-cancel')))
+            .autofocus,
+        isTrue);
+    await tap(tester, find.byKey(const ValueKey('cloud-date-mismatch-cancel')));
+    await pumpUntil(
+        tester, () => second.evaluate().isEmpty && work.listSync().isEmpty);
+    expect(restored, isEmpty, reason: 'Cancel restores nothing');
+    expect(work.listSync(), isEmpty, reason: 'the plain zip is deleted');
+
+    // Asked again and accepted: the app's own restore runs.
+    await tap(tester, row);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
+    await waitFor(tester, second);
+    await tap(
+        tester, find.byKey(const ValueKey('cloud-date-mismatch-restore')));
+    await pumpUntil(tester, () => restored.isNotEmpty);
+    expect(restored.single, zipBytes);
   });
 
   testWidgets('the whole flow', (tester) async {

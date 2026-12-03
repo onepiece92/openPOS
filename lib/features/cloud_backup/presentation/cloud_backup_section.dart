@@ -238,6 +238,13 @@ List<Widget> _body(BuildContext context, CloudController c,
         ],
         _DeviceLine(c: c),
         const SizedBox(height: 8),
+        if (c.missingNewerBackups)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(kCloudMissingBackups,
+                key: const ValueKey('cloud-missing-backups'),
+                style: tt.bodySmall?.copyWith(color: cs.error)),
+          ),
         if (c.backups.isEmpty)
           // needsRestoreChoice needs backups, so "Restore your shop first?"
           // cannot be bypassed from here: this button is the plain action.
@@ -445,8 +452,21 @@ class _RenameDialogState extends State<_RenameDialog> {
       );
 }
 
+/// The second restore question: the file's own (sealed) date is not the
+/// one the list showed.
+String cloudDateMismatchText(
+        {required DateTime sealed,
+        required String? sealedDevice,
+        required DateTime listed}) =>
+    'This backup was made on ${DateFormat.yMMMd().add_jm().format(sealed)} '
+    'on ${sealedDevice ?? 'an unnamed device'}, not '
+    '${DateFormat.yMMMd().add_jm().format(listed)} as shown in the list. '
+    'Restore it anyway?';
+
 /// Restore one cloud backup: confirm (device, date, "from another
-/// device"), download and decrypt, then the app's own restore.
+/// device", as the list shows them), download and decrypt, ask again if
+/// the file's sealed date is not the listed one, then the app's own
+/// restore (whose dialog shows the backup's own date).
 Future<void> restoreCloudBackup(BuildContext context, CloudController c,
     RemoteBackup b, Future<void> Function(File zip) restoreZip) async {
   final other = b.deviceId == null || b.deviceId != c.deviceId;
@@ -457,8 +477,9 @@ Future<void> restoreCloudBackup(BuildContext context, CloudController c,
       title: const Text('Restore this cloud backup?'),
       content: Text(
         [
-          '${b.deviceName ?? 'Unnamed device'}, $when',
+          'From the list: ${b.deviceName ?? 'Unnamed device'}, $when',
           if (other) 'This backup is from another device.',
+          if (c.missingNewerBackups) kCloudMissingBackups,
           'It replaces everything in Open POS on this device.',
         ].join('\n\n'),
         key: const ValueKey('cloud-restore-confirm-text'),
@@ -475,14 +496,46 @@ Future<void> restoreCloudBackup(BuildContext context, CloudController c,
     ),
   );
   if (ok != true) return;
-  final zip = await c.download(b);
-  if (zip == null) return;
-  cloudRestoreFromCloud = true;
+  final got = await c.download(b);
+  if (got == null) return;
   try {
-    await restoreZip(zip);
+    if (got.dateMismatch) {
+      if (!context.mounted) return;
+      final anyway = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AppDialog(
+          title: const Text('Not the date in the list'),
+          content: Text(
+            cloudDateMismatchText(
+                sealed: got.meta.createdAt.toLocal(),
+                sealedDevice: got.meta.deviceName,
+                listed: b.createdAt),
+            key: const ValueKey('cloud-date-mismatch-text'),
+          ),
+          actions: [
+            // Cancel is the default: it is the one that takes focus.
+            TextButton(
+                key: const ValueKey('cloud-date-mismatch-cancel'),
+                autofocus: true,
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            TextButton(
+                key: const ValueKey('cloud-date-mismatch-restore'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Restore anyway')),
+          ],
+        ),
+      );
+      if (anyway != true) return;
+    }
+    cloudRestoreFromCloud = true;
+    try {
+      await restoreZip(got.zip);
+    } finally {
+      cloudRestoreFromCloud = false;
+    }
   } finally {
-    cloudRestoreFromCloud = false;
-    await c.discard(zip);
+    await c.discard(got.zip);
   }
 }
 

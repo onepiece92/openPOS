@@ -491,6 +491,9 @@ void main() {
               src: src,
               dest: File('${dir.path}/z.opcb'),
               masterKey: randomBytes(32),
+              userId: kFakeUserId,
+              backupId: '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
+              schemaVersion: 16,
               cancelled: () => ++chunks > 2),
           throwsA(isA<CancelledException>()));
       expect(chunks, 3);

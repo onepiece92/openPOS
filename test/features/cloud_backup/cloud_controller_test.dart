@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
+import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
 import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
@@ -19,6 +20,7 @@ import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
+import '../../_support/temp_hive.dart';
 import 'fake_supabase.dart';
 
 /// The zip "Back up now" encrypts: stands in for the app's snapshot.
@@ -115,6 +117,230 @@ Future<void> settle() => Future<void>.delayed(Duration.zero);
 void main() {
   late Harness h;
   tearDown(() => h.dispose());
+
+  group('M2: a restore gets the backup that was chosen', () {
+    /// Signed in, unlocked, ready; returns the master key.
+    Future<Uint8List> ready({CloudStatusCache? status}) async {
+      h = Harness(status: status);
+      final k = await h.envelopeOnServer();
+      await h.signedInWithKey(k.masterKey);
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.ready);
+      return k.masterKey;
+    }
+
+    /// Puts an .opcb made here (not by backUpNow) on the server under
+    /// listing id [id]. The file's own ids and meta are the arguments.
+    Future<void> serve(
+      Uint8List mk, {
+      required String id,
+      String userInFile = kFakeUserId,
+      String? backupInFile,
+      int sealedSchema = 16,
+      DateTime? sealedAt,
+      DateTime? listedAt,
+      int? listedSchema,
+    }) async {
+      final tmp = Directory.systemTemp.createTempSync('m2_serve');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final src = File('${tmp.path}/z.zip')..writeAsBytesSync(h.zip);
+      final enc = File('${tmp.path}/z.opcb');
+      await const BackupCrypto().encryptFile(
+          src: src,
+          dest: enc,
+          masterKey: mk,
+          userId: userInFile,
+          backupId: backupInFile ?? id,
+          schemaVersion: sealedSchema,
+          deviceName: 'Back office',
+          now: sealedAt ?? DateTime.utc(2026, 11, 20, 10));
+      final path = '$kFakeUserId/$id.opcb';
+      h.server.objects[path] = enc.readAsBytesSync();
+      h.server.backups.add({
+        'id': id,
+        'object_path': path,
+        'size_bytes': enc.lengthSync(),
+        'kind': 'manual',
+        'device_id': '99999999-9999-4999-8999-999999999999',
+        'device_name': 'Old iPad',
+        'created_at':
+            (listedAt ?? DateTime.utc(2026, 11, 20, 10)).toIso8601String(),
+        if (listedSchema != null) 'schema_version': listedSchema,
+      });
+    }
+
+    const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    const idB = 'bbbbbbbb-0000-4000-8000-00000000000b';
+
+    test("backup B's bytes served under A's id are refused", () async {
+      await ready();
+      await h.controller.backUpNow(firstUpload: true);
+      await h.controller.backUpNow();
+      expect(h.server.backups, hasLength(2));
+      final a = h.server.backups[0], b = h.server.backups[1];
+      // The server hands back B (a real backup of this account, under
+      // this key) when A is asked for.
+      h.server.objects[a['object_path'] as String] =
+          h.server.objects[b['object_path'] as String]!;
+      final listedA = h.controller.backups.firstWhere((x) => x.id == a['id']);
+      expect(await h.controller.download(listedA), isNull);
+      expect(h.controller.error,
+          "This file isn't the backup you chose. Nothing was restored.");
+      expect(h.work.listSync(), isEmpty, reason: 'no plaintext left');
+      // B itself still restores.
+      final listedB = h.controller.backups.firstWhere((x) => x.id == b['id']);
+      final got = await h.controller.download(listedB);
+      expect(got!.zip.readAsBytesSync(), h.zip);
+      await h.controller.discard(got.zip);
+    });
+
+    test('a file from another account is refused', () async {
+      final mk = await ready();
+      // Same key, same backup id, another account's uid in the file.
+      await serve(mk,
+          id: idA, userInFile: '0a0b0c0d-2222-4e3f-8a9b-abcdefabcdef');
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error,
+          "This file isn't the backup you chose. Nothing was restored.");
+      expect(h.work.listSync(), isEmpty);
+    });
+
+    test('an older backup of this account under the latest id is refused',
+        () async {
+      final mk = await ready();
+      await serve(mk, id: idB, backupInFile: idA);
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error,
+          "This file isn't the backup you chose. Nothing was restored.");
+    });
+
+    test('a sealed newer schema: kCloudNewerBackup, the plain file deleted',
+        () async {
+      final mk = await ready();
+      // The listing says nothing (or an old version); the file says 99.
+      await serve(mk, id: idA, sealedSchema: 99, listedSchema: 16);
+      await h.controller.refresh();
+      final before = h.server.count;
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudNewerBackup);
+      expect(h.server.count, greaterThan(before), reason: 'it was fetched');
+      expect(h.work.listSync(), isEmpty, reason: 'plain zip deleted');
+    });
+
+    test('a listing with a newer schema is refused with no download', () async {
+      final mk = await ready();
+      await serve(mk, id: idA, listedSchema: 17);
+      await h.controller.refresh();
+      final before = h.server.count;
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudNewerBackup);
+      expect(h.server.count, before, reason: 'not a request, not a byte');
+    });
+
+    test(
+        'the sealed date outside listed - 24 h .. listed + 10 min: '
+        'dateMismatch', () async {
+      final mk = await ready();
+      final listed = DateTime.utc(2026, 11, 20, 10);
+      final cases = <(String, DateTime, bool)>[
+        (
+          'a0000001-0000-4000-8000-000000000001',
+          listed.subtract(const Duration(hours: 1)),
+          false
+        ),
+        (
+          'a0000001-0000-4000-8000-000000000002',
+          listed.subtract(const Duration(hours: 23, minutes: 59)),
+          false
+        ),
+        (
+          'a0000001-0000-4000-8000-000000000003',
+          listed.add(const Duration(minutes: 9)),
+          false
+        ),
+        (
+          'a0000001-0000-4000-8000-000000000004',
+          listed.subtract(const Duration(days: 3)),
+          true
+        ),
+        (
+          'a0000001-0000-4000-8000-000000000005',
+          listed.add(const Duration(minutes: 11)),
+          true
+        ),
+      ];
+      for (final (id, sealed, _) in cases) {
+        await serve(mk, id: id, sealedAt: sealed, listedAt: listed);
+      }
+      await h.controller.refresh();
+      for (final (id, sealed, mismatch) in cases) {
+        final got = await h.controller
+            .download(h.controller.backups.firstWhere((b) => b.id == id));
+        expect(got!.dateMismatch, mismatch, reason: '$sealed');
+        expect(got.meta.createdAt, sealed);
+        expect(got.meta.deviceName, 'Back office');
+        await h.controller.discard(got.zip);
+      }
+    });
+
+    test('begin-upload answering with another id: aborted, nothing stored',
+        () async {
+      await ready();
+      const swapped = 'cccccccc-0000-4000-8000-00000000000c';
+      h.server.ticketId = (_) => swapped;
+      expect(await h.controller.backUpNow(firstUpload: true), isFalse);
+      expect(h.controller.error, kCloudUploadMismatch);
+      expect(h.server.aborted, [swapped]);
+      expect(h.server.objects, isEmpty, reason: 'nothing uploaded');
+      expect(h.server.backups, isEmpty);
+      expect(h.server.pendingCount, 0);
+      expect(h.work.listSync(), isEmpty);
+      // The app's id was sent, with the schema.
+      expect(h.server.beginBodies.single['backup_id'], isNot(swapped));
+      expect(h.server.beginBodies.single['schema_version'], 16);
+    });
+
+    test('backup ids are fresh for every upload', () async {
+      await ready();
+      await h.controller.backUpNow(firstUpload: true);
+      await h.controller.backUpNow();
+      final ids = [for (final b in h.server.beginBodies) b['backup_id']];
+      expect(ids.toSet(), hasLength(2));
+      for (final id in ids) {
+        expect(BackupCrypto.uuidBytes(id as String), isNotNull);
+      }
+    });
+
+    test(
+        'the missing-backups hint: this device backed up after the newest '
+        'listed backup', () async {
+      final status = CloudStatusCache(await openTempSettingsBox());
+      final mk = await ready(status: status);
+      // Nothing backed up here yet: no hint.
+      expect(h.controller.missingNewerBackups, isFalse);
+      await h.controller.backUpNow(firstUpload: true);
+      expect(h.controller.missingNewerBackups, isFalse,
+          reason: 'the listed backup is newer than its snapshot start');
+      // The server drops this device's newest and lists only an old one.
+      h.server.backups.clear();
+      await serve(mk, id: idA);
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isTrue);
+      expect(kCloudMissingBackups,
+          'Newer backups from this device are missing from the list.');
+      // Hiding them all shows it too.
+      h.server.backups.clear();
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isTrue);
+      // A clock a few minutes ahead of the server's does not.
+      await status.backedUp(DateTime.utc(2026, 11, 20, 10, 5));
+      await serve(mk, id: idB);
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isFalse);
+    });
+  });
 
   group('start', () {
     test('no anon key: not configured, and no request', () async {
@@ -245,9 +471,23 @@ void main() {
     expect(h.work.listSync(), isEmpty,
         reason: 'no plain or encrypted leftovers');
 
-    final zip = await h.controller.download(h.controller.backups.single);
-    expect(zip!.readAsBytesSync(), h.zip);
-    await h.controller.discard(zip);
+    // The file is bound to this account and this backup id (format v2),
+    // which the app chose and the server used.
+    final b = h.controller.backups.single;
+    final begin = h.server.beginBodies.single;
+    expect(begin['backup_id'], b.id);
+    expect(begin['schema_version'], 16);
+    expect(stored[4], 2, reason: 'format v2');
+    expect(stored.sublist(41, 57), BackupCrypto.uuidBytes(b.id));
+    expect(stored.sublist(25, 41), BackupCrypto.uuidBytes(kFakeUserId));
+    expect(b.schemaVersion, 16, reason: 'listed');
+
+    final got = await h.controller.download(b);
+    expect(got!.zip.readAsBytesSync(), h.zip);
+    expect(got.dateMismatch, isFalse);
+    expect(got.meta.schemaVersion, 16);
+    expect(got.meta.deviceId, h.controller.deviceId);
+    await h.controller.discard(got.zip);
     expect(h.work.listSync(), isEmpty);
 
     await h.controller.signOut();

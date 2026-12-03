@@ -191,6 +191,7 @@ void main() {
       final t = await c.invoke('begin-upload', {
         'size_bytes': 10,
         'kind': 'manual',
+        'backup_id': '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
         'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
         'device_name': 'x',
       });
@@ -207,6 +208,7 @@ void main() {
           c.invoke('begin-upload', {
             'size_bytes': 1,
             'kind': 'manual',
+            'backup_id': '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
             'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
           }),
           throwsA(isA<CloudApiException>()

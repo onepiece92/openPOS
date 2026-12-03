@@ -99,6 +99,38 @@ const kCloudNoPhotosNote = 'Backed up without receipt photos (over 250 MB).';
 const kCloudStopped = 'The backup was stopped.';
 const kCloudDeleteFailed = "Couldn't delete that backup. Try again.";
 
+/// begin-upload answered for a backup id other than the one this device
+/// chose (and sealed in the file). The upload is abandoned.
+const kCloudUploadMismatch =
+    "Cloud backup answered for a different backup. Nothing was uploaded. "
+    'Try again.';
+
+/// This device backed up later than the newest backup the server lists:
+/// the only sign of a server hiding the newest backups.
+const kCloudMissingBackups =
+    'Newer backups from this device are missing from the list.';
+
+/// A downloaded and decrypted cloud backup, ready for the app's restore.
+class CloudRestore {
+  const CloudRestore(this.zip, this.meta, this.dateMismatch);
+
+  /// The plain Open POS backup zip. Delete it with
+  /// [CloudController.discard].
+  final File zip;
+
+  /// What the file itself says (sealed): authoritative over the listing.
+  final BackupMeta meta;
+
+  /// The sealed date is not the listed one (outside listed − 24 h to
+  /// listed + 10 min): the user is asked again before restoring.
+  final bool dateMismatch;
+}
+
+/// How far the sealed date may fall before the listed one (the device
+/// clock, a long upload) and after it (clock skew) and still match.
+const kCloudDateSlackBefore = Duration(hours: 24);
+const kCloudDateSlackAfter = Duration(minutes: 10);
+
 /// The largest encrypted backup the server takes (250 MiB).
 const kCloudMaxBackupBytes = 262144000;
 
@@ -148,7 +180,7 @@ class CloudController extends ChangeNotifier {
     required this.markKeychainOwned,
     this.status,
     CloudUploadState? uploadState,
-    this.schemaVersion,
+    required this.schemaVersion,
     KeyManager? keys,
     this.crypto = const BackupCrypto(),
     this.deviceLabel = 'iPhone or iPad',
@@ -189,7 +221,10 @@ class CloudController extends ChangeNotifier {
 
   /// The one upload slot, shared with every other way to start a backup.
   final CloudUploadState uploadState;
-  final int? schemaVersion;
+
+  /// This app's database schemaVersion: sealed in every backup it makes;
+  /// a backup with a higher one is never restored.
+  final int schemaVersion;
   final KeyManager keys;
   final BackupCrypto crypto;
   final String deviceLabel;
@@ -255,6 +290,19 @@ class CloudController extends ChangeNotifier {
   /// The account has backups and this device none of its own: automatic
   /// backup waits, and the screen asks "Restore your shop first?".
   bool get needsRestoreChoice => !deviceHasHistory && backups.isNotEmpty;
+
+  /// This device's last upload ([CloudStatusCache.lastBackupAt], when its
+  /// snapshot started) is newer than every listed backup: the list is
+  /// missing at least one. The server lists a backup only after its
+  /// upload, so its date is later than the snapshot's start;
+  /// [kCloudDateSlackAfter] allows for the device clock running ahead.
+  /// Deleting this device's newest backup by hand also shows it.
+  bool get missingNewerBackups {
+    final last = status?.lastBackupAt;
+    if (last == null) return false;
+    final edge = last.subtract(kCloudDateSlackAfter);
+    return backups.every((b) => b.createdAt.isBefore(edge));
+  }
 
   Future<void> renameDevice(String name) async {
     await device?.setName(name);
@@ -536,7 +584,8 @@ class CloudController extends ChangeNotifier {
         return false;
       }
       final mk = _mk;
-      if (mk == null || !access.canUpload) {
+      final userId = api.userId;
+      if (mk == null || userId == null || !access.canUpload) {
         error = access.canUpload ? kCloudLockedBody : kCloudNeedsSubscription;
         await status?.failed(kCloudReasonFailed);
         _notify();
@@ -587,12 +636,19 @@ class CloudController extends ChangeNotifier {
             note = kCloudNoPhotosNote;
           }
           _progress('Encrypting', null);
+          // The backup's id is chosen here and sealed in the file, so a
+          // restore can tell this backup from any other.
+          final backupId = const Uuid().v4();
           await crypto.encryptFile(
               src: zip,
               dest: out,
               masterKey: mk,
+              userId: userId,
+              backupId: backupId,
               kind: kind,
               schemaVersion: schemaVersion,
+              deviceId: deviceId,
+              deviceName: deviceName,
               cancelled: () => uploadState.cancelRequested);
           await zip.delete();
           zip = null;
@@ -603,6 +659,8 @@ class CloudController extends ChangeNotifier {
             t = await api.invoke('begin-upload', {
               'size_bytes': await out.length(),
               'kind': kind,
+              'backup_id': backupId,
+              'schema_version': schemaVersion,
               'device_id': deviceId,
               'device_name': deviceName,
             });
@@ -619,6 +677,11 @@ class CloudController extends ChangeNotifier {
               (t['upload_id'] ?? t['backup_id']) as String,
               t['object_path'] as String);
           uploadId = ticket.uploadId;
+          // The session must be the backup sealed in the file; otherwise
+          // close it (finally, below) and upload nothing.
+          if (ticket.uploadId.toLowerCase() != backupId) {
+            throw UploadException(kCloudUploadMismatch);
+          }
           _progress('Uploading', 0);
           await TusUploader(
             client: api.httpClient,
@@ -674,19 +737,27 @@ class CloudController extends ChangeNotifier {
       });
 
   /// Downloads and decrypts [b] into a plain Open POS backup zip, for the
-  /// app's own restore. Delete it with [discard] afterwards.
-  Future<File?> download(RemoteBackup b) async {
+  /// app's own restore. Delete the zip with [discard] afterwards. Null when
+  /// refused or failed ([error] says why).
+  ///
+  /// The listing is the server's word; the file's sealed header and meta
+  /// are the user's own. The file must be backup [b] of this account
+  /// (checked before decrypting), its sealed schemaVersion must not be
+  /// newer than this app's, and its sealed date is compared with the
+  /// listed one ([CloudRestore.dateMismatch]).
+  Future<CloudRestore?> download(RemoteBackup b) async {
     final mk = _mk;
-    if (mk == null || !access.canRestore) return null;
+    final userId = api.userId;
+    if (mk == null || userId == null || !access.canRestore) return null;
     // Refused before a byte is downloaded when the listing says it is
     // from a newer app.
-    final sv = b.schemaVersion, mine = schemaVersion;
-    if (sv != null && mine != null && sv > mine) {
+    final sv = b.schemaVersion;
+    if (sv != null && sv > schemaVersion) {
       error = kCloudNewerBackup;
       _notify();
       return null;
     }
-    File? zip;
+    CloudRestore? out;
     await _guard(() async {
       final dir = await _work();
       final enc = File(p.join(dir.path, '${b.id}.opcb'));
@@ -698,13 +769,28 @@ class CloudController extends ChangeNotifier {
             onProgress: (r, t) =>
                 _progress('Downloading', t == null || t == 0 ? null : r / t));
         _progress('Decrypting', null);
-        await crypto.decryptFile(src: enc, dest: plain, masterKey: mk);
-        zip = plain;
+        final meta = await crypto.decryptFile(
+            src: enc,
+            dest: plain,
+            masterKey: mk,
+            expectedUserId: userId,
+            expectedBackupId: b.id);
+        // The sealed schemaVersion is the one that counts.
+        if (meta.schemaVersion > schemaVersion) {
+          await discard(plain);
+          error = kCloudNewerBackup;
+          return;
+        }
+        final sealed = meta.createdAt;
+        final dateMismatch =
+            sealed.isBefore(b.createdAt.subtract(kCloudDateSlackBefore)) ||
+                sealed.isAfter(b.createdAt.add(kCloudDateSlackAfter));
+        out = CloudRestore(plain, meta, dateMismatch);
       } finally {
         if (await enc.exists()) await enc.delete();
       }
     });
-    return zip;
+    return out;
   }
 
   Future<void> discard(File f) async {

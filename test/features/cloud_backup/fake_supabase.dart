@@ -77,6 +77,10 @@ class FakeSupabase {
   /// Every begin-upload body, in order.
   final beginBodies = <Map<String, dynamic>>[];
 
+  /// When set, begin-upload answers with this id instead of the one the
+  /// app sent (a server that swaps backups).
+  String? Function(String sent)? ticketId;
+
   /// abort-upload calls, by upload id.
   final aborted = <String>[];
 
@@ -313,9 +317,14 @@ class FakeSupabase {
           final deviceId = b['device_id'];
           final rawName = b['device_name'];
           final name = rawName == null ? null : '$rawName'.trim();
+          final sentId = b['backup_id'];
+          final sv = b['schema_version'];
           if ((kind != 'auto' && kind != 'manual') ||
               deviceId is! String ||
               !_uuid.hasMatch(deviceId) ||
+              sentId is! String ||
+              !_uuid.hasMatch(sentId) ||
+              (sv != null && (sv is! int || sv < 1 || sv > 100000)) ||
               (name != null && (name.isEmpty || name.length > 60))) {
             return _err(400, 'bad_request', 'Bad request.');
           }
@@ -349,10 +358,15 @@ class FakeSupabase {
               'quota_bytes': quotaBytes,
             }, 413);
           }
+          // The app's own id: used once, ever (any session or backup).
+          if (_pending.containsKey(sentId) ||
+              _finished.contains(sentId) ||
+              aborted.contains(sentId) ||
+              backups.any((x) => x['id'] == sentId)) {
+            return _err(409, 'backup_id_taken', 'This backup_id is used.');
+          }
           uploadKinds.add(kind as String);
-          final id =
-              'b${backups.length + _pending.length + _finished.length + aborted.length + 1}0000000-0000-0000-0000-000000000000'
-                  .substring(0, 36);
+          final id = ticketId?.call(sentId) ?? sentId;
           final objectPath = '$kFakeUserId/$id.opcb';
           _pending[id] = objectPath;
           _pendingMeta[id] = {
@@ -360,6 +374,7 @@ class FakeSupabase {
             'kind': kind,
             'device_id': deviceId,
             'device_name': name,
+            'schema_version': sv,
           };
           return _json({
             'backup_id': id,
@@ -371,6 +386,7 @@ class FakeSupabase {
             'content_type': 'application/octet-stream',
             'device_id': deviceId,
             'device_name': name,
+            'schema_version': sv,
           });
         case 'finish-upload':
           final id = body()['backup_id'] as String;
@@ -389,8 +405,10 @@ class FakeSupabase {
             'tier': 'daily',
             'device_id': meta?['device_id'],
             'device_name': meta?['device_name'],
-            'created_at': DateTime.utc(2026, 11, 27, 10, backups.length)
-                .toIso8601String(),
+            // The server's clock, once the upload is done.
+            'created_at': now().toUtc().toIso8601String(),
+            if (meta?['schema_version'] != null)
+              'schema_version': meta!['schema_version'],
           };
           backups.add(row);
           return _json({'backup': row, 'pruned': []});
