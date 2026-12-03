@@ -390,7 +390,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           ],
           Text('Payment method', style: tt.titleMedium),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
             children: [
               _PaymentChip(
                 label: 'Cash',
@@ -398,7 +400,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                 selected: _paymentMethod == 'cash',
                 onTap: () => setState(() => _paymentMethod = 'cash'),
               ),
-              const SizedBox(width: 10),
               _PaymentChip(
                 label: 'Card',
                 icon: Icons.credit_card_rounded,
@@ -498,9 +499,10 @@ class _PaymentActionBar extends ConsumerWidget {
       color: cs.surface,
       child: Padding(
         padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 16),
-        child: SizedBox(
-          height: 56,
-          width: double.infinity,
+        // At least 56 high, taller when large text wraps the label.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+              minHeight: 56, minWidth: double.infinity),
           child: FilledButton(
             onPressed: (placing || cart.isEmpty) ? null : onConfirm,
             style: AppTheme.ctaButtonStyle(cs),
@@ -512,6 +514,7 @@ class _PaymentActionBar extends ConsumerWidget {
                   )
                 : Text(
                     'Confirm & Charge  ${fmt.format(paidWithTip(summary.total, tip))}',
+                    textAlign: TextAlign.center,
                   ),
           ),
         ),
