@@ -314,7 +314,8 @@ void main() {
             home: Scaffold(
                 body: SingleChildScrollView(
                     child: CloudBackupSection(
-                        restoreZip: (z) async => restored.add(z))))),
+                        restoreZip: (z, {origin, warning = false}) async =>
+                            restored.add(z))))),
       ));
       await pumpUntil(
           tester,

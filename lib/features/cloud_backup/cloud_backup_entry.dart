@@ -12,7 +12,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -166,8 +165,7 @@ class _HostState extends ConsumerState<_Host> {
 
 /// The "Cloud backup" section of Backup & Restore, or nothing.
 /// [restoreZip] is the app's own restore of a backup zip.
-Widget cloudBackupSection(
-    {required Future<void> Function(File zip) restoreZip}) {
+Widget cloudBackupSection({required CloudRestoreZip restoreZip}) {
   if (kCloudCodeCompiledOut || !cloudBackupAvailable) {
     return const SizedBox.shrink();
   }

@@ -302,7 +302,7 @@ void main() {
     test('hostile lengths read as a damaged file', () async {
       final enc = await _enc(c, mk, _data(500));
       final bd = ByteData.sublistView(enc);
-      final metaAt = 57 + 2 + 72;
+      const metaAt = 57 + 2 + 72;
       Uint8List withU16(int at, int v) =>
           Uint8List.fromList(enc)..buffer.asByteData().setUint16(at, v);
       Uint8List withU32(int at, int v) =>

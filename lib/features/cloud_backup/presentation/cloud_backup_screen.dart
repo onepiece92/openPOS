@@ -33,7 +33,9 @@ class CloudBackupScreen extends ConsumerWidget {
       body = const _TurnOn();
     } else {
       body = CloudBackupSection(
-          restoreZip: (zip) => confirmAndRestoreBackup(context, ref, zip));
+          restoreZip: (zip, {origin, warning = false}) =>
+              confirmAndRestoreBackup(context, ref, zip,
+                  origin: origin, warning: warning));
     }
     return Scaffold(
       drawer: const PosDrawer(),

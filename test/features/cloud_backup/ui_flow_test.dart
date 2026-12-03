@@ -40,6 +40,8 @@ void main() {
   late FakeAppleSignIn apple;
   late Uint8List zipBytes;
   final restored = <Uint8List>[];
+  // What each restore was told: the sealed origin line and the warning.
+  final origins = <(String?, bool)>[];
 
   setUp(() async {
     settings = await openTempSettingsBox();
@@ -51,6 +53,7 @@ void main() {
     final r = Random(5);
     zipBytes = Uint8List.fromList(List.generate(40000, (_) => r.nextInt(256)));
     restored.clear();
+    origins.clear();
     debugCloudBuildOverride = true;
     debugCloudPlatform = 'ios';
   });
@@ -89,7 +92,9 @@ void main() {
         theme: theme,
         home: Scaffold(
           body: ListView(children: [
-            cloudBackupSection(restoreZip: (zip) async {
+            cloudBackupSection(
+                restoreZip: (zip, {origin, warning = false}) async {
+              origins.add((origin, warning));
               restored.add(zip.readAsBytesSync());
             }),
           ]),
@@ -186,8 +191,8 @@ void main() {
   });
 
   testWidgets(
-      'a backup whose sealed date is not the listed one: asked again, '
-      'Cancel restores nothing', (tester) async {
+      'a backup whose sealed date is not the listed one: the final '
+      'confirmation warns with the sealed date and device', (tester) async {
     // Signed in and unlocked on a device that has backed up before.
     server.access = 'upload';
     final k = (await tester.runAsync(() =>
@@ -250,39 +255,25 @@ void main() {
     expect(first, contains(kCloudMissingBackups));
     await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
 
-    // Downloaded and decrypted: the sealed date is not the listed one.
-    final second = find.byKey(const ValueKey('cloud-date-mismatch-text'));
-    await waitFor(tester, second);
+    // Downloaded and decrypted: no second cloud dialog. The app's own
+    // restore confirmation is the final one, and it gets the sealed date
+    // and device with the warning (it then defaults to Cancel; see
+    // test/features/backup/restore_confirm_origin_test.dart).
+    await pumpUntil(tester, () => origins.isNotEmpty);
+    final (origin, warning) = origins.single;
     expect(
-        tester.widget<Text>(second).data,
+        origin,
         cloudDateMismatchText(
             sealed: sealed.toLocal(),
             sealedDevice: 'Back office',
             listed: listed.toLocal()));
-    expect(tester.widget<Text>(second).data,
-        allOf(contains('Back office'), endsWith('Restore it anyway?')));
-    // Cancel is the default (it has the focus).
     expect(
-        tester
-            .widget<TextButton>(
-                find.byKey(const ValueKey('cloud-date-mismatch-cancel')))
-            .autofocus,
-        isTrue);
-    await tap(tester, find.byKey(const ValueKey('cloud-date-mismatch-cancel')));
-    await pumpUntil(
-        tester, () => second.evaluate().isEmpty && work.listSync().isEmpty);
-    expect(restored, isEmpty, reason: 'Cancel restores nothing');
-    expect(work.listSync(), isEmpty, reason: 'the plain zip is deleted');
-
-    // Asked again and accepted: the app's own restore runs.
-    await tap(tester, row);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
-    await waitFor(tester, second);
-    await tap(
-        tester, find.byKey(const ValueKey('cloud-date-mismatch-restore')));
-    await pumpUntil(tester, () => restored.isNotEmpty);
+        origin,
+        allOf(startsWith('This backup was made on '), contains('Back office'),
+            endsWith('Restore it anyway?')));
+    expect(warning, isTrue);
     expect(restored.single, zipBytes);
+    await pumpUntil(tester, () => work.listSync().isEmpty);
   });
 
   testWidgets('the whole flow', (tester) async {
@@ -371,6 +362,12 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
     await pumpUntil(tester, () => restored.isNotEmpty);
     expect(restored.single, zipBytes);
+    // The final confirmation always shows the date and device sealed in
+    // the backup, even when they match the list.
+    final (origin, warning) = origins.single;
+    expect(origin, startsWith('This backup was made on '));
+    expect(origin, matches(RegExp(r'^This backup was made on .+ on .+\.$')));
+    expect(warning, isFalse);
 
     // A lapsed subscription: restore only.
     server.access = 'read';

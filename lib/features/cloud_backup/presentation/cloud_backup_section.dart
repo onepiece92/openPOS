@@ -21,6 +21,13 @@ import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 import 'package:pos_app/shared/widgets/app_dialog.dart';
 
+/// The app's own restore of a backup zip, with its confirmation. A cloud
+/// restore passes [origin], the sealed "made on … on …" line that replaces
+/// the zip's own date in that confirmation, and [warning] when the sealed
+/// date is not the listed one (then Cancel is the default).
+typedef CloudRestoreZip = Future<void> Function(File zip,
+    {String? origin, bool warning});
+
 // Plain, global wording.
 const kCloudSectionTitle = 'Cloud backup';
 const kCloudIntro = 'Keep an encrypted copy of your backups off this device. '
@@ -63,7 +70,7 @@ const kCloudTryAgain = 'Try again';
 /// backup is downloaded and decrypted first, then handed to it.
 class CloudBackupSection extends ConsumerWidget {
   const CloudBackupSection({super.key, required this.restoreZip});
-  final Future<void> Function(File zip) restoreZip;
+  final CloudRestoreZip restoreZip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -113,7 +120,7 @@ class CloudBackupSection extends ConsumerWidget {
 }
 
 List<Widget> _body(BuildContext context, CloudController c,
-    Future<void> Function(File zip) restoreZip, bool sample) {
+    CloudRestoreZip restoreZip, bool sample) {
   final tt = Theme.of(context).textTheme;
   final cs = Theme.of(context).colorScheme;
   Text muted(String s) =>
@@ -334,7 +341,7 @@ List<({String? id, String name, bool thisDevice, List<RemoteBackup> backups})>
 class _RestoreFirst extends StatelessWidget {
   const _RestoreFirst({required this.c, required this.restoreZip});
   final CloudController c;
-  final Future<void> Function(File zip) restoreZip;
+  final CloudRestoreZip restoreZip;
 
   Future<void> _anyway(BuildContext context) async {
     final ok = await showDialog<bool>(
@@ -452,8 +459,13 @@ class _RenameDialogState extends State<_RenameDialog> {
       );
 }
 
-/// The second restore question: the file's own (sealed) date is not the
-/// one the list showed.
+/// The final confirmation's first line: the date and device sealed inside
+/// the backup (the listing's are only the server's word).
+String cloudMadeOnText({required DateTime sealed, String? sealedDevice}) =>
+    'This backup was made on ${DateFormat.yMMMd().add_jm().format(sealed)} '
+    'on ${sealedDevice ?? 'an unnamed device'}.';
+
+/// The same when the sealed date is not the one the list showed.
 String cloudDateMismatchText(
         {required DateTime sealed,
         required String? sealedDevice,
@@ -463,12 +475,13 @@ String cloudDateMismatchText(
     '${DateFormat.yMMMd().add_jm().format(listed)} as shown in the list. '
     'Restore it anyway?';
 
-/// Restore one cloud backup: confirm (device, date, "from another
-/// device", as the list shows them), download and decrypt, ask again if
-/// the file's sealed date is not the listed one, then the app's own
-/// restore (whose dialog shows the backup's own date).
+/// Restore one cloud backup: confirm what the list says (device, date,
+/// "from another device"), download and decrypt, then the app's own
+/// restore. Its confirmation is the final one and shows the date and device
+/// sealed inside the backup, once; when they are not the listed ones it
+/// warns and defaults to Cancel.
 Future<void> restoreCloudBackup(BuildContext context, CloudController c,
-    RemoteBackup b, Future<void> Function(File zip) restoreZip) async {
+    RemoteBackup b, CloudRestoreZip restoreZip) async {
   final other = b.deviceId == null || b.deviceId != c.deviceId;
   final when = DateFormat.yMMMd().add_jm().format(b.createdAt);
   final ok = await showDialog<bool>(
@@ -498,43 +511,18 @@ Future<void> restoreCloudBackup(BuildContext context, CloudController c,
   if (ok != true) return;
   final got = await c.download(b);
   if (got == null) return;
+  final sealed = got.meta.createdAt.toLocal();
+  final device = got.meta.deviceName;
+  cloudRestoreFromCloud = true;
   try {
-    if (got.dateMismatch) {
-      if (!context.mounted) return;
-      final anyway = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AppDialog(
-          title: const Text('Not the date in the list'),
-          content: Text(
-            cloudDateMismatchText(
-                sealed: got.meta.createdAt.toLocal(),
-                sealedDevice: got.meta.deviceName,
-                listed: b.createdAt),
-            key: const ValueKey('cloud-date-mismatch-text'),
-          ),
-          actions: [
-            // Cancel is the default: it is the one that takes focus.
-            TextButton(
-                key: const ValueKey('cloud-date-mismatch-cancel'),
-                autofocus: true,
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
-            TextButton(
-                key: const ValueKey('cloud-date-mismatch-restore'),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Restore anyway')),
-          ],
-        ),
-      );
-      if (anyway != true) return;
-    }
-    cloudRestoreFromCloud = true;
-    try {
-      await restoreZip(got.zip);
-    } finally {
-      cloudRestoreFromCloud = false;
-    }
+    await restoreZip(got.zip,
+        origin: got.dateMismatch
+            ? cloudDateMismatchText(
+                sealed: sealed, sealedDevice: device, listed: b.createdAt)
+            : cloudMadeOnText(sealed: sealed, sealedDevice: device),
+        warning: got.dateMismatch);
   } finally {
+    cloudRestoreFromCloud = false;
     await c.discard(got.zip);
   }
 }
@@ -555,7 +543,7 @@ class _BackupRow extends StatelessWidget {
       {required this.c, required this.backup, required this.restoreZip});
   final CloudController c;
   final RemoteBackup backup;
-  final Future<void> Function(File zip) restoreZip;
+  final CloudRestoreZip restoreZip;
 
   Future<void> _delete(BuildContext context) async {
     final when = DateFormat.yMMMd().add_jm().format(backup.createdAt);

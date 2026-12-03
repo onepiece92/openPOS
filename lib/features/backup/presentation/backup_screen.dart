@@ -40,8 +40,15 @@ const kShowDeviceBackupsQuery = 'device';
 /// The app's one restore of a backup zip: reads its manifest, asks to
 /// confirm, then restores and restarts (AppRoot). Used by Restore from
 /// file, device backups and Cloud backup (after it decrypted a download).
+///
+/// [origin] (a cloud restore) replaces the zip's own date with what the
+/// caller vouches for, the date and device sealed in the encrypted backup,
+/// so they are shown once. [warning]: that origin is not what the user
+/// chose from (the cloud list showed another date); Cancel is then the
+/// default.
 Future<void> confirmAndRestoreBackup(
-    BuildContext context, WidgetRef ref, File zip) async {
+    BuildContext context, WidgetRef ref, File zip,
+    {String? origin, bool warning = false}) async {
   final SnapshotManifest manifest;
   try {
     manifest = await ref.read(snapshotCoordinatorProvider).inspect(zip);
@@ -58,14 +65,21 @@ Future<void> confirmAndRestoreBackup(
   final when = DateFormat.yMMMd().add_jm().format(manifest.createdAt);
   final size = _BackupScreenState._fmtBytes(await zip.length());
   if (!context.mounted) return;
+  final photos = manifest.photos.isEmpty
+      ? ''
+      : ', with ${manifest.photos.length} '
+          'receipt photo${manifest.photos.length == 1 ? '' : 's'}';
+  final head = origin == null
+      ? 'Backup from $when ($size)$photos.'
+      : '$origin\n\nSize: $size$photos.';
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AppDialog(
-      title: const Text('Restore this backup?'),
+      title:
+          Text(warning ? 'Not the date in the list' : 'Restore this backup?'),
       content: Text(
-        'Backup from $when ($size)'
-        '${manifest.photos.isEmpty ? '' : ', with ${manifest.photos.length} '
-            'receipt photo${manifest.photos.length == 1 ? '' : 's'}'}.\n\n'
+        key: const ValueKey('restore-confirm-text'),
+        '$head\n\n'
         '${manifest.photosIncluded ? '' : "This backup doesn't include "
             'receipt photos; the ones on this device are kept.\n\n'}'
         'This REPLACES all current data — products, orders, customers, '
@@ -74,10 +88,13 @@ Future<void> confirmAndRestoreBackup(
       ),
       actions: [
         TextButton(
+          key: const ValueKey('restore-confirm-cancel'),
+          autofocus: warning,
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Cancel'),
         ),
         FilledButton(
+          key: const ValueKey('restore-confirm-restore'),
           style: FilledButton.styleFrom(
             backgroundColor: Theme.of(context).colorScheme.error,
             foregroundColor: Theme.of(context).colorScheme.onError,
@@ -173,8 +190,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (picked != null && mounted) await _confirmAndRestore(picked);
   }
 
-  Future<void> _confirmAndRestore(File zip) =>
-      confirmAndRestoreBackup(context, ref, zip);
+  Future<void> _confirmAndRestore(File zip,
+          {String? origin, bool warning = false}) =>
+      confirmAndRestoreBackup(context, ref, zip,
+          origin: origin, warning: warning);
 
   static String _fmtBytes(int b) {
     if (b < 1024) return '$b B';

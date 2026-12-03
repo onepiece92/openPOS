@@ -77,7 +77,8 @@ void main() {
             child: child!),
         home: Scaffold(
             body: SingleChildScrollView(
-                child: CloudBackupSection(restoreZip: (z) async {}))),
+                child: CloudBackupSection(
+                    restoreZip: (z, {origin, warning = false}) async {}))),
       ),
     ));
     await pumpUntil(

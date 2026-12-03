@@ -691,7 +691,8 @@ void main() {
         child: MaterialApp(
             home: Scaffold(
                 body: SingleChildScrollView(
-                    child: CloudBackupSection(restoreZip: (_) async {})))),
+                    child: CloudBackupSection(
+                        restoreZip: (_, {origin, warning = false}) async {})))),
       ));
       final c = tester.container().read(cloudControllerProvider);
       await pumpUntil(tester, () => c.stage == CloudStage.ready);

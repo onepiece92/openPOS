@@ -240,7 +240,7 @@ void main() {
     });
 
     test(
-        'the sealed date outside listed - 24 h .. listed + 10 min: '
+        'the sealed date outside listed - 2 h .. listed + 10 min: '
         'dateMismatch', () async {
       final mk = await ready();
       final listed = DateTime.utc(2026, 11, 20, 10);
@@ -252,7 +252,7 @@ void main() {
         ),
         (
           'a0000001-0000-4000-8000-000000000002',
-          listed.subtract(const Duration(hours: 23, minutes: 59)),
+          listed.subtract(const Duration(hours: 1, minutes: 59)),
           false
         ),
         (
@@ -263,6 +263,11 @@ void main() {
         (
           'a0000001-0000-4000-8000-000000000004',
           listed.subtract(const Duration(days: 3)),
+          true
+        ),
+        (
+          'a0000001-0000-4000-8000-000000000006',
+          listed.subtract(const Duration(hours: 2, minutes: 1)),
           true
         ),
         (
@@ -283,6 +288,24 @@ void main() {
         expect(got.meta.deviceName, 'Back office');
         await h.controller.discard(got.zip);
       }
+    });
+
+    test(
+        'an older backup re-listed under its own id with a fresh date: '
+        'dateMismatch', () async {
+      final mk = await ready();
+      // The ids match and the backup is genuine, but it was made 20 hours
+      // before the date the server now lists for it.
+      final listed = DateTime.now().toUtc();
+      final sealed = listed.subtract(const Duration(hours: 20));
+      await serve(mk, id: idA, sealedAt: sealed, listedAt: listed);
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isFalse,
+          reason: 'no local history: only the date can show it');
+      final got = await h.controller.download(h.controller.backups.single);
+      expect(got!.dateMismatch, isTrue);
+      expect(got.meta.createdAt, sealed);
+      await h.controller.discard(got.zip);
     });
 
     test('begin-upload answering with another id: aborted, nothing stored',

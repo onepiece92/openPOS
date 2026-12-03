@@ -121,14 +121,15 @@ class CloudRestore {
   /// What the file itself says (sealed): authoritative over the listing.
   final BackupMeta meta;
 
-  /// The sealed date is not the listed one (outside listed − 24 h to
-  /// listed + 10 min): the user is asked again before restoring.
+  /// The sealed date is not the listed one (outside listed − 2 h to
+  /// listed + 10 min): the final confirmation warns and defaults to Cancel.
   final bool dateMismatch;
 }
 
-/// How far the sealed date may fall before the listed one (the device
-/// clock, a long upload) and after it (clock skew) and still match.
-const kCloudDateSlackBefore = Duration(hours: 24);
+/// How far the sealed date may fall before the listed one (a long upload,
+/// the device clock) and after it (clock skew) and still match. Narrow on
+/// purpose: an older backup re-listed with a fresh date must not fit.
+const kCloudDateSlackBefore = Duration(hours: 2);
 const kCloudDateSlackAfter = Duration(minutes: 10);
 
 /// The largest encrypted backup the server takes (250 MiB).
@@ -744,7 +745,8 @@ class CloudController extends ChangeNotifier {
   /// are the user's own. The file must be backup [b] of this account
   /// (checked before decrypting), its sealed schemaVersion must not be
   /// newer than this app's, and its sealed date is compared with the
-  /// listed one ([CloudRestore.dateMismatch]).
+  /// listed one ([CloudRestore.dateMismatch]). Whatever the listing says,
+  /// the final confirmation shows the sealed date and device.
   Future<CloudRestore?> download(RemoteBackup b) async {
     final mk = _mk;
     final userId = api.userId;
