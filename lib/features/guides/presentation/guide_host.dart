@@ -86,6 +86,10 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
 
   /// The line of the detour the dot is on (see [GuideDetour]), else null.
   String? _detourText;
+
+  /// The text field being typed into (local rect), so the docked line
+  /// keeps off it; null when no text field has focus.
+  Rect? _field;
   bool _worldQueued = false;
 
   /// Created only when motion is allowed and the dot is shown, and
@@ -199,14 +203,43 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
       }
     }
     if (step != null) _ctrl.targetVisible(rect != null, waiting: waiting);
-    if (rect != _target || hint != _hint || detourText != _detourText) {
+    final field = self is RenderBox ? _focusedField(self) : null;
+    if (rect != _target ||
+        hint != _hint ||
+        detourText != _detourText ||
+        field != _field) {
       setState(() {
         _target = rect;
         _hint = hint;
         _detourText = detourText;
+        _field = field;
       });
     }
     SchedulerBinding.instance.addPostFrameCallback(_onFrame);
+  }
+
+  /// The rect, in [self]'s coordinates, of the text field that has focus
+  /// (the whole TextField: label, box and helper), or null.
+  Rect? _focusedField(RenderBox self) {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null || !ctx.mounted) return null;
+    RenderBox? box;
+    var depth = 0;
+    ctx.visitAncestorElements((e) {
+      final w = e.widget;
+      if (w is EditableText || w is TextField) {
+        final r = e.renderObject;
+        if (r is RenderBox && r.attached && r.hasSize) box = r;
+        // The TextField is the outermost; stop there.
+        return w is! TextField;
+      }
+      // An EditableText sits a few levels above its focus node.
+      return ++depth < 12 || box != null && depth < 40;
+    });
+    final b = box;
+    if (b == null) return null;
+    final origin = self.localToGlobal(Offset.zero);
+    return (b.localToGlobal(Offset.zero) & b.size).shift(-origin);
   }
 
   /// Whether the router's top route is a page: no dialog or sheet over
@@ -303,7 +336,18 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
             ),
           ));
       } else {
-        children.add(_Docked(child: bubble));
+        final mq = MediaQuery.of(context);
+        children.add(Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _DockLayout(
+              top: mq.padding.top,
+              bottom: mq.size.height -
+                  math.max(mq.padding.bottom, mq.viewInsets.bottom),
+              field: _field,
+            ),
+            child: bubble,
+          ),
+        ));
       }
     }
     // The layer itself lets every tap through; only the line and its
@@ -385,6 +429,52 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   @override
   bool shouldRelayout(_BubbleLayout old) =>
       old.target != target || old.dot != dot || old.bottom != bottom;
+}
+
+/// The step's line when the dot is not shown: at the bottom, above the
+/// system inset and the keyboard; but never over the text field being
+/// typed into ([field]): then just above that field if there is room
+/// below the top of the safe area ([top]), else at the top of the safe
+/// area, else just below the field.
+class _DockLayout extends SingleChildLayoutDelegate {
+  _DockLayout({required this.top, required this.bottom, this.field});
+  final double top;
+  final double bottom;
+  final Rect? field;
+
+  static const _margin = 8.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+          maxWidth: math.min(360, constraints.maxWidth - 2 * _margin),
+          maxHeight: math.max(0, bottom - top - 2 * _margin));
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final h = child.height;
+    final left = (size.width - child.width) / 2;
+    final low = bottom - _margin - h;
+    final f = field;
+    bool clear(double y) => f == null || y + h <= f.top || y >= f.bottom;
+    double y;
+    if (clear(low)) {
+      y = low;
+    } else if (f!.top - _margin - h >= top + _margin) {
+      y = f.top - _margin - h;
+    } else if (clear(top + _margin)) {
+      y = top + _margin;
+    } else if (f.bottom + _margin + h <= bottom - _margin) {
+      y = f.bottom + _margin;
+    } else {
+      y = top + _margin;
+    }
+    return Offset(left, y);
+  }
+
+  @override
+  bool shouldRelayout(_DockLayout old) =>
+      old.top != top || old.bottom != bottom || old.field != field;
 }
 
 /// A child pinned to the bottom of the screen, above the system inset and

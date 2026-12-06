@@ -197,7 +197,10 @@ void main() {
       await app.settle(tester);
       // A look back up at the day's figures, keyboard still up: the Close
       // day button is now past the list's cache, so it is not built.
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 350));
+      // From the list's left edge: the guide's line may sit over its middle.
+      await tester.dragFrom(
+          Offset(6, tester.getCenter(find.byType(Scrollable).first).dy),
+          const Offset(0, 350));
       await app.settle(tester);
       if (dropped) {
         expect(
@@ -242,7 +245,10 @@ void main() {
         '390x844, 300 px keyboard, scrolled back to the top: still waiting',
         (tester) async {
       final c = await step2WithKeyboard(tester, kNormalScreen, 300);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+      // From the list's left edge: the guide's line may sit over its middle.
+      await tester.dragFrom(
+          Offset(6, tester.getCenter(find.byType(Scrollable).first).dy),
+          const Offset(0, 2000));
       await app.settle(tester);
       await expectStillWaiting(tester, c);
     });
