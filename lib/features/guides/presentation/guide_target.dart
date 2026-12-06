@@ -17,6 +17,19 @@ class GuideTarget extends StatefulWidget {
 }
 
 class _GuideTargetState extends State<GuideTarget> {
+  /// The route the control is on (null: not in a route).
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  /// On the top route: a control the user can reach by scrolling or by
+  /// closing the keyboard, not one on a screen under another.
+  bool get _onTopRoute => mounted && (_route?.isCurrent ?? true);
+
   @override
   void initState() {
     super.initState();
@@ -59,26 +72,67 @@ abstract final class GuideTargets {
   static int get mountedCount =>
       _byId.values.fold(0, (n, list) => n + list.length);
 
-  /// The global rect of the [id] control a user can tap right now, or
-  /// null. A target counts only when a tap at its centre would reach it:
-  /// that rules out a screen under another route or a dialog, an open
-  /// drawer over it, an offstage page, and a control scrolled or slid off
-  /// screen. Hit tests [root] only (the app under the guide overlay), so
-  /// the overlay's own line never hides its target.
-  static Rect? visibleRect(String id, {required RenderBox root}) {
+  /// Where the [id] control is for the user right now ([GuideTargetSeen]),
+  /// and its global rect when it is mounted.
+  ///
+  /// [GuideTargetSeen.shown]: a tap at its centre would reach it (that
+  /// rules out a screen under another route or a dialog, an open drawer
+  /// over it, an offstage page, and a control scrolled or slid off screen)
+  /// and the centre is above [visibleBottom] (the top of the keyboard).
+  /// Hit tests [root] only (the app under the guide overlay), so the
+  /// overlay's own line never hides its target.
+  ///
+  /// [GuideTargetSeen.waiting]: not shown, but on the top route: scrolled
+  /// off screen, or under the keyboard; the user gets to it by scrolling
+  /// or closing the keyboard.
+  ///
+  /// [GuideTargetSeen.absent]: not mounted, squeezed to nothing, or on a
+  /// screen under another.
+  static GuideTargetLook look(String id,
+      {required RenderBox root, double visibleBottom = double.infinity}) {
     final list = _byId[id];
-    if (list == null) return null;
+    if (list == null) return GuideTargetLook.absent;
+    GuideTargetLook? waiting;
     for (final s in list.reversed) {
       if (!s.mounted) continue;
       final box = s.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      // Squeezed to nothing: no scrolling brings it, so it counts as gone.
+      if (box.size.width < 1 || box.size.height < 1) continue;
       final rect = box.localToGlobal(Offset.zero) & box.size;
-      final result = BoxHitTestResult();
-      root.hitTest(result, position: root.globalToLocal(rect.center));
-      for (final entry in result.path) {
-        if (identical(entry.target, box)) return rect;
+      if (rect.center.dy <= visibleBottom) {
+        final result = BoxHitTestResult();
+        root.hitTest(result, position: root.globalToLocal(rect.center));
+        for (final entry in result.path) {
+          if (identical(entry.target, box)) {
+            return GuideTargetLook(GuideTargetSeen.shown, rect);
+          }
+        }
+      }
+      if (waiting == null && s._onTopRoute) {
+        waiting = GuideTargetLook(GuideTargetSeen.waiting, rect);
       }
     }
-    return null;
+    return waiting ?? GuideTargetLook.absent;
   }
+
+  /// The global rect of the [id] control when it is
+  /// [GuideTargetSeen.shown], else null.
+  static Rect? visibleRect(String id, {required RenderBox root}) {
+    final l = look(id, root: root);
+    return l.seen == GuideTargetSeen.shown ? l.rect : null;
+  }
+}
+
+/// How a guide target is for the user; see [GuideTargets.look].
+enum GuideTargetSeen { shown, waiting, absent }
+
+/// A target's [seen] state and its global [rect] (null when absent).
+@immutable
+class GuideTargetLook {
+  const GuideTargetLook(this.seen, this.rect);
+  final GuideTargetSeen seen;
+  final Rect? rect;
+
+  static const absent = GuideTargetLook(GuideTargetSeen.absent, null);
 }

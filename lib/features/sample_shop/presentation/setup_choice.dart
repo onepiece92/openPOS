@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/utils/percent.dart';
+import 'package:pos_app/features/cart/data/ticket_sequence.dart'
+    show heldOrdersBoxProvider;
 import 'package:pos_app/features/onboarding/data/country_repository.dart';
 import 'package:pos_app/features/onboarding/domain/country_default.dart';
 import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
@@ -94,9 +96,14 @@ class SampleCountryPicker extends ConsumerStatefulWidget {
     required this.onBack,
     required this.onLoaded,
     required this.onRefused,
+    this.offerGuide = false,
   });
 
   final String? preferred;
+
+  /// Setup itself (onboarding) opens it: the first guide is offered once
+  /// afterwards. Not from Settings or a guide.
+  final bool offerGuide;
   final VoidCallback onBack;
   final VoidCallback onLoaded;
 
@@ -149,6 +156,8 @@ class _SampleCountryPickerState extends ConsumerState<SampleCountryPicker> {
         box: ref.read(settingsBoxProvider),
         shop: shop,
         country: country,
+        heldOrders: ref.read(heldOrdersBoxProvider),
+        offerGuide: widget.offerGuide,
       );
     } on SampleShopRefused {
       if (!mounted) return;

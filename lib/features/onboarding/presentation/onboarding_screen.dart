@@ -19,7 +19,9 @@ import 'package:pos_app/features/onboarding/presentation/widgets/wizard_header.d
 import 'package:pos_app/features/onboarding/presentation/widgets/wizard_nav_bar.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart'
-    show hasShopData;
+    show hasHeldTickets, hasShopData;
+import 'package:pos_app/features/cart/data/ticket_sequence.dart'
+    show heldOrdersBoxProvider;
 import 'package:pos_app/features/sample_shop/data/sample_shop_data.dart';
 import 'package:pos_app/features/sample_shop/data/sample_shop_loader.dart'
     show finishSampleShopSetup;
@@ -52,14 +54,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _decide() async {
     var hasData = true;
+    var heldTickets = true;
     try {
       hasData = await hasShopData(ref.read(databaseProvider));
+      heldTickets = hasHeldTickets(ref.read(heldOrdersBoxProvider));
     } catch (_) {/* unreadable: the plain wizard, the safe side */}
     if (!mounted) return;
     final sample = ref.read(settingsProvider).sampleShop;
     if (sample != null && hasData && await _resumeSample(sample)) return;
     if (!mounted) return;
-    setState(() => _mode = hasData ? _SetupMode.wizard : _SetupMode.choose);
+    // A held ticket is data too: the sample shop is not offered over it.
+    setState(() => _mode =
+        hasData || heldTickets ? _SetupMode.wizard : _SetupMode.choose);
   }
 
   /// The sample shop's data is saved but setup is not: save it now.
@@ -75,6 +81,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         box: ref.read(settingsBoxProvider),
         shop: shop,
         country: country,
+        offerGuide: true,
       );
     } catch (_) {
       return false;
@@ -97,6 +104,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             onBack: () => setState(() => _mode = _SetupMode.choose),
             onRefused: () => setState(() => _mode = _SetupMode.wizard),
             onLoaded: () => context.go('/pos'),
+            offerGuide: true,
           ),
       };
 

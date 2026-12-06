@@ -75,12 +75,18 @@ class _GuideLayer extends ConsumerStatefulWidget {
 }
 
 class _GuideLayerState extends ConsumerState<_GuideLayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   Rect? _target;
+
+  /// Which way the step's control is while it waits off screen (or under
+  /// the keyboard): the line shows an arrow. Null: on screen, or gone.
+  AxisDirection? _hint;
   bool _worldQueued = false;
 
-  /// Created only when motion is allowed and the dot is shown; with
-  /// reduced motion there is never one.
+  /// Created only when motion is allowed and the dot is shown, and
+  /// disposed when the dot goes (so a new one is made when it comes back:
+  /// hence [TickerProviderStateMixin]); with reduced motion there is never
+  /// one.
   AnimationController? _pulse;
 
   GuideController get _ctrl => ref.read(guideControllerProvider.notifier);
@@ -133,23 +139,44 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     final state = ref.read(guideControllerProvider);
     final step = state.currentStep;
     Rect? rect;
+    AxisDirection? hint;
+    var waiting = false;
     final root = widget.appKey.currentContext?.findRenderObject();
     final self = context.findRenderObject();
     if (step != null && root is RenderBox && self is RenderBox) {
+      final origin = self.localToGlobal(Offset.zero);
+      final mq = MediaQuery.of(context);
+      // The top of the keyboard, in global coordinates.
+      final visibleBottom = origin.dy + mq.size.height - mq.viewInsets.bottom;
       // The last of the step's controls on screen (a sheet's row over the
-      // bar that opened it).
-      Rect? global;
+      // bar that opened it); else one the user can scroll to.
+      GuideTargetLook? waitingLook;
       for (final id in step.targets.reversed) {
-        global = GuideTargets.visibleRect(id, root: root);
-        if (global != null) break;
+        final look =
+            GuideTargets.look(id, root: root, visibleBottom: visibleBottom);
+        if (look.seen == GuideTargetSeen.shown) {
+          rect = look.rect!.shift(-origin);
+          break;
+        }
+        if (look.seen == GuideTargetSeen.waiting) waitingLook ??= look;
       }
-      if (global != null) {
-        final origin = self.localToGlobal(Offset.zero);
-        rect = global.shift(-origin);
+      if (rect == null && waitingLook != null) {
+        waiting = true;
+        final r = waitingLook.rect!;
+        if (r.center.dy > visibleBottom) {
+          hint = AxisDirection.down;
+        } else if (r.center.dy < origin.dy) {
+          hint = AxisDirection.up;
+        }
       }
     }
-    if (step != null) _ctrl.targetVisible(rect != null);
-    if (rect != _target) setState(() => _target = rect);
+    if (step != null) _ctrl.targetVisible(rect != null, waiting: waiting);
+    if (rect != _target || hint != _hint) {
+      setState(() {
+        _target = rect;
+        _hint = hint;
+      });
+    }
     SchedulerBinding.instance.addPostFrameCallback(_onFrame);
   }
 
@@ -211,9 +238,14 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
         readText: !showDot,
         semanticsLabel: label,
         onSkip: _ctrl.skip,
+        hint: showDot ? null : _hint,
       );
       if (showDot) {
-        final dot = _dotCentre(target, MediaQuery.sizeOf(context));
+        final mq = MediaQuery.of(context);
+        // The screen above the keyboard.
+        final screen =
+            Size(mq.size.width, mq.size.height - mq.viewInsets.bottom);
+        final dot = _dotCentre(target, screen);
         children
           ..add(Positioned(
             left: dot.dx - kGuideRingRadius,
@@ -230,7 +262,8 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
           ))
           ..add(Positioned.fill(
             child: CustomSingleChildLayout(
-              delegate: _BubbleLayout(target: target, dot: dot),
+              delegate: _BubbleLayout(
+                  target: target, dot: dot, bottom: screen.height),
               child: bubble,
             ),
           ));
@@ -259,11 +292,14 @@ Offset _dotCentre(Rect target, Size screen) {
 }
 
 /// Puts the line under the target (or over it when there is no room
-/// below), lined up with the dot and kept on screen.
+/// below), lined up with the dot and kept on screen, above [bottom] (the
+/// top of the keyboard).
 class _BubbleLayout extends SingleChildLayoutDelegate {
-  _BubbleLayout({required this.target, required this.dot});
+  _BubbleLayout(
+      {required this.target, required this.dot, required this.bottom});
   final Rect target;
   final Offset dot;
+  final double bottom;
 
   static const _gap = 8.0;
   static const _margin = 8.0;
@@ -276,12 +312,12 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(
           maxWidth: math.min(360, constraints.maxWidth - 2 * _margin),
-          maxHeight: constraints.maxHeight);
+          maxHeight: math.min(constraints.maxHeight, bottom));
 
   @override
   Offset getPositionForChild(Size size, Size child) {
     final h = child.height;
-    final maxTop = size.height - h - _margin;
+    final maxTop = math.min(size.height, bottom) - h - _margin;
     // Wholly below, or wholly above (clear of the dot's ring).
     final below = target.bottom + _gap;
     final above = math.min(target.top, dot.dy - kGuideRingRadius) - _gap - h;
@@ -310,10 +346,11 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_BubbleLayout old) =>
-      old.target != target || old.dot != dot;
+      old.target != target || old.dot != dot || old.bottom != bottom;
 }
 
-/// A child pinned to the bottom of the screen, above the system inset.
+/// A child pinned to the bottom of the screen, above the system inset and
+/// the keyboard.
 class _Docked extends StatelessWidget {
   const _Docked({required this.child});
   final Widget child;
@@ -322,7 +359,9 @@ class _Docked extends StatelessWidget {
   Widget build(BuildContext context) => Positioned(
         left: 8,
         right: 8,
-        bottom: 8 + MediaQuery.of(context).padding.bottom,
+        bottom: 8 +
+            math.max(MediaQuery.of(context).padding.bottom,
+                MediaQuery.of(context).viewInsets.bottom),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
@@ -400,11 +439,15 @@ class _GuideBubble extends StatelessWidget {
     required this.readText,
     required this.semanticsLabel,
     required this.onSkip,
+    this.hint,
   });
   final String text;
   final bool readText;
   final String semanticsLabel;
   final VoidCallback onSkip;
+
+  /// The step's control is that way, off screen: an arrow before the line.
+  final AxisDirection? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +470,26 @@ class _GuideBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(padding: const EdgeInsets.only(right: 10), child: line),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: hint == null
+                  ? line
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          hint == AxisDirection.up
+                              ? Icons.arrow_upward_rounded
+                              : Icons.arrow_downward_rounded,
+                          key: const ValueKey('guide-scroll-hint'),
+                          size: 20,
+                          color: AppTheme.brandOrange,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: line),
+                      ],
+                    ),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: Semantics(

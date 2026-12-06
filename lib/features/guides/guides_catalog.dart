@@ -231,5 +231,9 @@ final kGuides = [
   kCloseDayGuide,
 ];
 
-/// The guide offered once after setup.
-Guide get kFirstRunGuide => kFirstSaleGuide;
+/// The guide offered once after setup, by where the user is: the sample
+/// shop's user makes a practice sale; a real shop's user adds a product
+/// in their own shop (an offer to a real shop never leads into the sample
+/// shop).
+Guide firstRunGuideFor({required bool inSampleShop}) =>
+    inSampleShop ? kFirstSaleGuide : kAddProductGuide;

@@ -82,6 +82,7 @@ class GuideApp {
         shop: sampleShopFor('US')!,
         country:
             (await CountryRepository.load()).firstWhere((x) => x.code == 'US'),
+        heldOrders: Hive.box('held_orders'),
       );
       c.dispose();
     });

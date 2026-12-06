@@ -26,6 +26,8 @@ void main() {
     final c = ProviderContainer(
         overrides: [settingsBoxProvider.overrideWithValue(box)]);
     addTearDown(c.dispose);
+    // The overlay host keeps the (auto-dispose) controller in the app.
+    c.listen(guideControllerProvider, (_, __) {});
     return c;
   }
 
@@ -153,11 +155,19 @@ void main() {
     test('finishing setup marks it pending once, never over an answer',
         () async {
       final c = container();
-      await c.read(settingsProvider.notifier).setOnboardingComplete(true);
+      final n = c.read(settingsProvider.notifier);
+      await n.setOnboardingComplete(true, offerGuide: true);
       expect(box.get(kGuideOfferKey), kGuideOfferPending);
       await box.put(kGuideOfferKey, kGuideOfferAnswered);
-      await c.read(settingsProvider.notifier).setOnboardingComplete(true);
+      await n.setOnboardingComplete(true, offerGuide: true);
       expect(box.get(kGuideOfferKey), kGuideOfferAnswered);
+    });
+
+    test('completing setup any other way (the sample shop from Settings or '
+        'a guide) never marks it', () async {
+      final c = container();
+      await c.read(settingsProvider.notifier).setOnboardingComplete(true);
+      expect(box.get(kGuideOfferKey), isNull);
     });
   });
 

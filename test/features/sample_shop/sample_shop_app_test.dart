@@ -70,6 +70,7 @@ void main() {
         shop: sampleShopFor('ZW')!,
         country: (await CountryRepository.load())
             .firstWhere((x) => x.code == 'ZW'),
+        heldOrders: Hive.box<dynamic>('held_orders'),
       );
       c.dispose();
       await db.close();

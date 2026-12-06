@@ -215,8 +215,11 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextField, 'Counted cash'), '10');
       await app.settle(tester);
-      await tester.ensureVisible(guideTarget(kTargetCloseDay).last);
+      // Scrolled to the way a user would (the guide waits meanwhile).
+      await tester.dragUntilVisible(guideTarget(kTargetCloseDay),
+          find.byType(Scrollable).first, const Offset(0, -120));
       await app.settle(tester);
+      expectDotOn(tester, kTargetCloseDay);
       await tester.tap(guideTarget(kTargetCloseDay).last);
       await app.settle(tester, 20);
       // The confirm dialog: the dot is on its button.

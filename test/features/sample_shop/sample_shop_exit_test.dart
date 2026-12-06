@@ -60,6 +60,7 @@ void main() {
       box: settings,
       shop: sampleShopFor(code)!,
       country: (await CountryRepository.load()).firstWhere((x) => x.code == code),
+      heldOrders: held,
     );
     // A shop on this version: What's new already handled.
     expect(settings.get(kWhatsNewSeenKey), kAppVersion);

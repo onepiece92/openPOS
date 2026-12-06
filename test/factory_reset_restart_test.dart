@@ -123,7 +123,9 @@ void main() {
     final disclosure = find.byKey(const ValueKey('usage-disclosure'));
     expect(disclosure, findsNothing);
     await tester.runAsync(
-        () => c.read(settingsProvider.notifier).setOnboardingComplete(true));
+        () => c
+            .read(settingsProvider.notifier)
+            .setOnboardingComplete(true, offerGuide: true));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }

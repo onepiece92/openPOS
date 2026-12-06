@@ -24,12 +24,17 @@ const kGuideNeedsSampleBody =
     'never opens over it. The steps are also written out in Help > Learn.';
 const kGuideOk = 'OK';
 
-/// The one-time offer after setup.
+/// The one-time offer after setup: [kGuideOfferBody] in the sample shop
+/// (Make your first sale), [kGuideOfferBodyRealShop] in a real shop (Add a
+/// product); see [firstRunGuideFor].
 const kGuideOfferTitle = 'Learn by doing?';
 const kGuideOfferBody =
     'Follow the orange dot to make your first sale. It takes about a '
     'minute, in the sample shop, so practice sales stay out of your real '
     'sales.';
+const kGuideOfferBodyRealShop =
+    'Follow the orange dot to add your first product. It takes about a '
+    'minute.';
 const kGuideOfferWhere = 'Guides are always in Help > Learn.';
 const kGuideOfferNo = 'Not now';
 const kGuideOfferYes = 'Show me';
@@ -105,23 +110,30 @@ Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
     // What's new decides in the same post-frame callback; let it.
     await SchedulerBinding.instance.endOfFrame;
     await _until(whatsNewShowing);
-    if (!context.mounted || !guideOfferDue(ref)) {
+    // Never over a running guide: it stays due for the next time.
+    if (!context.mounted ||
+        !guideOfferDue(ref) ||
+        ref.read(guideControllerProvider).running) {
       guideOfferShowing.value = false;
       return;
     }
     final store = ref.read(guideStoreProvider);
+    final guide =
+        firstRunGuideFor(inSampleShop: ref.read(sampleShopProvider) != null);
+    final body =
+        guide.sampleShopOnly ? kGuideOfferBody : kGuideOfferBodyRealShop;
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => _ClearsOfferFlag(
           child: AppDialog(
         title: const Text(kGuideOfferTitle),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(kGuideOfferBody),
-            SizedBox(height: 12),
-            Text(kGuideOfferWhere),
+            Text(body),
+            const SizedBox(height: 12),
+            const Text(kGuideOfferWhere),
           ],
         ),
         actions: [
@@ -141,7 +153,7 @@ Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
     await store.answerOffer();
     guideOfferShowing.value = false;
     if (yes == true && context.mounted) {
-      await startGuide(context, ref, kFirstRunGuide);
+      await startGuide(context, ref, guide);
     }
   } catch (e) {
     guideOfferShowing.value = false;

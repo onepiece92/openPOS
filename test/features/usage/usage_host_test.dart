@@ -277,7 +277,9 @@ void main() {
       final c = await pump(tester, onboarded: false);
       expect(find.text(kUsageDisclosureText), findsNothing);
       expect(usageBox.get(kUsageDisclosureShownKey), isNull);
-      await c.read(settingsProvider.notifier).setOnboardingComplete(true);
+      await c
+          .read(settingsProvider.notifier)
+          .setOnboardingComplete(true, offerGuide: true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 800));
       // Setup just finished: the guide offer (on the sales screen) is due

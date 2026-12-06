@@ -10,7 +10,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/services/audit_service.dart';
 import 'package:pos_app/core/utils/percent.dart' show formatPercentNumber;
 import 'package:pos_app/features/backup/data/snapshot_providers.dart'
-    show hasShopData;
+    show hasHeldTickets, hasShopData;
 import 'package:pos_app/features/cart/data/place_order.dart';
 import 'package:pos_app/features/cart/domain/cart_calculator.dart';
 import 'package:pos_app/features/cart/domain/cart_item.dart';
@@ -109,8 +109,8 @@ double _tendered(double total) {
 /// shop, never a mix):
 /// 1. the sample flag ([kSampleShopKey]) is written and flushed — data on
 ///    disk is never sample data without it;
-/// 2. ONE database transaction re-checks that the shop is empty
-///    ([SampleShopRefused] otherwise) and writes the tax rate, categories,
+/// 2. ONE database transaction re-checks that the shop is empty, no held
+///    ticket included ([SampleShopRefused] otherwise), and writes the tax rate, categories,
 ///    products, customers and the sample sales — each through the real
 ///    [placeOrder] (stock, tax lines, invoice numbers), one of them voided
 ///    and one refunded through the real void and refund;
@@ -127,6 +127,8 @@ Future<void> loadSampleShop({
   required Box<dynamic> box,
   required SampleShopData shop,
   required CountryDefault country,
+  required Box<dynamic> heldOrders,
+  bool offerGuide = false,
   DateTime? now,
   SampleOrderHook? afterOrder,
 }) async {
@@ -137,13 +139,20 @@ Future<void> loadSampleShop({
   await settings.setSampleShop(shop.code);
   try {
     await db.transaction(() => _seed(db, shop, country,
-        now: now ?? DateTime.now(), afterOrder: afterOrder));
+        heldOrders: heldOrders,
+        now: now ?? DateTime.now(),
+        afterOrder: afterOrder));
   } catch (_) {
     await settings.setSampleShop(null);
     rethrow;
   }
   await finishSampleShopSetup(
-      db: db, settings: settings, box: box, shop: shop, country: country);
+      db: db,
+      settings: settings,
+      box: box,
+      shop: shop,
+      country: country,
+      offerGuide: offerGuide);
 }
 
 /// The tax name and rate (percent) the sample shop of [shop] uses.
@@ -165,10 +174,13 @@ Future<void> _seed(
   AppDatabase db,
   SampleShopData shop,
   CountryDefault country, {
+  required Box<dynamic> heldOrders,
   required DateTime now,
   SampleOrderHook? afterOrder,
 }) async {
-  if (await hasShopData(db)) throw const SampleShopRefused();
+  if (hasHeldTickets(heldOrders) || await hasShopData(db)) {
+    throw const SampleShopRefused();
+  }
   final audit = AuditService(db);
 
   // ── Tax: the country's (or the sample's own) rate, exclusive, as setup
@@ -331,6 +343,7 @@ Future<void> finishSampleShopSetup({
   required Box<dynamic> box,
   required SampleShopData shop,
   required CountryDefault country,
+  bool offerGuide = false,
 }) async {
   // The shop's rate was created first; the products' own rates are no
   // default.
@@ -345,5 +358,5 @@ Future<void> finishSampleShopSetup({
   await settings.setFeatures({Feature.taxes: taxId != null});
   await settings.markFeaturesIntroFresh();
   if (box.containsKey(kSampleShopExitKey)) await box.delete(kSampleShopExitKey);
-  await settings.setOnboardingComplete(true);
+  await settings.setOnboardingComplete(true, offerGuide: offerGuide);
 }

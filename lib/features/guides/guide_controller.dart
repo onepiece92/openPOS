@@ -7,7 +7,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/guides/guide.dart';
 
-/// Shown when a step's control stays off screen ([kGuideTargetGrace]).
+/// Shown when a step's control stays gone ([kGuideTargetGrace]).
 const kGuideStoppedMissing =
     "Guide stopped: its next step isn't on this screen. Start it again in "
     'Help > Learn.';
@@ -23,9 +23,10 @@ String guideStoppedFeatureOff(Feature f) =>
 /// Under a guide in Help > Learn while its Features switch is off.
 String guideNeedsLine(Feature f) => 'Needs ${f.label}: turn it on in Features.';
 
-/// How long a step's control may be missing (another screen, a dialog on
-/// top, a switched-off feature) before the guide stops. The dot is hidden
-/// meanwhile.
+/// How long a step's control may be gone (another screen, a dialog on top,
+/// a switched-off feature) before the guide stops. The dot is hidden
+/// meanwhile. A control that is only scrolled off screen or under the
+/// keyboard is waited for, with no time limit.
 const kGuideTargetGrace = Duration(seconds: 6);
 
 /// How long the closing line (the tick, or why it stopped) stays.
@@ -97,16 +98,17 @@ class GuideStore {
 final guideStoreProvider =
     Provider<GuideStore>((ref) => GuideStore(ref.watch(settingsBoxProvider)));
 
-/// The one running guide and its step. Built only when something asks for
-/// it, and nothing does while Guides is switched off.
+/// The one running guide and its step. Lives only while Guides is on (the
+/// overlay host keeps it; see [guideControllerProvider]).
 ///
 /// Rules it keeps, whatever the UI does:
 /// * a [Guide.sampleShopOnly] guide never starts, and never goes on, in a
 ///   real shop;
 /// * switching Guides off ends a guide at once, silently;
-/// * a step whose control stays missing for [kGuideTargetGrace] ends the
-///   guide with [kGuideStoppedMissing].
-class GuideController extends Notifier<GuideState> {
+/// * a step whose control stays gone for [kGuideTargetGrace] ends the
+///   guide with [kGuideStoppedMissing] (one only scrolled off screen or
+///   under the keyboard is waited for).
+class GuideController extends AutoDisposeNotifier<GuideState> {
   Timer? _missing;
   Timer? _outcomeTimer;
   GuideWorld? _world;
@@ -186,10 +188,12 @@ class GuideController extends Notifier<GuideState> {
     }
   }
 
-  /// Whether the current step's control is on screen now.
-  void targetVisible(bool shown) {
+  /// Whether the current step's control is on screen now. [waiting]: it
+  /// is not, but it is on the top screen (scrolled off, or under the
+  /// keyboard), so the user can get to it: no stop timer.
+  void targetVisible(bool shown, {bool waiting = false}) {
     if (state.guide == null) return;
-    if (shown) {
+    if (shown || waiting) {
       _missing?.cancel();
       _missing = null;
     } else {
@@ -245,5 +249,9 @@ class GuideController extends Notifier<GuideState> {
   }
 }
 
+/// Auto-dispose: kept alive by the guide overlay host, which watches it
+/// only while Guides is on. Switched off, the controller and its listeners
+/// are gone.
 final guideControllerProvider =
-    NotifierProvider<GuideController, GuideState>(GuideController.new);
+    NotifierProvider.autoDispose<GuideController, GuideState>(
+        GuideController.new);

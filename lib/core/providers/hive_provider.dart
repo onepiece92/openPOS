@@ -397,7 +397,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 
   // Onboarding / theme
-  Future<void> setOnboardingComplete(bool v) async {
+
+  /// [offerGuide]: setup itself just finished (the onboarding screens), so
+  /// the first guide is offered once. Never on an upgrade, nor when the
+  /// sample shop is opened later from Settings or from a guide.
+  Future<void> setOnboardingComplete(bool v, {bool offerGuide = false}) async {
     // First, and flushed before the state flips (the router reacts to the
     // state): a shop set up on this version has nothing "new" to be told,
     // and the What's new check treats a missing value as an upgrade.
@@ -405,7 +409,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       await _box.put(kWhatsNewSeenKey, kAppVersion);
     }
     // The first guide is offered once, after setup (never on an upgrade).
-    if (v && _box.get(kGuideOfferKey) == null) {
+    if (v && offerGuide && _box.get(kGuideOfferKey) == null) {
       await _box.put(kGuideOfferKey, kGuideOfferPending);
     }
     await _write(

@@ -26,7 +26,7 @@ void main() {
   late ProviderContainer c;
 
   setUp(() async {
-    box = await openTempSettingsBox();
+    box = await openTempSettingsBox(more: ['held_orders']);
     db = openInMemoryDatabase();
     addTearDown(db.close);
   });
@@ -67,6 +67,14 @@ void main() {
   testWidgets('a shop with data is not offered the sample shop',
       (tester) async {
     await tester.runAsync(() => seedProduct(db, sku: 'MINE'));
+    await pump(tester);
+    expect(find.text(kTrySampleShop), findsNothing);
+    expect(find.text('What kind of business?'), findsOneWidget);
+  });
+
+  testWidgets('a held ticket alone: not offered the sample shop either',
+      (tester) async {
+    await Hive.box<dynamic>('held_orders').put('t1', {'id': 't1'});
     await pump(tester);
     expect(find.text(kTrySampleShop), findsNothing);
     expect(find.text('What kind of business?'), findsOneWidget);

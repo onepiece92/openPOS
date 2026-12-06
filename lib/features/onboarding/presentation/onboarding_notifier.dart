@@ -172,7 +172,7 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
 
     await _saveFeatures();
     await _clearSampleLeftovers();
-    await settings.setOnboardingComplete(true);
+    await settings.setOnboardingComplete(true, offerGuide: true);
     state = state.copyWith(saving: false);
   }
 
@@ -183,7 +183,9 @@ class OnboardingNotifier extends Notifier<OnboardingState> {
     await _saveProfile(all: false);
     await _saveFeatures();
     await _clearSampleLeftovers();
-    await ref.read(settingsProvider.notifier).setOnboardingComplete(true);
+    await ref
+        .read(settingsProvider.notifier)
+        .setOnboardingComplete(true, offerGuide: true);
     state = state.copyWith(saving: false);
   }
 }

@@ -8,6 +8,8 @@ import 'package:pos_app/core/database/product_taxes_live.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
+import 'package:pos_app/features/cart/data/ticket_sequence.dart'
+    show kTicketSeqKey;
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart'
     show cloudShopIsEmptyProvider;
 import 'package:pos_app/features/onboarding/data/country_repository.dart';
@@ -52,6 +54,7 @@ void main() {
         box: box,
         shop: sampleShopFor(code)!,
         country: country(code),
+        heldOrders: Hive.box<dynamic>('held_orders'),
         now: now,
         afterOrder: afterOrder,
       );
@@ -285,6 +288,21 @@ void main() {
     expect(await db.select(db.products).get(), hasLength(1));
     expect(await db.select(db.orders).get(), isEmpty);
     expect(c.read(settingsProvider).onboardingComplete, isFalse);
+  });
+
+  test('refused when only a held ticket exists: the loader itself checks',
+      () async {
+    await Hive.box<dynamic>('held_orders').put('t1', {'id': 't1'});
+    await expectLater(load('US'), throwsA(isA<SampleShopRefused>()));
+    expect(box.containsKey(kSampleShopKey), isFalse);
+    expect(await db.select(db.products).get(), isEmpty);
+    expect(c.read(settingsProvider).onboardingComplete, isFalse);
+  });
+
+  test('a ticket counter alone is no held ticket', () async {
+    await Hive.box<dynamic>('held_orders').put(kTicketSeqKey, 4);
+    await load('US');
+    expect(box.get(kSampleShopKey), 'US');
   });
 
   test('refused when only a tax rate exists (anything hasShopData sees)',
