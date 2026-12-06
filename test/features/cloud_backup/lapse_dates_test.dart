@@ -37,7 +37,7 @@ void main() {
   const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
   const noDate = 'Your subscription has ended. You can still restore your '
       'cloud backups for a while, but not add new ones.';
-  const noneLeft = 'No cloud backups remain in this account. After a '
+  const noneLeft = 'There are no cloud backups in this account. After a '
       'subscription ends you can restore for 45 days; after that cloud '
       'backups may be deleted.';
   const someLeft = 'Restore access has ended. These cloud backups may now '
@@ -272,7 +272,8 @@ void main() {
       await waitFor(tester, monthly);
       expect(lapsedNote, findsNothing);
       expect(find.textContaining('deleted'), findsNothing);
-      expect(find.textContaining('cloud backups remain'), findsNothing);
+      expect(find.textContaining('no cloud backups in this account'),
+          findsNothing);
       expect(find.textContaining('Restore access'), findsNothing);
     });
 

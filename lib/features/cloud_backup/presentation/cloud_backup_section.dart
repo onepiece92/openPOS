@@ -61,7 +61,8 @@ String cloudReadOnlyUntilLine(DateTime until) =>
 
 /// No access left, on an account that has had a subscription, when the
 /// server lists no backups: only then is "none remain" said.
-const kCloudLapsedNoneLeft = 'No cloud backups remain in this account. After '
+const kCloudLapsedNoneLeft =
+    'There are no cloud backups in this account. After '
     'a subscription ends you can restore for $kCloudRestoreOnlyDays days; '
     'after that cloud backups may be deleted.';
 
