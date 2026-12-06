@@ -139,8 +139,12 @@ void main() {
       // The guides come first (every feature is on here) and fit too.
       expect(find.text(kFirstSaleTitle), findsOneWidget);
       expect(clippedText(tester), isEmpty);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
-      await tester.pumpAndSettle();
+      for (var i = 0;
+          i < 10 && find.textContaining('min read').evaluate().isEmpty;
+          i++) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
       expect(find.textContaining('min read'), findsWidgets);
       expect(errors, isEmpty);
       expect(clippedText(tester), isEmpty);
