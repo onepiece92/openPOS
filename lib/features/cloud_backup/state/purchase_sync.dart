@@ -7,6 +7,11 @@ import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
+/// Restore purchases found no Cloud backup subscription on the device's
+/// Apple Account.
+const kCloudNoSubscriptionFound =
+    'No active subscription found for this Apple Account.';
+
 /// The outcome of one verify-purchase call: null message = verified.
 typedef VerifyResult = ({bool ok, String? message});
 
@@ -44,6 +49,12 @@ class CloudPurchaseSync {
   /// Every verify-purchase outcome (the controller refreshes on success).
   Stream<VerifyResult> get results => _results.stream;
 
+  final _notBought = StreamController<void>.broadcast();
+
+  /// The store ended a purchase without one and without an error (the
+  /// user cancelled, or it waits for approval): nothing was verified.
+  Stream<void> get notBought => _notBought.stream;
+
   /// The store, made on first use.
   BillingService get billing {
     final b = _billing ??= billingFactory();
@@ -80,13 +91,26 @@ class CloudPurchaseSync {
     }
   }
 
-  /// Restore purchases: asks the store again and sends what it has.
+  /// Restore purchases: asks the store again and sends what it has. When
+  /// the store has no Cloud backup subscription for this Apple Account,
+  /// says so ([kCloudNoSubscriptionFound]) on [results].
   Future<void> restore() async {
     await billing.restorePurchases();
-    await sendLatest();
+    final PurchaseEvent? e;
+    try {
+      e = await billing.latestEntitlement();
+    } catch (x) {
+      debugPrint('Cloud backup: entitlement check failed (${x.runtimeType})');
+      return _results.add((ok: false, message: null));
+    }
+    if (e == null) {
+      return _results.add((ok: false, message: kCloudNoSubscriptionFound));
+    }
+    await verify(e);
   }
 
   Future<void> _onUpdate(PurchaseEvent e) async {
+    if (e.notBought) return _notBought.add(null);
     if (e.error != null) {
       return _results.add((ok: false, message: e.error));
     }
@@ -122,5 +146,6 @@ class CloudPurchaseSync {
     _updates?.cancel();
     _billing?.dispose();
     _results.close();
+    _notBought.close();
   }
 }

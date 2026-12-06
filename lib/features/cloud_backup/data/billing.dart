@@ -108,7 +108,10 @@ class StoreKitBilling implements BillingService {
               error: p.error?.message ?? 'The purchase did not go through.'));
         case PurchaseStatus.pending:
         case PurchaseStatus.canceled:
-          break;
+          // No purchase and no error: the plan buttons come back.
+          if (CloudConfig.productIds.contains(p.productID)) {
+            _out.add(PurchaseEvent(p.productID, '', notBought: true));
+          }
       }
       if (p.pendingCompletePurchase) await _iap.completePurchase(p);
     }

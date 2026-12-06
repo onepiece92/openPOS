@@ -203,10 +203,16 @@ class Plan {
 /// A finished (or failed) store purchase. [receipt] is the StoreKit 2
 /// signed transaction (JWS) the server verifies.
 class PurchaseEvent {
-  PurchaseEvent(this.productId, this.receipt, {this.error, this.renewal});
+  PurchaseEvent(this.productId, this.receipt,
+      {this.error, this.renewal, this.notBought = false});
   final String productId;
   final String receipt;
   final String? error;
+
+  /// The store ended the purchase without one and without an error: the
+  /// user cancelled, or it waits for someone's approval (Ask to Buy).
+  /// Nothing to verify and nothing to say; the plan buttons come back.
+  final bool notBought;
 
   /// The subscription's signed renewal info (JWS), when the store gives
   /// it; sent as the optional `renewal` field.

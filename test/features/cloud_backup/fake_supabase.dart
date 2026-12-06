@@ -55,6 +55,9 @@ class FakeSupabase {
   List<Map<String, Object?>> entitlements = [];
   Object? readOnlyUntil;
 
+  /// verify-purchase answers this error (status, code, message).
+  (int, String, String)? verifyFails;
+
   /// list-backups (the listing, not a download) answers 500.
   bool failListBackups = false;
   final backups = <Map<String, dynamic>>[];
@@ -499,6 +502,9 @@ class FakeSupabase {
           verifyPurchases++;
           final b = body();
           verifyBodies.add(b);
+          if (verifyFails case (final status, final code, final message)?) {
+            return _err(status, code, message);
+          }
           if (b['platform'] != 'apple' ||
               (b['receipt'] as String).split('.').length != 3) {
             return _err(400, 'unsupported_receipt',
@@ -600,15 +606,29 @@ class FakeBilling implements BillingService {
     ];
   }
 
+  /// The store's purchase sheet stays open until this completes (null:
+  /// it closes at once).
+  Completer<void>? sheet;
+
+  /// Whether a closed sheet reports a purchase (false: the test emits
+  /// what the store says, or nothing).
+  bool buys = true;
+
   @override
   Future<void> buy(Plan p, {required String userId}) async {
     bought.add((p.productId, userId));
-    _out.add(PurchaseEvent(p.productId, 'header.payload.signature'));
+    await sheet?.future;
+    if (buys) _out.add(PurchaseEvent(p.productId, 'header.payload.signature'));
   }
+
+  /// The Apple Account has no Cloud backup subscription: a restore
+  /// reports nothing.
+  bool restoresNothing = false;
 
   @override
   Future<void> restorePurchases() async {
     restores++;
+    if (restoresNothing) return;
     _out.add(PurchaseEvent(
         CloudConfig.monthlyProductId, 'header.payload.signature'));
   }

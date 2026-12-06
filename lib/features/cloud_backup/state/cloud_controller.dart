@@ -71,6 +71,11 @@ const kCloudDeleteNotConfirmed =
 const kCloudOtherAppleId =
     'Use the Apple ID you signed in with to delete this account.';
 
+/// How long the plan buttons stay off after the store's purchase sheet
+/// has closed without the store saying how it ended. A purchase, a
+/// failure, a cancel or a pending one all end the wait at once.
+const kCloudPurchaseSettle = Duration(seconds: 20);
+
 /// "Back up now" while the sample shop is loaded: practice data is never
 /// uploaded.
 const kCloudSampleShop =
@@ -200,6 +205,7 @@ class CloudController extends ChangeNotifier {
   })  : isSampleShop = isSampleShop ?? _never,
         uploadState = uploadState ?? CloudUploadState() {
     _syncSub = sync.results.listen(_onVerified);
+    _notBoughtSub = sync.notBought.listen((_) => _purchaseEnded());
   }
 
   final SupabaseLite api;
@@ -290,7 +296,14 @@ class CloudController extends ChangeNotifier {
   /// far.
   String? progress;
   double? fraction;
-  bool get busy => progress != null || signingIn;
+  bool get busy => progress != null || signingIn || purchasing;
+
+  /// A purchase is open: from the tap on a plan until the store or the
+  /// server says how it ended (bought and verified, failed, cancelled, or
+  /// waiting for approval). The plan buttons are off meanwhile, so a
+  /// second tap cannot start a second purchase.
+  bool purchasing = false;
+  Timer? _settle;
 
   /// Sign in with Apple is under way (the sheet, then the server).
   bool signingIn = false;
@@ -299,6 +312,7 @@ class CloudController extends ChangeNotifier {
   bool accountDeleted = false;
 
   late final StreamSubscription<VerifyResult> _syncSub;
+  late final StreamSubscription<void> _notBoughtSub;
   bool _disposed = false;
 
   String? get email => api.email;
@@ -453,8 +467,31 @@ class CloudController extends ChangeNotifier {
 
   Future<void> buy(Plan plan) async {
     final uid = api.userId;
-    if (uid == null) return;
-    await _guard(() => sync.billing.buy(plan, userId: uid));
+    if (uid == null || busy) return;
+    purchasing = true;
+    _notify();
+    var sheetClosed = false;
+    await _guard(() async {
+      await sync.billing.buy(plan, userId: uid);
+      sheetClosed = true;
+    });
+    // The store could not start it: [error] says so.
+    if (!sheetClosed) return _purchaseEnded();
+    // The sheet has closed. How it ended comes from the store (a purchase
+    // to verify, an error, a cancel, a pending one); if the store says
+    // nothing, the buttons come back after [kCloudPurchaseSettle].
+    if (purchasing && !_disposed) {
+      _settle?.cancel();
+      _settle = Timer(kCloudPurchaseSettle, _purchaseEnded);
+    }
+  }
+
+  void _purchaseEnded() {
+    _settle?.cancel();
+    _settle = null;
+    if (!purchasing) return;
+    purchasing = false;
+    _notify();
   }
 
   Future<void> restorePurchases() => _guard(sync.restore);
@@ -462,6 +499,7 @@ class CloudController extends ChangeNotifier {
   /// A verify-purchase outcome (a purchase, a renewal, a restore or the
   /// app-start check).
   Future<void> _onVerified(VerifyResult r) async {
+    _purchaseEnded();
     if (r.ok) {
       if (stage != CloudStage.signedOut) {
         await refresh();
@@ -884,7 +922,9 @@ class CloudController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settle?.cancel();
     _syncSub.cancel();
+    _notBoughtSub.cancel();
     super.dispose();
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -216,6 +217,166 @@ void main() {
     expect(restoreA, findsOneWidget);
     expect(monthly, findsOneWidget);
     expect(restorePurchases, findsOneWidget);
+  });
+
+  for (final (name, fails, shown) in [
+    (
+      'the server is down',
+      (500, 'db_error', 'Try again.'),
+      kCloudPurchaseUnconfirmed
+    ),
+    (
+      'the subscription belongs to another account',
+      (
+        409,
+        'linked_elsewhere',
+        'This subscription is linked to another account.'
+      ),
+      'This subscription is linked to another account.'
+    ),
+  ]) {
+    testWidgets(
+        'read (lapsed): verify-purchase fails ($name): the message, still '
+        'restore only, and the plans can be tapped again', (tester) async {
+      await account('read');
+      server.verifyFails = fails;
+      await pump(tester);
+      await waitFor(tester, monthly);
+      await tap(tester, monthly);
+      await waitFor(tester, find.text(shown));
+      expect(server.verifyPurchases, 1);
+      expect(find.text(kCloudReadOnly), findsOneWidget);
+      expect(enabled(tester, backUpNow), isFalse);
+      expect(restoreA, findsOneWidget);
+      expect(CloudStatusCache(settings).access, 'read');
+      await pumpUntil(tester, () => enabled(tester, monthly));
+      expect(enabled(tester, restorePurchases), isTrue);
+    });
+  }
+
+  testWidgets(
+      'read (lapsed): Restore purchases with nothing to restore says so',
+      (tester) async {
+    await account('read');
+    billing.restoresNothing = true;
+    await pump(tester);
+    await waitFor(tester, restorePurchases);
+    await tap(tester, restorePurchases);
+    await waitFor(tester,
+        find.text('No active subscription found for this Apple Account.'));
+    expect(billing.restores, 1);
+    expect(server.verifyPurchases, 0);
+    expect(find.text(kCloudReadOnly), findsOneWidget);
+    expect(enabled(tester, restorePurchases), isTrue);
+  });
+
+  testWidgets('none: Restore purchases with nothing to restore says so',
+      (tester) async {
+    await account('none', withBackup: false);
+    billing.restoresNothing = true;
+    await pump(tester);
+    await waitFor(tester, restorePurchases);
+    await tap(tester, restorePurchases);
+    await waitFor(tester,
+        find.text('No active subscription found for this Apple Account.'));
+    expect(server.verifyPurchases, 0);
+    expect(find.text(kCloudSubscribeBody), findsOneWidget);
+  });
+
+  group('while a purchase is open', () {
+    final progress = find.byKey(const ValueKey('cloud-purchase-progress'));
+
+    Future<void> open(WidgetTester tester, String access) async {
+      await account(access);
+      billing
+        ..sheet = Completer<void>()
+        ..buys = false;
+      await pump(tester);
+      await waitFor(tester, monthly);
+      await tap(tester, monthly);
+    }
+
+    Future<void> expectClosed(WidgetTester tester) async {
+      await pumpUntil(tester, () => progress.evaluate().isEmpty);
+      expect(enabled(tester, monthly), isTrue);
+      expect(enabled(tester, yearly), isTrue);
+      expect(enabled(tester, restorePurchases), isTrue);
+    }
+
+    for (final access in ['read', 'none']) {
+      testWidgets(
+          '$access: the plans and Restore purchases are off and progress '
+          'shows; a second tap starts no second purchase', (tester) async {
+        await open(tester, access);
+        expect(progress, findsOneWidget);
+        expect(enabled(tester, monthly), isFalse);
+        expect(enabled(tester, yearly), isFalse);
+        expect(enabled(tester, restorePurchases), isFalse);
+        await tester.tap(monthly, warnIfMissed: false);
+        await tester.tap(yearly, warnIfMissed: false);
+        await tester.pump();
+        expect(billing.bought, [(CloudConfig.monthlyProductId, kFakeUserId)]);
+
+        // Bought: verified, and the screen is ready.
+        billing.sheet!.complete();
+        billing.emit(PurchaseEvent(
+            CloudConfig.monthlyProductId, 'header.payload.signature'));
+        await pumpUntil(tester, () => server.verifyPurchases == 1);
+        await pumpUntil(tester, () => monthly.evaluate().isEmpty);
+        expect(billing.bought.length, 1);
+      });
+    }
+
+    testWidgets('cancelled: the plans come back, and nothing is said',
+        (tester) async {
+      await open(tester, 'read');
+      billing.sheet!.complete();
+      billing.emit(
+          PurchaseEvent(CloudConfig.monthlyProductId, '', notBought: true));
+      await expectClosed(tester);
+      expect(find.byKey(const ValueKey('cloud-error')), findsNothing);
+      expect(server.verifyPurchases, 0);
+      // And a plan can be bought after all.
+      billing
+        ..sheet = null
+        ..buys = true;
+      await tap(tester, yearly);
+      await pumpUntil(tester, () => server.verifyPurchases == 1);
+      expect(billing.bought.length, 2);
+    });
+
+    testWidgets(
+        'waiting for approval (Ask to Buy): the plans come back while the '
+        'sheet is gone', (tester) async {
+      await open(tester, 'none');
+      billing.sheet!.complete();
+      billing.emit(
+          PurchaseEvent(CloudConfig.yearlyProductId, '', notBought: true));
+      await expectClosed(tester);
+      expect(find.byKey(const ValueKey('cloud-error')), findsNothing);
+    });
+
+    testWidgets('failed: the plans come back with the store\'s message',
+        (tester) async {
+      await open(tester, 'read');
+      billing.sheet!.complete();
+      billing.emit(PurchaseEvent(CloudConfig.monthlyProductId, '',
+          error: 'The purchase did not go through.'));
+      await waitFor(tester, find.text('The purchase did not go through.'));
+      await expectClosed(tester);
+    });
+
+    testWidgets(
+        'the sheet closes and the store says nothing: the plans come back '
+        'after a short wait', (tester) async {
+      await open(tester, 'read');
+      billing.sheet!.complete();
+      await tester.pump();
+      expect(enabled(tester, monthly), isFalse, reason: 'still settling');
+      await tester.pump(kCloudPurchaseSettle + const Duration(seconds: 1));
+      await expectClosed(tester);
+      expect(find.byKey(const ValueKey('cloud-error')), findsNothing);
+    });
   });
 
   testWidgets(

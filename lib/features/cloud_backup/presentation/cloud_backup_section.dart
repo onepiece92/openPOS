@@ -842,6 +842,11 @@ class _PlansState extends State<_Plans> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.c.purchasing) ...[
+          const LinearProgressIndicator(
+              key: ValueKey('cloud-purchase-progress')),
+          const SizedBox(height: 8),
+        ],
         if (plans == null)
           const Center(child: CircularProgressIndicator())
         else if (plans.isEmpty)
