@@ -16,12 +16,12 @@ import 'package:pos_app/features/sample_shop/presentation/try_sample_shop_tile.d
     show openSampleShopOnEmptyShop, shopHasDataOrTickets;
 import 'package:pos_app/shared/widgets/app_dialog.dart';
 
-/// A sale guide asked for in a real shop that has data.
+/// A sample-shop guide asked for in a real shop that has data.
 const kGuideNeedsSampleTitle = 'Practice in the sample shop';
 const kGuideNeedsSampleBody =
-    'This guide makes a practice sale, so it runs only in the sample shop. '
-    'Your shop already has data, and the sample shop never opens over it. '
-    'The same steps are in "Making a sale" in Learn.';
+    'This guide makes a practice sale, ticket or cash count, so it runs only '
+    'in the sample shop. Your shop already has data, and the sample shop '
+    'never opens over it. The steps are also written out in Help > Learn.';
 const kGuideOk = 'OK';
 
 /// The one-time offer after setup.
