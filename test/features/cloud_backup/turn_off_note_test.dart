@@ -30,7 +30,8 @@ void main() {
   late MemorySecureStore store;
 
   const body = 'This stops new backups only. Your subscription continues, '
-      'and your stored backups are kept while it is active. To delete '
+      'and your most recent stored backups are kept while it is active. To '
+      'delete '
       'backups or to cancel, open Cloud backup before turning this off: '
       'each backup has Delete, and Manage subscription opens the App '
       'Store.';

@@ -229,7 +229,8 @@ void main() {
     expect(find.text(kCloudOffNote), findsOneWidget);
     expect(
         kCloudOffNote,
-        'Turning Cloud backup off stops new backups. Backups already stored '
+        'Turning Cloud backup off stops new backups. The most recent backups '
+        'already stored '
         'are kept while your subscription is active. After a subscription '
         'ends you can restore them for 45 days; after that they may be '
         'deleted. Your subscription continues until you cancel it in the App '

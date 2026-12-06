@@ -205,7 +205,8 @@ String? cloudBackupResetNote(WidgetRef ref) {
 /// What the Features screen asks before Cloud backup is switched off
 /// while someone is signed in: the switch stops new backups only.
 const kCloudTurnOffBody = 'This stops new backups only. Your subscription '
-    'continues, and your stored backups are kept while it is active. To '
+    'continues, and your most recent stored backups are kept while it is '
+    'active. To '
     'delete backups or to cancel, open Cloud backup before turning this '
     'off: each backup has Delete, and Manage subscription opens the App '
     'Store.';
