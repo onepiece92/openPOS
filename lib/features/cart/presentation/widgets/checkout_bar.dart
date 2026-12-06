@@ -12,7 +12,12 @@ import 'package:pos_app/features/guides/presentation/guide_target.dart';
 // ─── Checkout bar (bottomNavigationBar slot) ──────────────────────────────────
 
 /// The narrowest the cart button may get before Save drops its label.
-const _kMinCartWidth = 96.0;
+/// With the app's font, a 360 px phone at normal text with Held tickets,
+/// Customers and Tables all on leaves the cart button 64 px beside a
+/// labelled Save (as before this rule), so 60 keeps that phone as it was;
+/// at 320 px with 2x text Save becomes an icon and the cart button gets
+/// 120 px.
+const _kMinCartWidth = 60.0;
 
 class CheckoutBar extends ConsumerWidget {
   const CheckoutBar({super.key});
@@ -53,12 +58,23 @@ class CheckoutBar extends ConsumerWidget {
           maxLines: 1,
         )..layout();
         // Icon 18, gap 8, padding 16 + 24, the gap after it 10.
-        final saveWidth = saveLabel.width + 18 + 8 + 40 + 10;
+        final saveWidth = held ? saveLabel.width + 18 + 8 + 40 + 10 : 0.0;
         saveLabel.dispose();
         final compactSave =
             box.maxWidth - iconButtons - saveWidth < _kMinCartWidth;
         final square = compactSave ? 48.0 : 56.0;
         final gap = compactSave ? 8.0 : 10.0;
+        final squares =
+            (held ? 1 : 0) + (customersOn ? 1 : 0) + (tablesOn ? 1 : 0);
+        final cartWidth = compactSave
+            ? box.maxWidth - squares * (square + gap)
+            : box.maxWidth - iconButtons - saveWidth;
+        // A narrow cart button: less padding, so its icon and count fit.
+        final cartStyle = cartWidth < 100
+            ? AppTheme.ctaButtonStyle(cs).copyWith(
+                padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 10)))
+            : AppTheme.ctaButtonStyle(cs);
         return Row(
         children: [
           // ── Save as ticket ─────────────────────────────────────────
@@ -165,18 +181,23 @@ class CheckoutBar extends ConsumerWidget {
                 height: 56,
                 child: FilledButton(
                   onPressed: () => context.push('/cart'),
-                  style: AppTheme.ctaButtonStyle(cs),
+                  style: cartStyle,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Icon(Icons.shopping_cart_checkout_rounded,
                           color: AppTheme.onBrandOrange),
-                      Text(
-                        '$itemCount',
-                        style: tt.titleSmall?.copyWith(
-                          color:
-                              AppTheme.onBrandOrange.withValues(alpha: 0.8),
-                          fontWeight: FontWeight.w700,
+                      Flexible(
+                        child: Text(
+                          '$itemCount',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.titleSmall?.copyWith(
+                            color:
+                                AppTheme.onBrandOrange.withValues(alpha: 0.8),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],

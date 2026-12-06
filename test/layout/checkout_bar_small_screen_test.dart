@@ -36,7 +36,7 @@ void main() {
       final cart = tester.getRect(guideTarget(kTargetOpenCart));
       expect(cart.width, greaterThanOrEqualTo(96));
       expect(onScreen(tester, guideTarget(kTargetOpenCart)), isTrue);
-      expect(errors.where((e) => e.contains('checkout_bar.dart')), isEmpty);
+      expect(errors, isEmpty);
     });
   });
 
