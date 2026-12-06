@@ -412,7 +412,14 @@ void main() {
       expect(find.text(kEmptyComponentsBody), findsOneWidget);
       // The form's own control is the one action: no second button.
       expect(find.text('Add component'), findsOneWidget);
-      expect(find.text(kAddProduct), findsNothing);
+      // "Add product" is the form's save button, not an action of the
+      // empty state.
+      expect(
+          find.descendant(
+              of: find.byType(AppEmptyState),
+              matching: find.byType(FilledButton)),
+          findsNothing);
+      expect(find.text(kAddProduct), findsOneWidget);
     });
   });
 
