@@ -39,12 +39,14 @@ class GuideApp {
   }
 
   /// Pumps the app. [reducedMotion]: the system asks for no animation (the
-  /// default here, so screens can settle).
+  /// default here, so screens can settle). [before]: runs on the container
+  /// before the first frame (a cart already in progress, say).
   Future<ProviderContainer> pump(
     WidgetTester tester, {
     Size size = kNormalScreen,
     double textScale = 1.0,
     bool reducedMotion = true,
+    void Function(ProviderContainer c)? before,
   }) async {
     useScreen(tester, size: size, textScale: textScale);
     if (reducedMotion) {
@@ -59,6 +61,7 @@ class GuideApp {
       databaseProvider.overrideWithValue(db),
     ]);
     addTearDown(c.dispose);
+    before?.call(c);
     await tester.pumpWidget(
         UncontrolledProviderScope(container: c, child: const POSApp()));
     await settle(tester);

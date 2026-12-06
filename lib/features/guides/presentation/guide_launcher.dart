@@ -14,6 +14,8 @@ import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
 import 'package:pos_app/features/guides/guide.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/usage/presentation/usage_host.dart'
+    show usageDisclosureShowing;
 import 'package:pos_app/features/sample_shop/presentation/try_sample_shop_tile.dart'
     show openSampleShopOnEmptyShop, shopHasDataOrTickets;
 import 'package:pos_app/shared/widgets/app_dialog.dart';
@@ -44,6 +46,12 @@ const kGuideOfferYes = 'Show me';
 /// True while the first-run offer is decided on or open. The usage
 /// disclosure waits on it, so the two never stack.
 final guideOfferShowing = ValueNotifier<bool>(false);
+
+/// True when the offer, still due, was last left for later because the
+/// user was mid-sale or something was open over the sales screen. The
+/// usage disclosure does not wait for it then (it still never shows at
+/// the same time: the offer waits for the disclosure to close).
+final guideOfferDeferred = ValueNotifier<bool>(false);
 
 /// Whether the first-run offer is still to come: Guides on, setup done,
 /// and the offer not answered. The usage disclosure waits for it. One
@@ -115,17 +123,27 @@ Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
     // What's new decides in the same post-frame callback; let it.
     await SchedulerBinding.instance.endOfFrame;
     await _until(whatsNewShowing);
+    // Never with the usage disclosure: it showed while the offer was left
+    // for later; let it close first.
+    await _until(usageDisclosureShowing);
     // Only on the sales screen with nothing over it (no dialog or sheet),
     // with an empty cart (never mid-sale), and never over a running guide;
     // otherwise it stays due for the next time the sales screen opens.
     if (!context.mounted ||
         !guideOfferDue(ref) ||
-        ref.read(guideControllerProvider).running ||
-        ref.read(cartProvider).isNotEmpty ||
-        !(ModalRoute.of(context)?.isCurrent ?? false)) {
+        ref.read(guideControllerProvider).running) {
       guideOfferShowing.value = false;
       return;
     }
+    if (ref.read(cartProvider).isNotEmpty ||
+        !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      // Left for later. Set before the flag below drops: the usage host
+      // checks again then.
+      guideOfferDeferred.value = true;
+      guideOfferShowing.value = false;
+      return;
+    }
+    guideOfferDeferred.value = false;
     final store = ref.read(guideStoreProvider);
     final guide =
         firstRunGuideFor(inSampleShop: ref.read(sampleShopProvider) != null);

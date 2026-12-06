@@ -10,7 +10,7 @@ import 'package:pos_app/core/restart_notice.dart';
 import 'package:pos_app/core/whats_new/whats_new_dialog.dart'
     show whatsNewShowing;
 import 'package:pos_app/features/guides/presentation/guide_launcher.dart'
-    show guideOfferDue, guideOfferShowing;
+    show guideOfferDeferred, guideOfferDue, guideOfferShowing;
 import 'package:pos_app/features/usage/application/usage_ask_controller.dart';
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 import 'package:pos_app/features/usage/usage_constants.dart';
@@ -59,6 +59,10 @@ SnackBar _usageSnackBar({
 ///
 /// Both are floating SnackBars: non-modal, dismissible, auto-dismissing,
 /// laid out above the sell screen's bottom bars.
+/// True while the first-run usage disclosure is on screen. The first-run
+/// guide offer waits for it, so the two never show at the same time.
+final usageDisclosureShowing = ValueNotifier<bool>(false);
+
 class UsageHost extends ConsumerStatefulWidget {
   const UsageHost({super.key, required this.child, required this.openUsage});
   final Widget child;
@@ -123,7 +127,12 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     if (restartNoticeShowing.value) return; // retried when it ends
     if (whatsNewShowing.value) return; // retried when the pop-up closes
     // The first-run guide offer goes first; retried once it is answered.
-    if (guideOfferShowing.value || guideOfferDue(ref)) return;
+    // Left for later (mid-sale, or a dialog open), it does not hold this
+    // back; it then waits for this to close.
+    if (guideOfferShowing.value ||
+        (guideOfferDue(ref) && !guideOfferDeferred.value)) {
+      return;
+    }
     if (!_counter.isLoaded || _counter.disclosureShown) return;
     if (!ref.read(onboardingCompleteProvider)) return;
     // Nothing is counted: nothing to disclose yet. Switching counting on
@@ -132,6 +141,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     _disclosing = true;
+    usageDisclosureShowing.value = true;
     final shown = messenger.showSnackBar(_usageSnackBar(
       key: const ValueKey('usage-disclosure'),
       content: const Text(kUsageDisclosureText),
@@ -140,6 +150,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
       onAction: widget.openUsage,
     ));
     shown.closed.then((reason) {
+      usageDisclosureShowing.value = false;
       // `remove`: torn down with the app (a restore restart), never seen
       // through — show it again next time.
       if (reason == SnackBarClosedReason.remove) {
