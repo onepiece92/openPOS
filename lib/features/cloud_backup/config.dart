@@ -1,3 +1,18 @@
+/// How many days after a subscription ends the server keeps cloud backups
+/// (restore only), before it deletes them all. THE one place the app takes
+/// this number from; every string that shows it is built from it.
+///
+/// Server-side source: `entitlement_access` in the backend's migrations
+/// (`interval '30 days'`; mirrored by `LAPSE_READ_DAYS` in
+/// `supabase/functions/_shared/config.ts`). While Apple retries a failed
+/// payment the clock has not started: restore access lasts up to 60 days
+/// more first. The backups are deleted by the nightly `purge` job after
+/// that. If the owner changes the policy there, change it here.
+///
+/// Where the server gives a date (`read_only_until`), the app shows that
+/// date and not this number.
+const kCloudRestoreOnlyDays = 30;
+
 /// Public client configuration for Cloud backup. Only the project URL and
 /// the anon key ever reach the app, and the anon key only at build time
 /// (`--dart-define=SUPABASE_ANON_KEY=...`); it is never committed. Row-level

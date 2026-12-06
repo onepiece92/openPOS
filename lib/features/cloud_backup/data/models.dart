@@ -144,10 +144,33 @@ class RemoteBackup {
 
 /// The account's backups and how much of its space they use.
 class BackupList {
-  const BackupList(this.backups, {this.usedBytes, this.quotaBytes});
+  const BackupList(this.backups,
+      {this.usedBytes,
+      this.quotaBytes,
+      this.readOnlyUntil,
+      this.hadSubscription});
   final List<RemoteBackup> backups;
   final int? usedBytes;
   final int? quotaBytes;
+
+  /// When restore-only access ends (`read_only_until`): the server sends
+  /// it only while access is `read` and it knows when the subscription
+  /// lapsed. Null when missing or not an instant the app can trust.
+  final DateTime? readOnlyUntil;
+
+  /// The account has, or has had, a subscription: the server's
+  /// `entitlements` list is not empty. Null when the answer has no such
+  /// list (then the app says nothing either way).
+  final bool? hadSubscription;
+
+  /// `read_only_until` as an instant, or null. Only a string with its own
+  /// time zone counts ("…Z" or an offset): without one the app would have
+  /// to guess which instant the server meant, and could show a later one.
+  static DateTime? parseReadOnlyUntil(Object? v) {
+    if (v is! String) return null;
+    final t = DateTime.tryParse(v);
+    return t != null && t.isUtc ? t : null;
+  }
 }
 
 class UploadTicket {

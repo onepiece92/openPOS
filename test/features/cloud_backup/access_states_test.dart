@@ -220,7 +220,7 @@ void main() {
 
   testWidgets(
       "none: the subscribe step, with the store's plans and Restore "
-      'purchases; no list', (tester) async {
+      'purchases; what is left is listed with Delete only', (tester) async {
     await account('none');
     await pump(tester);
     await waitFor(tester, monthly);
@@ -230,8 +230,10 @@ void main() {
     expect(enabled(tester, restorePurchases), isTrue);
     expect(backUpNow, findsNothing);
     expect(readOnly, findsNothing);
-    expect(restoreA, findsNothing, reason: 'the list is not asked for');
-    expect(server.paths.where((p) => p.contains('list-backups')), isEmpty);
+    // The server lists at any access level but refuses a download.
+    expect(server.paths.where((p) => p.contains('list-backups')).length, 1);
+    expect(restoreA, findsNothing);
+    expect(tester.widget<IconButton>(deleteA).onPressed, isNotNull);
     // The account menu (Sign out, Delete account) is there all the same.
     expect(find.byKey(const ValueKey('cloud-account-menu')), findsOneWidget);
   });

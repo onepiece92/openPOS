@@ -238,6 +238,11 @@ class SupabaseLite {
       ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
       usedBytes: n(j['usage_bytes'] ?? j['used_bytes']),
       quotaBytes: n(j['quota_bytes']),
+      readOnlyUntil: BackupList.parseReadOnlyUntil(j['read_only_until']),
+      hadSubscription: switch (j['entitlements']) {
+        final List<dynamic> l => l.isNotEmpty,
+        _ => null,
+      },
     );
   }
 

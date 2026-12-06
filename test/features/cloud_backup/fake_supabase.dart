@@ -48,6 +48,15 @@ class FakeSupabase {
 
   /// What `my_access()` answers.
   String access;
+
+  /// list-backups: the account's subscription rows (empty: it never had
+  /// one) and `read_only_until` (the server sends it only while access is
+  /// `read` and a lapse date is known).
+  List<Map<String, Object?>> entitlements = [];
+  Object? readOnlyUntil;
+
+  /// list-backups (the listing, not a download) answers 500.
+  bool failListBackups = false;
   final backups = <Map<String, dynamic>>[];
   final objects = <String, Uint8List>{};
   final requests = <http.BaseRequest>[];
@@ -442,6 +451,9 @@ class FakeSupabase {
           return _json({'deleted': true, 'backup_id': id});
         case 'list-backups':
           final dl = body()['download_id'];
+          if (dl == null && failListBackups) {
+            return _err(500, 'db_error', 'Try again.');
+          }
           if (dl != null) {
             if (access == 'none') {
               return _err(402, 'not_entitled', 'A subscription is needed.');
@@ -480,8 +492,8 @@ class FakeSupabase {
             'usage_bytes': usageBytes,
             'quota_bytes': quotaBytes,
             'max_backup_bytes': 262144000,
-            'entitlements': [],
-            'read_only_until': null,
+            'entitlements': entitlements,
+            'read_only_until': readOnlyUntil,
           });
         case 'verify-purchase':
           verifyPurchases++;

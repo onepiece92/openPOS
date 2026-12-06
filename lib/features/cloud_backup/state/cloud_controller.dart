@@ -257,6 +257,23 @@ class CloudController extends ChangeNotifier {
   int? usedBytes;
   int? quotaBytes;
 
+  /// When restore-only access ends, as the last listing gave it.
+  DateTime? _readOnlyUntil;
+
+  /// Lapsed (restore only): when the server stops allowing a restore, or
+  /// null when it gave no date or one that is not in the future. The
+  /// screen shows it in place of "for a while"; a missing, unreadable or
+  /// past date is never shown.
+  DateTime? get restoreUntil {
+    final t = _readOnlyUntil;
+    if (t == null || access != CloudAccess.read) return null;
+    return t.isAfter(DateTime.now()) ? t : null;
+  }
+
+  /// The account has, or has had, a subscription (the server's own
+  /// record, from the last listing). Null: not known.
+  bool? hadSubscription;
+
   /// The last upload was refused: the cloud space is full.
   bool quotaFull = false;
 
@@ -399,7 +416,17 @@ class CloudController extends ChangeNotifier {
     try {
       access = await api.myAccess();
       await status?.setAccess(access.name);
-      if (!access.canRestore) return _set(CloudStage.subscribe);
+      if (!access.canRestore) {
+        // The server lists at any access level: whether a subscription
+        // ended here, and what is left until the nightly deletion. If the
+        // list cannot be had, the subscribe step is shown without it.
+        try {
+          _takeList(await api.listBackups());
+        } catch (_) {
+          _forgetList();
+        }
+        return _set(CloudStage.subscribe);
+      }
       _takeList(await api.listBackups());
       _set(CloudStage.ready);
     } on CloudApiException catch (e) {
@@ -455,6 +482,14 @@ class CloudController extends ChangeNotifier {
     backups = l.backups;
     usedBytes = l.usedBytes ?? usedBytes;
     quotaBytes = l.quotaBytes ?? quotaBytes;
+    _readOnlyUntil = l.readOnlyUntil;
+    hadSubscription = l.hadSubscription;
+  }
+
+  void _forgetList() {
+    backups = const [];
+    _readOnlyUntil = null;
+    hadSubscription = null;
   }
 
   // ── backup and restore ────────────────────────────────────────────────
@@ -841,7 +876,7 @@ class CloudController extends ChangeNotifier {
   Future<void> _eraseLocal() async {
     await status?.clear();
     access = CloudAccess.none;
-    backups = const [];
+    _forgetList();
     _history = false;
     await eraseCloudLocalState(store: store, workDir: workDir);
   }

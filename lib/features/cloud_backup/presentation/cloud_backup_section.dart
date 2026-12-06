@@ -9,6 +9,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart'
 import 'package:pos_app/core/providers/hive_provider.dart'
     show settingsProvider;
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
+import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
@@ -45,6 +46,22 @@ const kCloudRestorePurchases = 'Restore purchases';
 const kCloudBackUpNow = 'Back up now';
 const kCloudReadOnly = 'Your subscription has ended. You can still restore '
     'your cloud backups for a while, but not add new ones.';
+
+/// Lapsed, with the server's date: when restore access ends, in the
+/// device's own date and time format (local time, the minute the server
+/// gave, never rounded up).
+String cloudReadOnlyUntilLine(DateTime until) =>
+    'Your subscription has ended. You can still restore your cloud backups '
+    'until ${DateFormat.yMMMd().add_jm().format(until.toLocal())}, but not '
+    'add new ones. After that they are deleted.';
+
+/// No access left, on an account that has had a subscription.
+const kCloudDeletedAfter = 'Cloud backups are deleted $kCloudRestoreOnlyDays '
+    'days after a subscription ends.';
+const kCloudLapsedNoneLeft =
+    '$kCloudDeletedAfter This account has no cloud backups now.';
+const kCloudLapsedSomeLeft = '$kCloudDeletedAfter The ones below will be '
+    'deleted soon. Subscribe to keep them.';
 const kCloudNoBackups = 'No cloud backups yet';
 const kCloudNoBackupsBody = 'Your cloud backups will be listed here.';
 const kCloudSignOut = 'Sign out';
@@ -164,6 +181,14 @@ List<Widget> _body(BuildContext context, CloudController c,
     case CloudStage.subscribe:
       return [
         _AccountLine(c: c),
+        // Only an account the server says has had a subscription is told
+        // about deleted backups.
+        if (c.hadSubscription == true) ...[
+          const SizedBox(height: 8),
+          Text(c.backups.isEmpty ? kCloudLapsedNoneLeft : kCloudLapsedSomeLeft,
+              key: const ValueKey('cloud-lapsed-note'),
+              style: tt.bodySmall?.copyWith(color: cs.error)),
+        ],
         const SizedBox(height: 8),
         muted(kCloudSubscribeBody),
         const SizedBox(height: 8),
@@ -173,6 +198,20 @@ List<Widget> _body(BuildContext context, CloudController c,
         const SizedBox(height: 8),
         _Plans(c: c),
         const _ManageSubscription(),
+        // What is left until the nightly deletion: Delete only (the
+        // server refuses a download without access).
+        for (final group in groupBackupsByDevice(c.backups, c.deviceId)) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+                group.thisDevice ? '${group.name} (This device)' : group.name,
+                key: ValueKey('cloud-device-group-${group.id ?? 'none'}'),
+                style: tt.labelLarge),
+          ),
+          for (final b in group.backups)
+            _BackupRow(
+                c: c, backup: b, restoreZip: restoreZip, canRestore: false),
+        ],
       ];
     case CloudStage.ready:
       return [
@@ -180,7 +219,11 @@ List<Widget> _body(BuildContext context, CloudController c,
         const _ManageSubscription(),
         if (!c.access.canUpload) ...[
           const SizedBox(height: 8),
-          Text(kCloudReadOnly,
+          Text(
+              switch (c.restoreUntil) {
+                final until? => cloudReadOnlyUntilLine(until),
+                null => kCloudReadOnly,
+              },
               key: const ValueKey('cloud-read-only'),
               style: tt.bodySmall?.copyWith(color: cs.error)),
           // The way back to a subscription: the same plan buttons and
@@ -547,7 +590,13 @@ String _size(int b) {
 
 class _BackupRow extends StatelessWidget {
   const _BackupRow(
-      {required this.c, required this.backup, required this.restoreZip});
+      {required this.c,
+      required this.backup,
+      required this.restoreZip,
+      this.canRestore = true});
+
+  /// False without access: the row has Delete only.
+  final bool canRestore;
   final CloudController c;
   final RemoteBackup backup;
   final CloudRestoreZip restoreZip;
@@ -587,13 +636,14 @@ class _BackupRow extends StatelessWidget {
       if (backup.kind == 'auto') 'automatic',
     ].join(' · ');
     final actions = [
-      TextButton(
-        key: ValueKey('cloud-restore-${backup.id}'),
-        onPressed: c.busy
-            ? null
-            : () => restoreCloudBackup(context, c, backup, restoreZip),
-        child: const Text('Restore'),
-      ),
+      if (canRestore)
+        TextButton(
+          key: ValueKey('cloud-restore-${backup.id}'),
+          onPressed: c.busy
+              ? null
+              : () => restoreCloudBackup(context, c, backup, restoreZip),
+          child: const Text('Restore'),
+        ),
       IconButton(
         key: ValueKey('cloud-delete-backup-${backup.id}'),
         tooltip: 'Delete',
