@@ -168,6 +168,34 @@ void main() {
     expectFits(tester);
   });
 
+  testWidgets(
+      'lapsed (restore only): the red line, the plans, Restore purchases '
+      'and the list', (tester) async {
+    const id = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    server.access = 'read';
+    server.backups.add({
+      'id': id,
+      'object_path': '$kFakeUserId/$id.opcb',
+      'size_bytes': 12345678,
+      'kind': 'auto',
+      'device_id': '99999999-9999-4999-8999-999999999999',
+      'device_name': 'A device with quite a long name, front counter',
+      'created_at': '2026-11-20T10:00:00Z',
+      'sha256': 'ab' * 32,
+    });
+    await signedIn();
+    await settings.put(kCloudDeviceHistoryKey, true);
+    await pumpSection(tester);
+    await waitFor(tester, find.text(r'$9.99 / year'));
+    expect(find.text(kCloudReadOnly), findsOneWidget);
+    expect(find.text(r'$0.99 / month'), findsOneWidget);
+    expect(find.text(kCloudRestorePurchases), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-restore-$id')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('cloud-delete-backup-$id')), findsOneWidget);
+    expectFits(tester);
+  });
+
   testWidgets('the screen before the feature is on: "Turn on Cloud backup"',
       (tester) async {
     await settings.put(kFeaturesKey, {Feature.cloudBackup.name: false});

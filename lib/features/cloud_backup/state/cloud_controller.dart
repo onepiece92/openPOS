@@ -441,8 +441,11 @@ class CloudController extends ChangeNotifier {
       }
       return;
     }
-    // Only a user waiting on the subscribe step hears about a failure.
-    if (stage == CloudStage.subscribe || r.message != null) {
+    // Only a user who can be waiting on a purchase hears about a failure:
+    // on the subscribe step, or lapsed (restore only) with the plans shown.
+    final plansShown = stage == CloudStage.subscribe ||
+        (stage == CloudStage.ready && !access.canUpload);
+    if (plansShown || r.message != null) {
       error = r.message ?? kCloudPurchaseUnconfirmed;
       _notify();
     }
@@ -686,8 +689,8 @@ class CloudController extends ChangeNotifier {
         try {
           await api.download(url, zip,
               expectedBytes: b.sizeBytes,
-              onProgress: (r, t) => _progress(
-                  'Downloading', t == null || t == 0 ? null : r / t));
+              onProgress: (r, t) =>
+                  _progress('Downloading', t == null || t == 0 ? null : r / t));
         } on CloudApiException catch (e) {
           if (e.code != kDownloadSizeMismatch) rethrow;
           error = kCloudDamaged;

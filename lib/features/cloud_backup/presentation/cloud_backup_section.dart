@@ -177,6 +177,10 @@ List<Widget> _body(BuildContext context, CloudController c,
           Text(kCloudReadOnly,
               key: const ValueKey('cloud-read-only'),
               style: tt.bodySmall?.copyWith(color: cs.error)),
+          // The way back to a subscription: the same plan buttons and
+          // Restore purchases as the subscribe step.
+          const SizedBox(height: 8),
+          _Plans(c: c),
         ],
         const SizedBox(height: 8),
         if (c.access.canUpload && c.needsRestoreChoice)
