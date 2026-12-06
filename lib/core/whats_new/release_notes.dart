@@ -71,9 +71,9 @@ const kReleaseNotes = <ReleaseNote>[
     bullets: [
       'Taxes: set a rate on each product, and switch taxes on or off for '
           'each sale.',
-      'Learn by doing: follow the orange dot to make a sale, add a product, '
-          'hold a ticket and close the day. Or try a sample shop from '
-          'Settings.',
+      'Learn by doing: follow the orange dot to add a product in your shop, '
+          'or to make a sale, hold a ticket and close the day in the sample '
+          'shop.',
       'The side menu folds into groups, empty screens show what to do next, '
           'held tickets can have your own names, and the app has a new icon.',
       'Fixes: the discount preview, held-ticket totals and CSV import '

@@ -44,11 +44,15 @@ void main() {
           contains('end-to-end encrypted Cloud backup (Sign in with Apple)'));
       expect(whatsNewFooter(cloud: true), kWhatsNewCloudLine);
     });
-    test('the guides share a bullet with the sample shop', () {
+    test('the guides bullet says which guides run where', () {
       final b = n.shownBullets(ios: false, cloud: false);
       expect(b.where((x) => x.contains('orange dot')).length, 1);
-      expect(b[1], startsWith('Learn by doing: follow the orange dot'));
-      expect(b[1], contains('sample shop'));
+      expect(
+          b[1],
+          'Learn by doing: follow the orange dot to add a product in your '
+          'shop, or to make a sale, hold a ticket and close the day in the '
+          'sample shop.');
+      expect(b.any((x) => x.contains('Or try a sample shop')), isFalse);
     });
     test('only the iOS cloud bullet says end-to-end', () {
       final others = <String?>[
