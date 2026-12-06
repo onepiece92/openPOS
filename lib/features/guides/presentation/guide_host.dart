@@ -331,7 +331,10 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
           ..add(Positioned.fill(
             child: CustomSingleChildLayout(
               delegate: _BubbleLayout(
-                  target: target, dot: dot, bottom: screen.height),
+                  target: target,
+                  dot: dot,
+                  bottom: screen.height,
+                  field: _field),
               child: bubble,
             ),
           ));
@@ -375,13 +378,19 @@ Offset _dotCentre(Rect target, Size screen) {
 
 /// Puts the line under the target (or over it when there is no room
 /// below), lined up with the dot and kept on screen, above [bottom] (the
-/// top of the keyboard).
+/// top of the keyboard); never over the text field being typed into
+/// ([field]) when there is any place clear of it, the dot and the
+/// target's middle.
 class _BubbleLayout extends SingleChildLayoutDelegate {
   _BubbleLayout(
-      {required this.target, required this.dot, required this.bottom});
+      {required this.target,
+      required this.dot,
+      required this.bottom,
+      this.field});
   final Rect target;
   final Offset dot;
   final double bottom;
+  final Rect? field;
 
   static const _gap = 8.0;
   static const _margin = 8.0;
@@ -400,6 +409,8 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size child) {
     final h = child.height;
     final maxTop = math.min(size.height, bottom) - h - _margin;
+    bool fits(double y) => y >= _margin && y <= maxTop;
+    bool clearOf(double y, double from, double to) => y + h <= from || y >= to;
     // Wholly below, or wholly above (clear of the dot's ring).
     final below = target.bottom + _gap;
     final above = math.min(target.top, dot.dy - kGuideRingRadius) - _gap - h;
@@ -408,18 +419,29 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
     final middle = target.center.dy;
     final belowMiddle = math.max(middle + _tapClear, dot.dy + kGuideRingRadius);
     final aboveMiddle = middle - _tapClear - h;
-    final double top;
-    if (below <= maxTop) {
-      top = below;
-    } else if (above >= _margin) {
-      top = above;
-    } else if (belowMiddle <= maxTop) {
-      top = belowMiddle;
-    } else if (aboveMiddle >= _margin &&
-        aboveMiddle > dot.dy + kGuideRingRadius) {
-      top = aboveMiddle;
-    } else {
-      top = maxTop;
+    final usual = [
+      if (fits(below)) below,
+      if (fits(above)) above,
+      if (fits(belowMiddle)) belowMiddle,
+      if (fits(aboveMiddle) && aboveMiddle > dot.dy + kGuideRingRadius)
+        aboveMiddle,
+    ];
+    final f = field;
+    double top = usual.isEmpty ? maxTop : usual.first;
+    if (f != null && !clearOf(top, f.top, f.bottom)) {
+      // The field being typed into: just above it, at the top, or just
+      // below it; each clear of the dot and the target's middle too.
+      bool spare(double y) =>
+          fits(y) &&
+          clearOf(y, dot.dy - kGuideRingRadius, dot.dy + kGuideRingRadius) &&
+          clearOf(y, middle - _tapClear, middle + _tapClear);
+      final clear = [
+        ...usual,
+        if (spare(f.top - _gap - h)) f.top - _gap - h,
+        if (spare(_margin)) _margin,
+        if (spare(f.bottom + _gap)) f.bottom + _gap,
+      ].where((y) => clearOf(y, f.top, f.bottom));
+      if (clear.isNotEmpty) top = clear.first;
     }
     final left = (dot.dx - child.width + 24)
         .clamp(_margin, math.max(_margin, size.width - child.width - _margin));
@@ -428,7 +450,10 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_BubbleLayout old) =>
-      old.target != target || old.dot != dot || old.bottom != bottom;
+      old.target != target ||
+      old.dot != dot ||
+      old.bottom != bottom ||
+      old.field != field;
 }
 
 /// The step's line when the dot is not shown: at the bottom, above the
