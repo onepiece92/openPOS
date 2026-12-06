@@ -153,7 +153,7 @@ class CloudUploadState extends ChangeNotifier {
     if (_running) _cancel = true;
   }
 
-  /// The upload is in a local step (snapshot or encrypt) that reads the
+  /// The upload is in a local step (snapshot or checksum) that reads the
   /// shop's files.
   bool get localStep => _local;
   set localStep(bool v) {
@@ -165,7 +165,7 @@ class CloudUploadState extends ChangeNotifier {
   bool _local = false;
 
   /// Asks a running upload to stop and waits for it to end. While it is in
-  /// a local step (snapshot, encrypt) this always waits for that step to
+  /// a local step (snapshot, checksum) this always waits for that step to
   /// end, however long: a restore must never swap files under it. Once
   /// only the network is left, it gives up after [timeout].
   Future<void> cancelAndWait(

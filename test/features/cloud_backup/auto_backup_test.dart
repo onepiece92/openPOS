@@ -11,8 +11,6 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
@@ -24,6 +22,7 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
 import '../../_support/temp_hive.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
 
 /// Automatic Cloud backup: when each trigger fires (and when it must not),
@@ -82,7 +81,7 @@ void main() {
   group('AutoCloudBackup.trigger', () {
     late DateTime now;
     late bool on;
-    late bool key;
+    late bool signedIn;
     late bool uploading;
     late List<CloudRunOutcome> outcomes;
     late int runs;
@@ -92,7 +91,7 @@ void main() {
     setUp(() async {
       now = DateTime(2026, 11, 29, 9);
       on = true;
-      key = true;
+      signedIn = true;
       uploading = false;
       outcomes = [];
       runs = 0;
@@ -103,7 +102,7 @@ void main() {
         status: status,
         schedule: schedule,
         isUploading: () => uploading,
-        keyOnDevice: () async => key,
+        signedIn: () async => signedIn,
         run: () async {
           runs++;
           final o = outcomes.isEmpty
@@ -202,7 +201,7 @@ void main() {
       expect(bg.scheduledAt, now.add(kAutoBackupEvery));
     });
 
-    test('nothing runs unless on, subscribed and unlocked', () async {
+    test('nothing runs unless on, subscribed and signed in', () async {
       on = false;
       expect(await auto.trigger(AutoBackupTrigger.appOpen),
           AutoBackupResult.ineligible);
@@ -214,7 +213,7 @@ void main() {
       expect(await auto.trigger(AutoBackupTrigger.background),
           AutoBackupResult.ineligible);
       await status.setAccess('upload');
-      key = false;
+      signedIn = false;
       expect(await auto.trigger(AutoBackupTrigger.resume),
           AutoBackupResult.ineligible);
       expect(runs, 0);
@@ -267,10 +266,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-        cloudKeyManagerProvider
-            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
-        cloudSnapshotProvider.overrideWithValue((dir) async =>
-            File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
+        cloudSnapshotProvider.overrideWithValue(fakeSnapshot()),
+        cloudInspectZipProvider.overrideWithValue(inspectBackupZip),
         cloudBackgroundSchedulerProvider.overrideWithValue(bg),
         cloudShopIsEmptyProvider.overrideWithValue(() async => false),
       ]);
@@ -284,13 +281,8 @@ void main() {
       if (work.existsSync()) work.deleteSync(recursive: true);
     });
 
-    Future<void> signedInUnlocked() async {
-      final keys = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
+    Future<void> signedInSubscribed() async {
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await status.setAccess('upload');
     }
@@ -302,7 +294,7 @@ void main() {
     }
 
     test('uploads through THE upload, marked automatic', () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       expect(await auto().trigger(AutoBackupTrigger.appOpen),
           AutoBackupResult.backedUp);
       expect(server.uploadKinds, ['auto']);
@@ -313,23 +305,38 @@ void main() {
       expect(bg.scheduledAt, isNotNull);
     });
 
-    test('signed out, or the key not on this device: no request at all',
-        () async {
+    test('signed out: no request at all', () async {
       await status.setAccess('upload'); // a stale cache
       expect(await auto().trigger(AutoBackupTrigger.appOpen),
           AutoBackupResult.ineligible);
-      await settings.put(kCloudKeychainOwnedKey, true);
+      // A sign-in an earlier install left in the Keychain is not this
+      // install's: still nothing.
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       expect(await auto().trigger(AutoBackupTrigger.closeDay),
-          AutoBackupResult.ineligible,
-          reason: 'locked: no key here');
+          AutoBackupResult.ineligible);
       expect(server.count, 0);
       expect(debugCloudControllersCreated, 0);
     });
 
+    test('signed in is all it takes: it runs with no key on the device',
+        () async {
+      await signedInSubscribed();
+      expect(store.items.keys, [CloudSecrets.session],
+          reason: 'the sign-in is the only thing kept');
+      expect(await auto().trigger(AutoBackupTrigger.closeDay),
+          AutoBackupResult.backedUp);
+      expect(server.uploadKinds, ['auto']);
+      expect(server.paths.where((p) => p.contains('key_envelopes')), isEmpty);
+      // What was stored is a backup zip that names this device.
+      final stored = server.objects.values.single;
+      expect(String.fromCharCodes(stored.sublist(0, 2)), 'PK');
+      expect(server.backups.single['sha256'], sha256OfBytes(stored));
+      expect(store.items.keys, [CloudSecrets.session]);
+    });
+
     test('the switch off: nothing, even with everything else in place',
         () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       await settings.put(kFeaturesKey, {Feature.cloudBackup.name: false});
       expect(await auto().trigger(AutoBackupTrigger.appOpen),
           AutoBackupResult.ineligible);
@@ -338,7 +345,7 @@ void main() {
     });
 
     test('no internet: gives up after one quick try and backs off', () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       server.offline = true;
       final a = auto();
       expect(
@@ -354,7 +361,7 @@ void main() {
     });
 
     test('the subscription ended on the server: nothing uploaded', () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       server.access = 'read';
       expect(await auto().trigger(AutoBackupTrigger.appOpen),
           AutoBackupResult.ineligible);
@@ -364,7 +371,7 @@ void main() {
 
     test('a manual backup also ends the back-off and the closed-day flag',
         () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       await schedule.failed(DateTime.now());
       await schedule.markPending();
       expect((await runCloudBackup(c)).error, isNull);
@@ -376,7 +383,7 @@ void main() {
     test(
         'the sample shop: Back up now refuses from the icon and the screen; '
         'nothing is uploaded', () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       addTearDown(() => settings.delete(kSampleShopKey));
       await c.read(settingsProvider.notifier).setSampleShop('US');
 
@@ -407,7 +414,7 @@ void main() {
     });
 
     test('never overlaps a manual tap, either way round', () async {
-      await signedInUnlocked();
+      await signedInSubscribed();
       final a = auto();
       // A tap first: the automatic one is skipped.
       final manual = runCloudBackup(c);
@@ -453,13 +460,8 @@ void main() {
     Future<void> setFeature(bool on) =>
         settings.put(kFeaturesKey, {Feature.cloudBackup.name: on});
 
-    Future<void> signedInUnlocked() async {
-      final keys = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
+    Future<void> signedInSubscribed() async {
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await status.setAccess('upload');
     }
@@ -467,7 +469,7 @@ void main() {
     final closeDay = find.byKey(const ValueKey('close-day'));
 
     Future<void> pumpHost(WidgetTester tester,
-        {Future<File> Function(Directory)? snapshot}) async {
+        {Future<File> Function(Directory, String)? snapshot}) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           settingsBoxProvider.overrideWithValue(settings),
@@ -476,11 +478,7 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(
-              const KeyManager(newParams: KdfParams.testing)),
-          cloudSnapshotProvider.overrideWithValue(snapshot ??
-              (dir) async => File('${dir.path}/snap.zip')
-                ..writeAsBytesSync(Uint8List(5000))),
+          cloudSnapshotProvider.overrideWithValue(snapshot ?? fakeSnapshot()),
           cloudLastChangeProvider.overrideWith((_) => Stream.value(null)),
           cloudBackgroundSchedulerProvider.overrideWithValue(bg),
           cloudShopIsEmptyProvider.overrideWithValue(() async => false),
@@ -509,7 +507,7 @@ void main() {
     testWidgets('opens: backs up after the open delay when a day old',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now().subtract(const Duration(hours: 25)));
       await pumpHost(tester);
       expect(bg.attached, isTrue);
@@ -529,7 +527,7 @@ void main() {
     testWidgets('opens less than 24 h after the last backup: nothing',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now().subtract(const Duration(hours: 3)));
       await pumpHost(tester);
       await tester.pump(kAutoBackupOpenDelay);
@@ -541,7 +539,7 @@ void main() {
 
     testWidgets('coming back to the front runs the check', (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now().subtract(const Duration(hours: 3)));
       await pumpHost(tester);
       final b = tester.binding;
@@ -563,7 +561,7 @@ void main() {
     testWidgets('close day backs up; iOS background wake runs the same way',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now().subtract(const Duration(hours: 1)));
       await pumpHost(tester);
       await tester.tap(closeDay);
@@ -586,7 +584,7 @@ void main() {
     testWidgets('switch off from the start: nothing registered or scheduled',
         (tester) async {
       await setFeature(false);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await pumpHost(tester);
       await tester.tap(closeDay);
       await tester.pump(kAutoBackupOpenDelay);
@@ -600,7 +598,7 @@ void main() {
     testWidgets('turning the switch off withdraws the iOS request',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now());
       await pumpHost(tester);
       expect(bg.attached, isTrue);
@@ -619,10 +617,10 @@ void main() {
     testWidgets('turning the switch off stops a running upload',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       await status.backedUp(DateTime.now());
       final gate = Completer<void>();
-      await pumpHost(tester, snapshot: (dir) async {
+      await pumpHost(tester, snapshot: (dir, _) async {
         await gate.future;
         return File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000));
       });
@@ -657,7 +655,7 @@ void main() {
           debugCloudBuildOverride = false;
         }
         await setFeature(true);
-        await tester.runAsync(signedInUnlocked);
+        await tester.runAsync(signedInSubscribed);
         await pumpHost(tester);
         await tester.tap(closeDay);
         await tester.pump(kAutoBackupOpenDelay);
@@ -672,7 +670,7 @@ void main() {
     testWidgets('the Cloud backup screen says "about daily" and when',
         (tester) async {
       await setFeature(true);
-      await tester.runAsync(signedInUnlocked);
+      await tester.runAsync(signedInSubscribed);
       final at = DateTime.now().subtract(const Duration(hours: 2));
       await status.backedUp(at);
       await tester.pumpWidget(ProviderScope(
@@ -683,8 +681,6 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(
-              const KeyManager(newParams: KdfParams.testing)),
           cloudBackgroundSchedulerProvider.overrideWithValue(bg),
           cloudShopIsEmptyProvider.overrideWithValue(() async => false),
         ],

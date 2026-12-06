@@ -55,7 +55,8 @@ enum Feature {
   // Exists only in a cloud build on a device with store purchases (see
   // [available]); never in a preset or kAlwaysSuggested.
   cloudBackup('Cloud backup',
-      'Encrypted backup to the cloud. Optional and paid.',
+      'Keeps a copy of your shop on our server. Optional and paid. Not '
+          'encrypted by the app.',
       defaultOn: false);
 
   const Feature(

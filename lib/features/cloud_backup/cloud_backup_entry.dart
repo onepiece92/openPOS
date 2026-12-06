@@ -4,7 +4,7 @@
 /// Every function starts with `if (kCloudCodeCompiledOut || …) return`:
 /// in an offline release build that constant is true, so the compiler
 /// drops everything behind it, and with it the whole module and its
-/// packages (`http`, `cryptography`, StoreKit). In any build the rest runs
+/// packages (`http`, StoreKit). In any build the rest runs
 /// only when [cloudBackupAvailable] (cloud build, iOS) and, for the UI,
 /// only while the user has the Cloud backup feature switched on. With the
 /// switch off nothing is created, nothing is read from the Keychain and no
@@ -19,7 +19,6 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/build_flags.dart';
-import 'package:pos_app/features/cloud_backup/crypto/common_passwords_license.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
@@ -74,8 +73,6 @@ Widget cloudBackupStatusButton() {
 /// wakes the app for its background task. Otherwise it is just [child].
 Widget cloudBackupHost({required Widget child}) {
   if (kCloudCodeCompiledOut || !isCloudBuild) return child;
-  // The cloud build bundles the SecLists password list: its notice.
-  registerCloudLicenses();
   if (!cloudBackupAvailable) return child;
   return _Host(child: child);
 }
@@ -205,7 +202,7 @@ String? cloudBackupResetNote(WidgetRef ref) {
       : null;
 }
 
-/// Erases Cloud backup's sign-in, cached key and pending uploads on this
+/// Erases Cloud backup's sign-in and pending uploads on this
 /// device (factory reset and Start fresh). Server data is not touched.
 /// Runs whether the feature is on or off (something may be left from when
 /// it was on); deleting reads nothing. Throws if it could not be erased.

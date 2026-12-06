@@ -262,7 +262,9 @@ void main() {
     await tester.scrollUntilVisible(row, 300,
         scrollable: list.first, maxScrolls: 20);
     expect(row, findsOneWidget, reason: 'the switch exists, off');
-    expect(find.text('Encrypted backup to the cloud. Optional and paid.'),
+    expect(
+        find.text('Keeps a copy of your shop on our server. Optional and '
+            'paid. Not encrypted by the app.'),
         findsOneWidget);
 
     router.go('/settings/backup');

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,8 +11,6 @@ import 'package:intl/intl.dart';
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_nav_item.dart';
@@ -24,6 +21,7 @@ import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 
 import '../../_support/temp_hive.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
 
 /// The pinned side-nav item, the Cloud backup screen in its four cases,
@@ -59,10 +57,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(() => billing),
-        cloudKeyManagerProvider
-            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
-        cloudSnapshotProvider.overrideWithValue((dir) async =>
-            File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
+        cloudSnapshotProvider.overrideWithValue(fakeSnapshot()),
+        cloudInspectZipProvider.overrideWithValue(inspectBackupZip),
         cloudLastChangeProvider.overrideWith((_) => Stream.value(lastChange)),
       ];
 
@@ -311,13 +307,8 @@ void main() {
 
     testWidgets('a tap is Back up now; rapid taps start exactly one upload',
         (tester) async {
-      // Signed in, unlocked, subscribed.
-      final keys = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      server.envelope = {'user_id': kFakeUserId, ...keys.envelope.toJson()};
+      // Signed in and subscribed.
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(keys.masterKey);
       await settings.put(kCloudKeychainOwnedKey, true);
       await setFeature(true);
       await CloudStatusCache(settings).setAccess('upload');
@@ -343,10 +334,10 @@ void main() {
         (tester) async {
       await setFeature(true);
       await CloudStatusCache(settings).setAccess('upload');
-      // Signed in, but the key is not on this device: nothing to encrypt
-      // with, so the backup cannot run.
+      // Signed in, but there is no connection: the backup cannot run.
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       await settings.put(kCloudKeychainOwnedKey, true);
+      server.offline = true;
       await pumpIcon(tester);
       await tester.tap(find.byType(IconButton));
       await pumpUntil(tester,

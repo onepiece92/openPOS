@@ -98,6 +98,7 @@ class RemoteBackup {
     this.deviceId,
     this.deviceName,
     this.schemaVersion,
+    this.sha256,
   });
   final String id;
   final String objectPath;
@@ -113,11 +114,17 @@ class RemoteBackup {
   /// lists it: checked before anything is downloaded.
   final int? schemaVersion;
 
+  /// The file's SHA-256 (64 lowercase hex) as the uploading device sent
+  /// it, when the server lists one: compared after a download to tell a
+  /// damaged file. A corruption check only.
+  final String? sha256;
+
   /// [userId] builds the object path when the listing leaves it out
   /// (`<user>/<id>.opcb`, as the server names every object).
   factory RemoteBackup.fromJson(Map<String, dynamic> j, {String? userId}) {
     final id = j['id'] as String;
     final sv = j['schema_version'];
+    final sum = j['sha256'];
     return RemoteBackup(
       id: id,
       objectPath: (j['object_path'] as String?) ?? '$userId/$id.opcb',
@@ -128,6 +135,9 @@ class RemoteBackup {
       deviceName:
           (j['device_name'] as String?) ?? (j['device_label'] as String?),
       schemaVersion: sv is num ? sv.toInt() : null,
+      sha256: sum is String && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(sum)
+          ? sum.toLowerCase()
+          : null,
     );
   }
 }

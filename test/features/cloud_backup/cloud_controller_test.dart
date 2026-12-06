@@ -1,16 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
@@ -21,13 +16,8 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 import 'package:pos_app/features/cloud_backup/state/purchase_sync.dart';
 
 import '../../_support/temp_hive.dart';
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
-
-/// The zip "Back up now" encrypts: stands in for the app's snapshot.
-Uint8List fakeZip() {
-  final r = Random(3);
-  return Uint8List.fromList(List.generate(150000, (_) => r.nextInt(256)));
-}
 
 class Harness {
   Harness({
@@ -35,8 +25,8 @@ class Harness {
     CloudConfig config = kFakeConfig,
     CloudStatusCache? status,
     CloudDevice? device,
-    Future<File> Function(Directory)? makeSnapshot,
-    Future<File> Function(Directory)? makeSnapshotNoPhotos,
+    Future<File> Function(Directory, String)? makeSnapshot,
+    Future<File> Function(Directory, String)? makeSnapshotNoPhotos,
     int maxBackupBytes = kCloudMaxBackupBytes,
   }) : server = FakeSupabase(access: access) {
     work = Directory.systemTemp.createTempSync('cloud_work');
@@ -57,9 +47,10 @@ class Harness {
       store: store,
       sync: sync,
       workDir: () async => work,
-      makeSnapshot: makeSnapshot ??
-          (dir) async => File('${dir.path}/snap.zip')..writeAsBytesSync(zip),
+      makeSnapshot:
+          makeSnapshot ?? fakeSnapshot(bytes: zip, onMake: snapshotDevices.add),
       makeSnapshotNoPhotos: makeSnapshotNoPhotos,
+      inspectZip: inspectBackupZip,
       device: device,
       status: status,
       uploadState: uploadState,
@@ -67,7 +58,6 @@ class Harness {
       keychainOwned: () => owned,
       markKeychainOwned: () async => owned = true,
       schemaVersion: 16,
-      keys: const KeyManager(newParams: KdfParams.testing),
       apple: apple,
     );
   }
@@ -77,7 +67,14 @@ class Harness {
   final uploadState = CloudUploadState();
   final store = MemorySecureStore();
   final billing = FakeBilling();
-  final zip = fakeZip();
+
+  /// The backup zip "Back up now" uploads: what the app's snapshot code
+  /// would write (made now, naming this device).
+  final Uint8List zip =
+      backupZipBytes(deviceName: 'iPhone or iPad', madeAt: DateTime.now());
+
+  /// The device name each snapshot was asked to carry.
+  final snapshotDevices = <String>[];
   late final Directory work;
   late final CloudController controller;
   late final SupabaseLite api;
@@ -92,146 +89,343 @@ class Harness {
     if (work.existsSync()) work.deleteSync(recursive: true);
   }
 
-  /// A device already signed in (the session in the store).
+  /// A device already signed in (the session in the store). Nothing else
+  /// is needed: there is no key.
   void signedIn() =>
       store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
 
-  /// Signed in with [masterKey] cached on this device.
-  Future<void> signedInWithKey(Uint8List masterKey,
-      {String userId = kFakeUserId}) async {
-    signedIn();
-    store.items[CloudSecrets.masterKey] =
-        await cachedKeyEntry(masterKey, userId: userId);
-  }
-
-  Future<NewKeys> envelopeOnServer() async {
-    final k = await const KeyManager(newParams: KdfParams.testing)
-        .createKeys('a good passphrase');
-    server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
-    return k;
+  /// Puts a backup file on the server under listing id [id], as if another
+  /// device had uploaded it. The zip's own manifest and the listing are
+  /// set apart, so a test can make them disagree.
+  void serve({
+    required String id,
+    int zipSchema = 16,
+    DateTime? madeAt,
+    String? zipDevice = 'Back office',
+    DateTime? listedAt,
+    int? listedSchema,
+    Uint8List? bytes,
+    bool listSha = true,
+    String? listedSha,
+    String userId = kFakeUserId,
+  }) {
+    final file = bytes ??
+        backupZipBytes(
+            schemaVersion: zipSchema,
+            madeAt: madeAt ?? DateTime.utc(2026, 11, 20, 10),
+            deviceName: zipDevice);
+    final path = '$userId/$id.opcb';
+    server.objects[path] = file;
+    server.backups.add({
+      'id': id,
+      'user_id': userId,
+      'object_path': path,
+      'size_bytes': file.length,
+      'kind': 'manual',
+      'device_id': '99999999-9999-4999-8999-999999999999',
+      'device_name': 'Old iPad',
+      'created_at':
+          (listedAt ?? DateTime.utc(2026, 11, 20, 10)).toIso8601String(),
+      if (listedSchema != null) 'schema_version': listedSchema,
+      if (listSha) 'sha256': listedSha ?? sha256OfBytes(file),
+    });
   }
 }
 
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
+const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
+const idB = 'bbbbbbbb-0000-4000-8000-00000000000b';
+const otherUser = '0a0b0c0d-2222-4e3f-8a9b-abcdefabcdef';
+
 void main() {
   late Harness h;
   tearDown(() => h.dispose());
 
-  group('M2: a restore gets the backup that was chosen', () {
-    /// Signed in, unlocked, ready; returns the master key.
-    Future<Uint8List> ready({CloudStatusCache? status}) async {
-      h = Harness(status: status);
-      final k = await h.envelopeOnServer();
-      await h.signedInWithKey(k.masterKey);
+  /// Signed in and subscribed: ready, with nothing else to do first.
+  Future<void> ready(
+      {CloudStatusCache? status, String access = 'upload'}) async {
+    h = Harness(status: status, access: access)..signedIn();
+    await h.controller.start();
+    expect(h.controller.stage, CloudStage.ready);
+  }
+
+  group('51c: backup and restore with no key', () {
+    test(
+        'whole flow: Sign in with Apple, subscribe, back up, list, restore '
+        '(bytes identical), sign out erases; no key step anywhere', () async {
+      h = Harness(access: 'none');
+      await h.controller.start();
+      expect(h.server.count, 0, reason: 'nothing before the tap');
+      await h.controller.signInWithApple();
+      expect(h.apple.shown, 1);
+      expect(h.server.paths.first, 'POST /auth/v1/token');
+      expect(h.server.appleSignIns.single['provider'], 'apple');
+      expect(h.controller.email, '$kFakeAppleSub@privaterelay.appleid.com');
+      expect(h.controller.stage, CloudStage.subscribe);
+      await h.controller.loadPlans();
+      expect(
+          [for (final p in h.controller.plans!) p.price], [r'$0.99', r'$9.99']);
+
+      await h.controller.buy(h.controller.plans!.first);
+      await settle();
+      await settle();
+      expect(
+          h.billing.bought.single, (CloudConfig.monthlyProductId, kFakeUserId),
+          reason: 'appAccountToken = the user id');
+      expect(h.server.verifyPurchases, 1);
+      // Subscribed: straight to Back up now, the list and Restore.
+      expect(h.controller.stage, CloudStage.ready);
+      expect(CloudStage.values.map((s) => s.name),
+          isNot(anyOf(contains('setPassphrase'), contains('locked'))));
+
+      await h.controller.backUpNow();
+      expect(h.controller.error, isNull);
+      expect(h.controller.backups, hasLength(1));
+      // What is stored is the backup zip itself, as the device made it.
+      final stored = h.server.objects.values.single;
+      expect(stored, h.zip);
+      expect(String.fromCharCodes(stored.sublist(0, 2)), 'PK');
+      expect(h.work.listSync(), isEmpty, reason: 'no local copy left');
+
+      // The app chose the id, and sent the schema, the size and the
+      // file's SHA-256; the list gives them back.
+      final b = h.controller.backups.single;
+      final begin = h.server.beginBodies.single;
+      expect(begin['backup_id'], b.id);
+      expect(begin['schema_version'], 16);
+      expect(begin['size_bytes'], h.zip.length);
+      expect(begin['sha256'], sha256OfBytes(h.zip));
+      expect(b.schemaVersion, 16, reason: 'listed');
+      expect(b.sha256, sha256OfBytes(h.zip), reason: 'listed');
+      expect(h.server.objects.keys.single, '$kFakeUserId/${b.id}.opcb');
+
+      final got = await h.controller.download(b);
+      expect(got!.zip.readAsBytesSync(), h.zip);
+      expect(got.dateMismatch, isFalse);
+      expect(got.deviceName, 'iPhone or iPad');
+      await h.controller.discard(got.zip);
+      expect(h.work.listSync(), isEmpty);
+
+      // Nothing but the sign-in was ever kept, and no key was ever asked
+      // of the server.
+      expect(h.store.items.keys, [CloudSecrets.session]);
+      expect(h.server.paths.where((p) => p.contains('key_envelopes')), isEmpty);
+
+      await h.controller.signOut();
+      expect(h.store.items, isEmpty);
+      expect(h.controller.stage, CloudStage.signedOut);
+      expect(h.server.paths.last, 'POST /auth/v1/logout');
+    });
+
+    test(
+        'a new device: signing in with Apple alone lists and restores the '
+        'backups', () async {
+      h = Harness();
+      h.serve(id: idA, listedSchema: 16);
+      await h.controller.start();
+      expect(h.controller.stage, CloudStage.signedOut);
+      await h.controller.signInWithApple();
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.controller.backups.single.id, idA);
+      final got = await h.controller.download(h.controller.backups.single);
+      expect(got, isNotNull);
+      expect(got!.zip.readAsBytesSync(),
+          h.server.objects['$kFakeUserId/$idA.opcb']);
+      expect(got.deviceName, 'Back office', reason: "the zip's own manifest");
+      expect(got.madeAt.toUtc(), DateTime.utc(2026, 11, 20, 10));
+      expect(h.store.items.keys, [CloudSecrets.session]);
+      await h.controller.discard(got.zip);
+    });
+
+    test("the snapshot is asked to carry this device's name", () async {
+      await ready();
+      await h.controller.backUpNow();
+      expect(h.snapshotDevices, ['iPhone or iPad']);
+      expect(h.server.beginBodies.single['device_name'], 'iPhone or iPad');
+    });
+
+    test('a key left in the Keychain by a test build is removed at start',
+        () async {
+      h = Harness()..signedIn();
+      h.store.items[CloudSecrets.legacyMasterKey] = '{"mk":"AAAA"}';
       await h.controller.start();
       expect(h.controller.stage, CloudStage.ready);
-      return k.masterKey;
-    }
+      expect(h.store.items.keys, [CloudSecrets.session]);
+    });
 
-    /// Puts an .opcb made here (not by backUpNow) on the server under
-    /// listing id [id]. The file's own ids and meta are the arguments.
-    Future<void> serve(
-      Uint8List mk, {
-      required String id,
-      String userInFile = kFakeUserId,
-      String? backupInFile,
-      int sealedSchema = 16,
-      DateTime? sealedAt,
-      DateTime? listedAt,
-      int? listedSchema,
-    }) async {
-      final tmp = Directory.systemTemp.createTempSync('m2_serve');
-      addTearDown(() => tmp.deleteSync(recursive: true));
-      final src = File('${tmp.path}/z.zip')..writeAsBytesSync(h.zip);
-      final enc = File('${tmp.path}/z.opcb');
-      await const BackupCrypto().encryptFile(
-          src: src,
-          dest: enc,
-          masterKey: mk,
-          userId: userInFile,
-          backupId: backupInFile ?? id,
-          schemaVersion: sealedSchema,
-          deviceName: 'Back office',
-          now: sealedAt ?? DateTime.utc(2026, 11, 20, 10));
-      final path = '$kFakeUserId/$id.opcb';
-      h.server.objects[path] = enc.readAsBytesSync();
-      h.server.backups.add({
-        'id': id,
-        'object_path': path,
-        'size_bytes': enc.lengthSync(),
-        'kind': 'manual',
-        'device_id': '99999999-9999-4999-8999-999999999999',
-        'device_name': 'Old iPad',
-        'created_at':
-            (listedAt ?? DateTime.utc(2026, 11, 20, 10)).toIso8601String(),
-        if (listedSchema != null) 'schema_version': listedSchema,
-      });
-    }
+    test('begin-upload answering with another id: aborted, nothing stored',
+        () async {
+      await ready();
+      const swapped = 'cccccccc-0000-4000-8000-00000000000c';
+      h.server.ticketId = (_) => swapped;
+      expect(await h.controller.backUpNow(firstUpload: true), isFalse);
+      expect(h.controller.error, kCloudUploadMismatch);
+      expect(h.server.aborted, [swapped]);
+      expect(h.server.objects, isEmpty, reason: 'nothing uploaded');
+      expect(h.server.backups, isEmpty);
+      expect(h.server.pendingCount, 0);
+      expect(h.work.listSync(), isEmpty);
+      // The app's id was sent, with the schema.
+      expect(h.server.beginBodies.single['backup_id'], isNot(swapped));
+      expect(h.server.beginBodies.single['schema_version'], 16);
+    });
 
-    const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
-    const idB = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    test(
+        "begin-upload answering with a path outside this account's folder: "
+        'aborted, nothing uploaded', () async {
+      await ready();
+      h.server.ticketPath = (p) => p.replaceFirst(kFakeUserId, otherUser);
+      expect(await h.controller.backUpNow(firstUpload: true), isFalse);
+      expect(h.controller.error, kCloudUploadMismatch);
+      expect(h.server.objects, isEmpty);
+      expect(h.server.aborted, hasLength(1));
+      expect(h.work.listSync(), isEmpty);
+    });
 
-    test("backup B's bytes served under A's id are refused", () async {
+    test('backup ids are fresh v4 UUIDs for every upload', () async {
       await ready();
       await h.controller.backUpNow(firstUpload: true);
       await h.controller.backUpNow();
-      expect(h.server.backups, hasLength(2));
-      final a = h.server.backups[0], b = h.server.backups[1];
-      // The server hands back B (a real backup of this account, under
-      // this key) when A is asked for.
-      h.server.objects[a['object_path'] as String] =
-          h.server.objects[b['object_path'] as String]!;
-      final listedA = h.controller.backups.firstWhere((x) => x.id == a['id']);
-      expect(await h.controller.download(listedA), isNull);
-      expect(h.controller.error,
-          "This file isn't the backup you chose. Nothing was restored.");
-      expect(h.work.listSync(), isEmpty, reason: 'no plaintext left');
-      // B itself still restores.
-      final listedB = h.controller.backups.firstWhere((x) => x.id == b['id']);
-      final got = await h.controller.download(listedB);
+      final ids = [for (final b in h.server.beginBodies) b['backup_id']];
+      expect(ids.toSet(), hasLength(2));
+      final v4 = RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+      for (final id in ids) {
+        expect(v4.hasMatch(id as String), isTrue);
+      }
+    });
+
+    test(
+        'the missing-backups hint: this device backed up after the newest '
+        'listed backup', () async {
+      final status = CloudStatusCache(await openTempSettingsBox());
+      await ready(status: status);
+      // Nothing backed up here yet: no hint.
+      expect(h.controller.missingNewerBackups, isFalse);
+      await h.controller.backUpNow(firstUpload: true);
+      expect(h.controller.missingNewerBackups, isFalse,
+          reason: 'the listed backup is newer than its snapshot start');
+      // The server drops this device's newest and lists only an old one.
+      h.server.backups.clear();
+      h.serve(id: idA);
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isTrue);
+      expect(kCloudMissingBackups,
+          'Newer backups from this device are missing from the list.');
+      // An empty list shows it too.
+      h.server.backups.clear();
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isTrue);
+      // A clock a few minutes ahead of the server's does not.
+      await status.backedUp(DateTime.utc(2026, 11, 20, 10, 5));
+      h.serve(id: idB);
+      await h.controller.refresh();
+      expect(h.controller.missingNewerBackups, isFalse);
+    });
+  });
+
+  group('51c: restore checks', () {
+    test(
+        'sha256 mismatch: "This backup is damaged and can\'t be restored.", '
+        'the file deleted', () async {
+      await ready();
+      await h.controller.backUpNow();
+      final b = h.controller.backups.single;
+      // One byte of the stored file changes (damage at rest or on the way).
+      final path = h.server.objects.keys.single;
+      final bad = Uint8List.fromList(h.server.objects[path]!);
+      bad[bad.length ~/ 2] ^= 0x01;
+      h.server.objects[path] = bad;
+      final before = h.server.count;
+      expect(await h.controller.download(b), isNull);
+      expect(h.controller.error, kCloudDamaged);
+      expect(kCloudDamaged, "This backup is damaged and can't be restored.");
+      expect(h.server.count, greaterThan(before), reason: 'it was fetched');
+      expect(h.work.listSync(), isEmpty, reason: 'the download is deleted');
+      // Put right, it restores.
+      h.server.objects[path] = h.zip;
+      final got = await h.controller.download(b);
       expect(got!.zip.readAsBytesSync(), h.zip);
       await h.controller.discard(got.zip);
     });
 
-    test('a file from another account is refused', () async {
-      final mk = await ready();
-      // Same key, same backup id, another account's uid in the file.
-      await serve(mk,
-          id: idA, userInFile: '0a0b0c0d-2222-4e3f-8a9b-abcdefabcdef');
-      await h.controller.refresh();
+    test('a truncated download is refused the same way', () async {
+      await ready();
+      await h.controller.backUpNow();
+      final path = h.server.objects.keys.single;
+      h.server.objects[path] =
+          Uint8List.fromList(h.zip.sublist(0, h.zip.length - 100));
       expect(await h.controller.download(h.controller.backups.single), isNull);
-      expect(h.controller.error,
-          "This file isn't the backup you chose. Nothing was restored.");
+      expect(h.controller.error, kCloudDamaged);
       expect(h.work.listSync(), isEmpty);
     });
 
-    test('an older backup of this account under the latest id is refused',
+    test("another backup's bytes under this id do not match its sha256",
         () async {
-      final mk = await ready();
-      await serve(mk, id: idB, backupInFile: idA);
+      await ready();
+      h.serve(id: idA, madeAt: DateTime.utc(2026, 11, 20, 10));
+      h.serve(id: idB, madeAt: DateTime.utc(2026, 11, 19, 10));
+      h.server.objects['$kFakeUserId/$idA.opcb'] =
+          h.server.objects['$kFakeUserId/$idB.opcb']!;
       await h.controller.refresh();
-      expect(await h.controller.download(h.controller.backups.single), isNull);
-      expect(h.controller.error,
-          "This file isn't the backup you chose. Nothing was restored.");
+      final a = h.controller.backups.firstWhere((x) => x.id == idA);
+      expect(await h.controller.download(a), isNull);
+      expect(h.controller.error, kCloudDamaged);
+      expect(h.work.listSync(), isEmpty);
     });
 
-    test('a sealed newer schema: kCloudNewerBackup, the plain file deleted',
+    test('the listed sha256 matches but the file is not a backup: damaged',
         () async {
-      final mk = await ready();
-      // The listing says nothing (or an old version); the file says 99.
-      await serve(mk, id: idA, sealedSchema: 99, listedSchema: 16);
+      await ready();
+      h.serve(id: idA, bytes: Uint8List.fromList(List.filled(500, 7)));
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudDamaged);
+      expect(h.work.listSync(), isEmpty);
+    });
+
+    test('no sha256 listed (an older listing): the check is skipped', () async {
+      await ready();
+      h.serve(id: idA, listSha: false);
+      await h.controller.refresh();
+      expect(h.controller.backups.single.sha256, isNull);
+      final got = await h.controller.download(h.controller.backups.single);
+      expect(got, isNotNull);
+      await h.controller.discard(got!.zip);
+    });
+
+    test('an old encrypted backup (no sha256 listed) is refused and deleted',
+        () async {
+      await ready();
+      h.serve(
+          id: idA,
+          listSha: false,
+          bytes: Uint8List.fromList(
+              [...'OPCB'.codeUnits, 2, ...List.filled(900, 9)]));
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudOldBackup);
+      expect(h.work.listSync(), isEmpty);
+    });
+
+    test(
+        "the zip's own manifest says a newer schema: kCloudNewerBackup, the "
+        'file deleted', () async {
+      await ready();
+      // The listing says 16 (or nothing); the file itself says 99.
+      h.serve(id: idA, zipSchema: 99, listedSchema: 16);
       await h.controller.refresh();
       final before = h.server.count;
       expect(await h.controller.download(h.controller.backups.single), isNull);
       expect(h.controller.error, kCloudNewerBackup);
       expect(h.server.count, greaterThan(before), reason: 'it was fetched');
-      expect(h.work.listSync(), isEmpty, reason: 'plain zip deleted');
+      expect(h.work.listSync(), isEmpty, reason: 'the zip is deleted');
     });
 
     test('a listing with a newer schema is refused with no download', () async {
-      final mk = await ready();
-      await serve(mk, id: idA, listedSchema: 17);
+      await ready();
+      h.serve(id: idA, listedSchema: 17);
       await h.controller.refresh();
       final before = h.server.count;
       expect(await h.controller.download(h.controller.backups.single), isNull);
@@ -240,9 +434,9 @@ void main() {
     });
 
     test(
-        'the sealed date outside listed - 2 h .. listed + 10 min: '
+        "the manifest's date outside listed - 2 h .. listed + 10 min: "
         'dateMismatch', () async {
-      final mk = await ready();
+      await ready();
       final listed = DateTime.utc(2026, 11, 20, 10);
       final cases = <(String, DateTime, bool)>[
         (
@@ -276,92 +470,121 @@ void main() {
           true
         ),
       ];
-      for (final (id, sealed, _) in cases) {
-        await serve(mk, id: id, sealedAt: sealed, listedAt: listed);
+      for (final (id, made, _) in cases) {
+        h.serve(id: id, madeAt: made, listedAt: listed);
       }
       await h.controller.refresh();
-      for (final (id, sealed, mismatch) in cases) {
+      for (final (id, made, mismatch) in cases) {
         final got = await h.controller
             .download(h.controller.backups.firstWhere((b) => b.id == id));
-        expect(got!.dateMismatch, mismatch, reason: '$sealed');
-        expect(got.meta.createdAt, sealed);
-        expect(got.meta.deviceName, 'Back office');
+        expect(got!.dateMismatch, mismatch, reason: '$made');
+        expect(got.madeAt.toUtc(), made);
+        expect(got.deviceName, 'Back office');
         await h.controller.discard(got.zip);
       }
     });
 
-    test(
-        'an older backup re-listed under its own id with a fresh date: '
-        'dateMismatch', () async {
-      final mk = await ready();
-      // The ids match and the backup is genuine, but it was made 20 hours
-      // before the date the server now lists for it.
+    test('an older backup listed with a fresh date: dateMismatch', () async {
+      await ready();
+      // The backup is genuine, but it was made 20 hours before the date
+      // the server now lists for it.
       final listed = DateTime.now().toUtc();
-      final sealed = listed.subtract(const Duration(hours: 20));
-      await serve(mk, id: idA, sealedAt: sealed, listedAt: listed);
+      final made = DateTime.fromMillisecondsSinceEpoch(
+          listed.subtract(const Duration(hours: 20)).millisecondsSinceEpoch,
+          isUtc: true);
+      h.serve(id: idA, madeAt: made, listedAt: listed);
       await h.controller.refresh();
       expect(h.controller.missingNewerBackups, isFalse,
           reason: 'no local history: only the date can show it');
       final got = await h.controller.download(h.controller.backups.single);
       expect(got!.dateMismatch, isTrue);
-      expect(got.meta.createdAt, sealed);
+      expect(got.madeAt.toUtc(), made);
       await h.controller.discard(got.zip);
     });
 
-    test('begin-upload answering with another id: aborted, nothing stored',
-        () async {
-      await ready();
-      const swapped = 'cccccccc-0000-4000-8000-00000000000c';
-      h.server.ticketId = (_) => swapped;
-      expect(await h.controller.backUpNow(firstUpload: true), isFalse);
-      expect(h.controller.error, kCloudUploadMismatch);
-      expect(h.server.aborted, [swapped]);
-      expect(h.server.objects, isEmpty, reason: 'nothing uploaded');
-      expect(h.server.backups, isEmpty);
-      expect(h.server.pendingCount, 0);
-      expect(h.work.listSync(), isEmpty);
-      // The app's id was sent, with the schema.
-      expect(h.server.beginBodies.single['backup_id'], isNot(swapped));
-      expect(h.server.beginBodies.single['schema_version'], 16);
-    });
-
-    test('backup ids are fresh for every upload', () async {
-      await ready();
-      await h.controller.backUpNow(firstUpload: true);
-      await h.controller.backUpNow();
-      final ids = [for (final b in h.server.beginBodies) b['backup_id']];
-      expect(ids.toSet(), hasLength(2));
-      for (final id in ids) {
-        expect(BackupCrypto.uuidBytes(id as String), isNotNull);
-      }
-    });
-
     test(
-        'the missing-backups hint: this device backed up after the newest '
-        'listed backup', () async {
-      final status = CloudStatusCache(await openTempSettingsBox());
-      final mk = await ready(status: status);
-      // Nothing backed up here yet: no hint.
-      expect(h.controller.missingNewerBackups, isFalse);
-      await h.controller.backUpNow(firstUpload: true);
-      expect(h.controller.missingNewerBackups, isFalse,
-          reason: 'the listed backup is newer than its snapshot start');
-      // The server drops this device's newest and lists only an old one.
-      h.server.backups.clear();
-      await serve(mk, id: idA);
+        'a manifest with no device name (a zip made by the on-device '
+        'backup): deviceName is null, the date still read', () async {
+      await ready();
+      h.serve(id: idA, zipDevice: null, madeAt: DateTime.now());
+      h.server.backups.single['created_at'] =
+          DateTime.now().toUtc().toIso8601String();
       await h.controller.refresh();
-      expect(h.controller.missingNewerBackups, isTrue);
-      expect(kCloudMissingBackups,
-          'Newer backups from this device are missing from the list.');
-      // Hiding them all shows it too.
-      h.server.backups.clear();
-      await h.controller.refresh();
-      expect(h.controller.missingNewerBackups, isTrue);
-      // A clock a few minutes ahead of the server's does not.
-      await status.backedUp(DateTime.utc(2026, 11, 20, 10, 5));
-      await serve(mk, id: idB);
-      await h.controller.refresh();
-      expect(h.controller.missingNewerBackups, isFalse);
+      final got = await h.controller.download(h.controller.backups.single);
+      expect(got!.deviceName, isNull);
+      expect(got.dateMismatch, isFalse);
+      await h.controller.discard(got.zip);
+    });
+  });
+
+  group("51c: another account's backups are out of reach (fake server)", () {
+    /// Account A (the fake user) has one backup; then account B signs in
+    /// on this device with its own, valid session.
+    Future<RemoteBackup> asB() async {
+      await ready();
+      await h.controller.backUpNow();
+      final a = h.controller.backups.single;
+      await h.controller.signOut();
+      h.apple.sub = '000777.another.0001';
+      await h.controller.signInWithApple();
+      expect(h.api.userId, isNot(kFakeUserId));
+      expect(h.controller.stage, CloudStage.ready);
+      return a;
+    }
+
+    test("B's list does not show A's backup", () async {
+      final a = await asB();
+      expect(h.controller.backups, isEmpty);
+      expect(h.controller.usedBytes, 0);
+      expect(h.server.backups.single['id'], a.id, reason: 'A still has it');
+    });
+
+    test("B gets no download for A's backup id", () async {
+      final a = await asB();
+      expect(await h.controller.download(a), isNull);
+      expect(h.controller.error, 'Backup not found.');
+      expect(h.server.foreignDownloadsRefused, 1);
+      expect(h.work.listSync(), isEmpty);
+      expect(
+          h.server.paths
+              .where((p) => p.startsWith('GET /storage/v1/object/download')),
+          isEmpty,
+          reason: 'no file request was ever made');
+    });
+
+    test("B cannot start an upload with A's backup id", () async {
+      final a = await asB();
+      await expectLater(
+          h.api.invoke('begin-upload', {
+            'size_bytes': 10,
+            'kind': 'manual',
+            'backup_id': a.id,
+            'schema_version': 16,
+            'sha256': sha256OfBytes([1]),
+            'device_id': '11111111-aaaa-4bbb-8ccc-000000000001',
+          }),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', 'backup_id_taken')));
+      expect(h.server.pendingCount, 0);
+      expect(h.server.objects.keys.single, a.objectPath);
+    });
+
+    test("B cannot delete A's backup", () async {
+      final a = await asB();
+      await h.controller.deleteBackup(a);
+      expect(h.controller.error, 'Backup not found.');
+      expect(h.server.backups.single['id'], a.id);
+      expect(h.server.objects.containsKey(a.objectPath), isTrue);
+    });
+
+    test("B's own backup goes to B's own folder", () async {
+      final a = await asB();
+      await h.controller.backUpNow();
+      expect(h.controller.error, isNull);
+      final mine = h.controller.backups.single;
+      expect(mine.id, isNot(a.id));
+      expect(h.server.objects.keys,
+          containsAll([a.objectPath, '${h.api.userId}/${mine.id}.opcb']));
     });
   });
 
@@ -383,8 +606,9 @@ void main() {
     });
 
     test('a reinstall erases Keychain items an earlier install left', () async {
-      h = Harness()..owned = false;
-      await h.signedInWithKey(randomBytes(32));
+      h = Harness()
+        ..owned = false
+        ..signedIn();
       await h.controller.start();
       expect(h.store.items, isEmpty);
       expect(h.controller.stage, CloudStage.signedOut);
@@ -393,43 +617,26 @@ void main() {
   });
 
   group('entitlement states (my_access)', () {
-    test('none, no key: subscribe', () async {
+    test('none: subscribe', () async {
       h = Harness(access: 'none')..signedIn();
       await h.controller.start();
       expect(h.controller.stage, CloudStage.subscribe);
     });
 
-    test('none with a key: subscribe (nothing can be restored)', () async {
-      h = Harness(access: 'none')..signedIn();
-      await h.envelopeOnServer();
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.subscribe);
-    });
-
-    test('upload, no key yet: set a passphrase', () async {
+    test('upload: ready at once, nothing to set up', () async {
       h = Harness()..signedIn();
       await h.controller.start();
-      expect(h.controller.stage, CloudStage.setPassphrase);
-    });
-
-    test('read (lapsed), no key: subscribe', () async {
-      h = Harness(access: 'read')..signedIn();
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.subscribe);
-    });
-
-    test('upload with a key, not unlocked here: locked', () async {
-      h = Harness()..signedIn();
-      await h.envelopeOnServer();
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.locked);
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.server.paths, [
+        'POST /rest/v1/rpc/my_access',
+        'POST /functions/v1/list-backups',
+      ]);
     });
 
     test('lapsed (read): ready, restore only; Back up now does nothing',
         () async {
-      h = Harness(access: 'read');
-      final k = await h.envelopeOnServer();
-      await h.signedInWithKey(k.masterKey);
+      h = Harness(access: 'read')..signedIn();
+      h.serve(id: idA);
       await h.controller.start();
       expect(h.controller.stage, CloudStage.ready);
       expect(h.controller.access.canUpload, isFalse);
@@ -437,6 +644,10 @@ void main() {
       final before = h.server.count;
       await h.controller.backUpNow();
       expect(h.server.count, before, reason: 'no upload attempt');
+      expect(h.controller.error, kCloudNeedsSubscription);
+      final got = await h.controller.download(h.controller.backups.single);
+      expect(got, isNotNull, reason: 'restore still works');
+      await h.controller.discard(got!.zip);
     });
 
     test('the server unreachable: unreachable with Try again', () async {
@@ -449,90 +660,6 @@ void main() {
     });
   });
 
-  test(
-      'whole flow: Sign in with Apple, subscribe, passphrase, back up, '
-      'list, restore (bytes identical), sign out erases', () async {
-    h = Harness(access: 'none');
-    await h.controller.start();
-    expect(h.server.count, 0, reason: 'nothing before the tap');
-    await h.controller.signInWithApple();
-    expect(h.apple.shown, 1);
-    expect(h.server.paths.first, 'POST /auth/v1/token');
-    expect(h.server.appleSignIns.single['provider'], 'apple');
-    expect(h.controller.email, '$kFakeAppleSub@privaterelay.appleid.com');
-    expect(h.controller.stage, CloudStage.subscribe);
-    await h.controller.loadPlans();
-    expect(
-        [for (final p in h.controller.plans!) p.price], [r'$0.99', r'$9.99']);
-
-    await h.controller.buy(h.controller.plans!.first);
-    await settle();
-    await settle();
-    expect(h.billing.bought.single, (CloudConfig.monthlyProductId, kFakeUserId),
-        reason: 'appAccountToken = the user id');
-    expect(h.server.verifyPurchases, 1);
-    expect(h.controller.stage, CloudStage.setPassphrase);
-
-    final keys = await h.controller.createKeys('a good passphrase');
-    expect(keys.recoveryWords, hasLength(24));
-    expect(h.server.envelope, isNull, reason: 'nothing leaves before commit');
-    await h.controller.commitKeys(keys);
-    expect(h.controller.stage, CloudStage.ready);
-    final sent = jsonEncode(h.server.envelope);
-    expect(sent.contains('a good passphrase'), isFalse);
-    for (final w in keys.recoveryWords) {
-      expect(sent.contains(' $w '), isFalse);
-    }
-    expect(h.store.items[CloudSecrets.masterKey], isNotNull);
-
-    await h.controller.backUpNow();
-    expect(h.controller.error, isNull);
-    expect(h.controller.backups, hasLength(1));
-    final stored = h.server.objects.values.single;
-    expect(String.fromCharCodes(stored.sublist(0, 4)), 'OPCB');
-    expect(stored.length, greaterThan(h.zip.length));
-    expect(h.work.listSync(), isEmpty,
-        reason: 'no plain or encrypted leftovers');
-
-    // The file is bound to this account and this backup id (format v2),
-    // which the app chose and the server used.
-    final b = h.controller.backups.single;
-    final begin = h.server.beginBodies.single;
-    expect(begin['backup_id'], b.id);
-    expect(begin['schema_version'], 16);
-    expect(stored[4], 2, reason: 'format v2');
-    expect(stored.sublist(41, 57), BackupCrypto.uuidBytes(b.id));
-    expect(stored.sublist(25, 41), BackupCrypto.uuidBytes(kFakeUserId));
-    expect(b.schemaVersion, 16, reason: 'listed');
-
-    final got = await h.controller.download(b);
-    expect(got!.zip.readAsBytesSync(), h.zip);
-    expect(got.dateMismatch, isFalse);
-    expect(got.meta.schemaVersion, 16);
-    expect(got.meta.deviceId, h.controller.deviceId);
-    await h.controller.discard(got.zip);
-    expect(h.work.listSync(), isEmpty);
-
-    await h.controller.signOut();
-    expect(h.store.items, isEmpty);
-    expect(h.controller.stage, CloudStage.signedOut);
-    expect(h.server.paths.last, 'POST /auth/v1/logout');
-  });
-
-  test('a new device: unlock with the passphrase or the recovery words',
-      () async {
-    h = Harness()..signedIn();
-    final k = await h.envelopeOnServer();
-    await h.controller.start();
-    expect(h.controller.stage, CloudStage.locked);
-    await expectLater(h.controller.unlockWithPassphrase('wrong passphrase'),
-        throwsA(isA<WrongSecretException>()));
-    expect(h.store.items[CloudSecrets.masterKey], isNull);
-    await h.controller.unlockWithRecovery(k.recoveryWords);
-    expect(h.controller.stage, CloudStage.ready);
-    expect(cachedKeyOf(h.store.items[CloudSecrets.masterKey]), k.masterKey);
-  });
-
   test('Restore purchases sends the transaction to verify-purchase', () async {
     h = Harness(access: 'none')..signedIn();
     await h.controller.start();
@@ -540,7 +667,7 @@ void main() {
     await settle();
     await settle();
     expect(h.server.verifyPurchases, 1);
-    expect(h.controller.stage, CloudStage.setPassphrase);
+    expect(h.controller.stage, CloudStage.ready);
   });
 
   group('Sign in with Apple', () {
@@ -606,34 +733,29 @@ void main() {
     });
 
     test(
-        'the same Apple ID on a new device: same account, and a key cached '
-        'for it is kept; another Apple ID drops it', () async {
+        'the same Apple ID on a new device: the same account, ready at once; '
+        'another Apple ID is another account', () async {
       h = Harness();
-      final k = await h.envelopeOnServer();
+      h.serve(id: idA);
       await h.controller.start();
-      // This device has the key from an earlier sign-in to this account.
-      h.store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(k.masterKey, userId: kFakeUserId);
       await h.controller.signInWithApple();
       expect(h.api.userId, kFakeUserId);
-      expect(h.controller.stage, CloudStage.ready, reason: 'key kept');
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.controller.backups.single.id, idA);
 
       await h.controller.signOut();
-      h.store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(k.masterKey, userId: kFakeUserId);
       h.apple.sub = '000777.another.0001';
       await h.controller.signInWithApple();
       expect(h.api.userId, isNot(kFakeUserId));
-      expect(h.store.items[CloudSecrets.masterKey], isNull,
-          reason: "another account's key never stays");
+      expect(h.controller.stage, CloudStage.ready);
+      expect(h.controller.backups, isEmpty,
+          reason: "another account never sees the first one's backups");
     });
   });
 
   group('delete account', () {
     Future<void> ready() async {
-      h = Harness();
-      final k = await h.envelopeOnServer();
-      await h.signedInWithKey(k.masterKey);
+      h = Harness()..signedIn();
       await h.controller.start();
       await h.controller.backUpNow();
       expect(h.server.backups, hasLength(1));
@@ -645,7 +767,7 @@ void main() {
       expect(h.server.deleteBodies, isEmpty);
       expect(h.server.deleted, isFalse);
       expect(h.server.backups, hasLength(1));
-      expect(h.store.items, before, reason: 'session and key intact');
+      expect(h.store.items, before, reason: 'the session is intact');
       expect(h.controller.stage, CloudStage.ready);
       expect(h.controller.accountDeleted, isFalse);
       expect(h.controller.busy, isFalse);
@@ -675,7 +797,6 @@ void main() {
     test('just signed in: still a fresh sign-in first, then delete-account',
         () async {
       h = Harness();
-      await h.envelopeOnServer();
       await h.controller.start();
       await h.controller.signInWithApple();
       expect(h.api.session!.appleSub, kFakeAppleSub,
@@ -714,9 +835,7 @@ void main() {
     test(
         'a session that does not know its Apple ID: "sign out and sign in '
         'again", nothing sent', () async {
-      h = Harness();
-      final k = await h.envelopeOnServer();
-      await h.signedInWithKey(k.masterKey);
+      h = Harness()..signedIn();
       final saved = jsonDecode(h.store.items[CloudSecrets.session]!)
           as Map<String, dynamic>
         ..remove('apple_sub');
@@ -743,7 +862,7 @@ void main() {
       expect(h.server.deleteBodies, isEmpty);
       expect(h.server.deleted, isFalse);
       expect(h.api.userId, kFakeUserId);
-      expect(h.store.items, store, reason: 'session and key as they were');
+      expect(h.store.items, store, reason: 'the session as it was');
       expect(h.controller.accountDeleted, isFalse);
     });
 
@@ -758,7 +877,7 @@ void main() {
 
     test(
         'a different Apple ID: checked on the device, zero requests, '
-        'session and key intact', () async {
+        'the session intact', () async {
       await ready();
       final store = Map.of(h.store.items), n = h.server.count;
       h.apple.sub = '000777.another.0001';
@@ -771,9 +890,8 @@ void main() {
   });
 
   test('eraseCloudLocalState: Keychain items and the work folder go', () async {
-    h = Harness();
-    await h.signedInWithKey(randomBytes(32));
-    File('${h.work.path}/pending.opcb').writeAsBytesSync([1]);
+    h = Harness()..signedIn();
+    File('${h.work.path}/pos_backup_pending.zip').writeAsBytesSync([1]);
     await eraseCloudLocalState(store: h.store, workDir: () async => h.work);
     expect(h.store.items, isEmpty);
     expect(h.work.existsSync(), isFalse);
@@ -858,7 +976,7 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await settle();
       }
-      expect(h.controller.stage, CloudStage.setPassphrase);
+      expect(h.controller.stage, CloudStage.ready);
     });
   });
 }

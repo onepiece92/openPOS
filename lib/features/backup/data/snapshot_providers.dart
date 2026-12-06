@@ -239,8 +239,10 @@ class SnapshotCoordinator {
 
   /// Creates a snapshot in [outDir] and returns the zip file. Receipt
   /// photos are included only when [includePhotos] (manual backups);
-  /// automatic backups carry just the DB and Hive.
-  Future<File> create(Directory outDir, {bool includePhotos = true}) async {
+  /// automatic backups carry just the DB and Hive. [deviceName] is set only
+  /// by Cloud backup and goes into the manifest.
+  Future<File> create(Directory outDir,
+      {bool includePhotos = true, String? deviceName}) async {
     final db = _ref.read(databaseProvider);
     // The usage box opens lazily: open it and write pending counts so the
     // snapshot carries them.
@@ -286,6 +288,7 @@ class SnapshotCoordinator {
             includePhotos: includePhotos,
             schemaVersion: AppDatabase.currentSchemaVersion,
             now: now,
+            deviceName: deviceName,
           ));
     } finally {
       if (await copy.exists()) await copy.delete();

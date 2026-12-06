@@ -162,6 +162,82 @@ void main() {
     expect(m.dbBytes, await dbFileIn(live).length());
   });
 
+  group('the manifest of a snapshot made for Cloud backup', () {
+    Future<File> make({String? deviceName}) async {
+      await seedLive();
+      return svc.create(
+        dbFile: dbFileIn(live),
+        hiveBoxFiles: {'settings': hivePathIn(live, 'settings')},
+        outDir: Directory(p.join(tmp.path, 'out')),
+        schemaVersion: schema,
+        now: DateTime(2026, 8, 18, 14, 5, 9),
+        deviceName: deviceName,
+      );
+    }
+
+    Map<String, dynamic> manifestOf(File zip) {
+      final a = ZipDecoder().decodeBytes(zip.readAsBytesSync());
+      return jsonDecode(utf8.decode(
+              a.findFile(SnapshotService.manifestName)!.content as List<int>))
+          as Map<String, dynamic>;
+    }
+
+    test('with a device name: the name and the date in UTC are written',
+        () async {
+      final zip = await make(deviceName: 'Front counter');
+      final m = await svc.inspect(zip);
+      expect(m.deviceName, 'Front counter');
+      expect(m.createdAtUtc, DateTime(2026, 8, 18, 14, 5, 9).toUtc());
+      expect(m.createdAtUtc!.isUtc, isTrue);
+      expect(m.madeAt, m.createdAtUtc);
+      expect(m.createdAt, DateTime(2026, 8, 18, 14, 5, 9),
+          reason: 'the local time is still there, as before');
+      // The file is still an ordinary backup: it restores like any other.
+      await svc.restore(
+          zip: zip,
+          dbFile: dbFileIn(restored),
+          hiveBoxFiles: {'settings': hivePathIn(restored, 'settings')},
+          currentSchemaVersion: schema);
+      expect(await dbFileIn(restored).exists(), isTrue);
+    });
+
+    test('without one (every backup on the device): the manifest is unchanged',
+        () async {
+      final zip = await make();
+      expect(manifestOf(zip).keys, [
+        'app',
+        'formatVersion',
+        'schemaVersion',
+        'createdAt',
+        'dbBytes',
+        'hiveBoxes',
+        'photos',
+        'photosIncluded',
+      ]);
+      final m = await svc.inspect(zip);
+      expect(m.deviceName, isNull);
+      expect(m.createdAtUtc, isNull);
+      expect(m.madeAt, DateTime(2026, 8, 18, 14, 5, 9));
+    });
+
+    test('a manifest with a bad or very long device name still reads', () {
+      Map<String, dynamic> j(Object? name) => {
+            'app': 'pos_app',
+            'formatVersion': SnapshotService.formatVersion,
+            'schemaVersion': 9,
+            'createdAt': '2026-08-18T14:05:09.000',
+            'dbBytes': 1,
+            'hiveBoxes': <String>[],
+            'deviceName': name,
+            'createdAtUtc': 'not a date',
+          };
+      expect(SnapshotManifest.fromJson(j(42)).deviceName, isNull);
+      expect(SnapshotManifest.fromJson(j('   ')).deviceName, isNull);
+      expect(SnapshotManifest.fromJson(j('x' * 200)).deviceName, hasLength(60));
+      expect(SnapshotManifest.fromJson(j('ok')).createdAtUtc, isNull);
+    });
+  });
+
   test('VACUUM INTO on an open DB (as the app snapshots) round-trips',
       () async {
     final db = openDb(dbFileIn(live));

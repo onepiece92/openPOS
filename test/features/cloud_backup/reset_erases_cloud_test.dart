@@ -39,7 +39,7 @@ void main() {
         .setMockMethodCallHandler(pathProvider, (_) async => docs.path);
     store = MemorySecureStore()
       ..items[CloudSecrets.session] = jsonEncode({'access_token': 'a'})
-      ..items[CloudSecrets.masterKey] = base64.encode(Uint8List(32));
+      ..items[CloudSecrets.legacyMasterKey] = base64.encode(Uint8List(32));
     debugCloudSecureStore = store;
   });
 

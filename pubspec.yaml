@@ -70,9 +70,7 @@ dependencies:
   # implementation (not the `in_app_purchase` umbrella), so no Google Play
   # Billing library reaches any Android build.
   http: ^1.6.0
-  cryptography: 2.9.0 # XChaCha20-Poly1305 + Argon2id (pure Dart, for now)
-  bip39_mnemonic: 4.1.0 # the 24 recovery words
-  unorm_dart: 0.3.4 # NFKC for passphrases (already pulled in by bip39_mnemonic)
+  crypto: ^3.0.7 # SHA-256 only: the Apple sign-in nonce and a backup's checksum (pure Dart; already pulled in by archive)
   in_app_purchase_platform_interface: ^1.4.1
   in_app_purchase_storekit: 0.4.17 # StoreKit 2 (iOS)
   # Sign in with Apple (iOS AuthenticationServices). Makes no request by

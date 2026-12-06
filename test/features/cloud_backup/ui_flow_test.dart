@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -14,9 +13,6 @@ import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
@@ -25,12 +21,13 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 
 import '../../_support/temp_hive.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
 
 /// The Cloud backup section end to end, with a fake project, a fake store
 /// and an in-memory Keychain: Sign in with Apple, subscribe at the store's
-/// price, set a passphrase and the 24 words, back up, restore through the
-/// app's own restore, and delete the account.
+/// price, back up, restore through the app's own restore, and delete the
+/// account. There is no passphrase, no recovery words and no key step.
 void main() {
   late Box<dynamic> settings;
   late FakeSupabase server;
@@ -40,7 +37,8 @@ void main() {
   late FakeAppleSignIn apple;
   late Uint8List zipBytes;
   final restored = <Uint8List>[];
-  // What each restore was told: the sealed origin line and the warning.
+  // What each restore was told: the origin line (from the backup's own
+  // manifest) and the warning.
   final origins = <(String?, bool)>[];
 
   setUp(() async {
@@ -50,8 +48,8 @@ void main() {
     store = MemorySecureStore();
     apple = FakeAppleSignIn();
     work = Directory.systemTemp.createTempSync('cloud_ui');
-    final r = Random(5);
-    zipBytes = Uint8List.fromList(List.generate(40000, (_) => r.nextInt(256)));
+    zipBytes = backupZipBytes(
+        deviceName: 'iPhone or iPad', madeAt: DateTime.now(), padding: 40000);
     restored.clear();
     origins.clear();
     debugCloudBuildOverride = true;
@@ -76,11 +74,9 @@ void main() {
       cloudSecureStoreProvider.overrideWithValue(store),
       cloudWorkDirProvider.overrideWithValue(() async => work),
       cloudBillingFactoryProvider.overrideWithValue(() => billing),
-      cloudKeyManagerProvider
-          .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
       cloudAppleSignInProvider.overrideWithValue(apple),
-      cloudSnapshotProvider.overrideWithValue((dir) async =>
-          File('${dir.path}/snap.zip')..writeAsBytesSync(zipBytes)),
+      cloudSnapshotProvider.overrideWithValue(fakeSnapshot(bytes: zipBytes)),
+      cloudInspectZipProvider.overrideWithValue(inspectBackupZip),
     ]);
     addTearDown(c.dispose);
     tester.view.physicalSize = const Size(900, 2400);
@@ -104,7 +100,7 @@ void main() {
     return c;
   }
 
-  // Real file IO and crypto run on the real clock between frames.
+  // Real file IO runs on the real clock between frames.
   Future<void> waitFor(WidgetTester tester, Finder f) =>
       pumpUntil(tester, () => f.evaluate().isNotEmpty);
 
@@ -148,6 +144,13 @@ void main() {
         SignInWithAppleButtonStyle.black);
     expect(tester.getSize(appleButton).height, 44);
     expect(server.count + apple.shown, 0, reason: 'nothing until the tap');
+    // Said plainly before anyone signs in: where the backups are kept.
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('cloud-stored-plain')))
+            .data,
+        'Your backups are stored on our server. They are sent over a secure '
+        'connection and are not encrypted by the app.');
     semantics.dispose();
   });
 
@@ -190,58 +193,45 @@ void main() {
     expect(appleButton, findsOneWidget);
   });
 
-  testWidgets(
-      'a backup whose sealed date is not the listed one: the final '
-      'confirmation warns with the sealed date and device', (tester) async {
-    // Signed in and unlocked on a device that has backed up before.
+  /// Signed in on a device that has backed up before, with one listed
+  /// backup whose file is [bytes].
+  Future<void> signedInWith(String id, Uint8List bytes, DateTime listed,
+      {String? sha}) async {
     server.access = 'upload';
-    final k = (await tester.runAsync(() =>
-        const KeyManager(newParams: KdfParams.testing)
-            .createKeys('a good passphrase')))!;
-    server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
     store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-    store.items[CloudSecrets.masterKey] =
-        (await tester.runAsync(() => cachedKeyEntry(k.masterKey)))!;
     await settings.put(kCloudKeychainOwnedKey, true);
     await settings.put(kCloudDeviceHistoryKey, true);
+    server.objects['$kFakeUserId/$id.opcb'] = bytes;
+    server.backups.add({
+      'id': id,
+      'object_path': '$kFakeUserId/$id.opcb',
+      'size_bytes': bytes.length,
+      'kind': 'manual',
+      'device_id': '99999999-9999-4999-8999-999999999999',
+      'device_name': 'Old iPad',
+      'created_at': listed.toIso8601String(),
+      'sha256': sha ?? sha256OfBytes(bytes),
+    });
+  }
+
+  const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
+
+  testWidgets(
+      "a backup whose own date is not the listed one: the final "
+      "confirmation warns with the manifest's date and device", (tester) async {
+    // The list says Nov 20; the file was made on Nov 17 on "Back office".
+    final made = DateTime.utc(2026, 11, 17, 10);
+    final listed = DateTime.utc(2026, 11, 20, 10);
+    final bytes = backupZipBytes(madeAt: made, deviceName: 'Back office');
+    await signedInWith(idA, bytes, listed);
     // This device backed up on Nov 25; the newest listed is Nov 20.
     await settings.put(
         kCloudLastBackupAtKey, DateTime.utc(2026, 11, 25).toIso8601String());
 
-    // The list says Nov 20; the file was sealed on Nov 17 on "Back office".
-    const id = 'aaaaaaaa-0000-4000-8000-00000000000a';
-    final sealed = DateTime.utc(2026, 11, 17, 10);
-    final listed = DateTime.utc(2026, 11, 20, 10);
-    await tester.runAsync(() async {
-      final tmp = Directory.systemTemp.createTempSync('m2_ui');
-      final src = File('${tmp.path}/z.zip')..writeAsBytesSync(zipBytes);
-      final enc = File('${tmp.path}/z.opcb');
-      await const BackupCrypto().encryptFile(
-          src: src,
-          dest: enc,
-          masterKey: k.masterKey,
-          userId: kFakeUserId,
-          backupId: id,
-          schemaVersion: 1,
-          deviceName: 'Back office',
-          now: sealed);
-      server.objects['$kFakeUserId/$id.opcb'] = enc.readAsBytesSync();
-      server.backups.add({
-        'id': id,
-        'object_path': '$kFakeUserId/$id.opcb',
-        'size_bytes': enc.lengthSync(),
-        'kind': 'manual',
-        'device_id': '99999999-9999-4999-8999-999999999999',
-        'device_name': 'Old iPad',
-        'created_at': listed.toIso8601String(),
-      });
-      tmp.deleteSync(recursive: true);
-    });
-
     await pump(tester);
-    final row = find.byKey(const ValueKey('cloud-restore-$id'));
+    final row = find.byKey(const ValueKey('cloud-restore-$idA'));
     await waitFor(tester, row);
-    // The only sign of a hidden newer backup: shown on the list...
+    // The missing-backups hint: shown on the list...
     expect(find.byKey(const ValueKey('cloud-missing-backups')), findsOneWidget);
     expect(find.text(kCloudMissingBackups), findsOneWidget);
 
@@ -255,24 +245,83 @@ void main() {
     expect(first, contains(kCloudMissingBackups));
     await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
 
-    // Downloaded and decrypted: no second cloud dialog. The app's own
-    // restore confirmation is the final one, and it gets the sealed date
-    // and device with the warning (it then defaults to Cancel; see
-    // test/features/backup/restore_confirm_origin_test.dart).
+    // Downloaded and checked: no second cloud dialog, and no key screen.
+    // The app's own restore confirmation is the final one, and it gets the
+    // manifest's date and device with the warning (it then defaults to
+    // Cancel; see test/features/backup/restore_confirm_origin_test.dart).
     await pumpUntil(tester, () => origins.isNotEmpty);
     final (origin, warning) = origins.single;
     expect(
         origin,
         cloudDateMismatchText(
-            sealed: sealed.toLocal(),
-            sealedDevice: 'Back office',
+            made: made.toLocal(),
+            device: 'Back office',
             listed: listed.toLocal()));
     expect(
         origin,
         allOf(startsWith('This backup was made on '), contains('Back office'),
             endsWith('Restore it anyway?')));
     expect(warning, isTrue);
-    expect(restored.single, zipBytes);
+    expect(restored.single, bytes);
+    await pumpUntil(tester, () => work.listSync().isEmpty);
+  });
+
+  testWidgets(
+      'a backup whose manifest names no device: the final confirmation '
+      "shows the list's device, labelled as from the list", (tester) async {
+    final made = DateTime.utc(2026, 11, 20, 9, 30);
+    final bytes = backupZipBytes(madeAt: made, deviceName: null);
+    await signedInWith(idA, bytes, DateTime.utc(2026, 11, 20, 10));
+    await pump(tester);
+    final row = find.byKey(const ValueKey('cloud-restore-$idA'));
+    await waitFor(tester, row);
+    await tap(tester, row);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
+    await pumpUntil(tester, () => origins.isNotEmpty);
+    final (origin, warning) = origins.single;
+    expect(origin, startsWith('This backup was made on '));
+    expect(origin, endsWith('. Device (from the list): Old iPad.'));
+    expect(warning, isFalse);
+  });
+
+  testWidgets(
+      'a damaged download: "This backup is damaged and can\'t be '
+      'restored.", nothing restored, nothing left on the device',
+      (tester) async {
+    final bytes = backupZipBytes();
+    await signedInWith(idA, bytes, DateTime.utc(2026, 11, 20, 10));
+    // The stored file is not the one that was uploaded.
+    final bad = Uint8List.fromList(bytes);
+    bad[bad.length ~/ 2] ^= 0x01;
+    server.objects['$kFakeUserId/$idA.opcb'] = bad;
+    await pump(tester);
+    final row = find.byKey(const ValueKey('cloud-restore-$idA'));
+    await waitFor(tester, row);
+    await tap(tester, row);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
+    await waitFor(tester, find.byKey(const ValueKey('cloud-error')));
+    expect(find.text("This backup is damaged and can't be restored."),
+        findsOneWidget);
+    expect(restored, isEmpty);
+    expect(origins, isEmpty);
+    await pumpUntil(tester, () => work.listSync().isEmpty);
+  });
+
+  testWidgets(
+      'a backup from a newer version of the app: refused, nothing restored',
+      (tester) async {
+    final bytes = backupZipBytes(schemaVersion: 9999);
+    await signedInWith(idA, bytes, DateTime.utc(2026, 11, 20, 10));
+    await pump(tester);
+    final row = find.byKey(const ValueKey('cloud-restore-$idA'));
+    await waitFor(tester, row);
+    await tap(tester, row);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
+    await waitFor(tester, find.text(kCloudNewerBackup));
+    expect(restored, isEmpty);
     await pumpUntil(tester, () => work.listSync().isEmpty);
   });
 
@@ -296,59 +345,22 @@ void main() {
             const ValueKey('cloud-plan-${CloudConfig.monthlyProductId}')));
     expect(billing.bought.single.$2, kFakeUserId);
 
-    // Passphrase and the 24 words.
-    await waitFor(tester, find.byKey(const ValueKey('cloud-set-key')));
-    await tap(tester, find.byKey(const ValueKey('cloud-set-key')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('key-pass')), 'too short');
-    await tester.enterText(
-        find.byKey(const ValueKey('key-pass-again')), 'too short');
-    await tap(tester, find.byKey(const ValueKey('key-continue')));
-    expect(find.text('Use at least 12 characters.'), findsWidgets);
-    await tester.enterText(
-        find.byKey(const ValueKey('key-pass')), 'a good passphrase');
-    await tester.enterText(
-        find.byKey(const ValueKey('key-pass-again')), 'a good passphrase');
-    await tap(tester, find.byKey(const ValueKey('key-continue')));
-    await waitFor(tester, find.byKey(const ValueKey('key-word-23')));
-    final words = [
-      for (var i = 0; i < 24; i++)
-        (tester.widget<Chip>(find.byKey(ValueKey('key-word-$i'))).label as Text)
-            .data!
-            .split(' ')
-            .last,
-    ];
-    expect(server.envelope, isNull, reason: 'nothing saved before the check');
-    await tap(tester, find.byKey(const ValueKey('key-words-done')));
-    final labels = [
-      for (var i = 0; i < 3; i++)
-        tester
-            .widget<TextField>(find.byKey(ValueKey('key-check-$i')))
-            .decoration!
-            .labelText!,
-    ];
-    for (var i = 0; i < 3; i++) {
-      await tester.enterText(find.byKey(ValueKey('key-check-$i')), 'wrong');
-    }
-    await tap(tester, find.byKey(const ValueKey('key-check-done')));
-    expect(find.byKey(const ValueKey('key-problem')), findsOneWidget);
-    for (var i = 0; i < 3; i++) {
-      final n = int.parse(labels[i].split(' ').last);
-      await tester.enterText(
-          find.byKey(ValueKey('key-check-$i')), words[n - 1]);
-    }
-    await tap(tester, find.byKey(const ValueKey('key-check-done')));
-
+    // No key step: no passphrase field, no recovery words, nothing to
+    // unlock. Subscribed means ready.
     // Ready: back up now.
     await waitFor(tester, find.byKey(const ValueKey('cloud-back-up-now')));
-    expect(server.envelope, isNotNull);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const ValueKey('cloud-set-key')), findsNothing);
+    expect(find.byKey(const ValueKey('cloud-unlock')), findsNothing);
+    expect(find.textContaining('assphrase'), findsNothing);
+    expect(find.textContaining('ecovery words'), findsNothing);
     expect(find.text(kCloudNoBackups), findsOneWidget);
     expect(find.text(kCloudNoBackupsBody), findsOneWidget);
     await tap(tester, find.byKey(const ValueKey('cloud-back-up-now')));
     await waitFor(tester, find.text('Restore'));
     expect(server.backups, hasLength(1));
 
-    // Restore: confirm (which device, when), download, decrypt, then the
+    // Restore: confirm (which device, when), download, check, then the
     // app's own restore.
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
@@ -362,11 +374,12 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('cloud-restore-confirm')));
     await pumpUntil(tester, () => restored.isNotEmpty);
     expect(restored.single, zipBytes);
-    // The final confirmation always shows the date and device sealed in
-    // the backup, even when they match the list.
+    // The final confirmation always shows the date and device from the
+    // backup's own manifest, even when they match the list.
     final (origin, warning) = origins.single;
     expect(origin, startsWith('This backup was made on '));
     expect(origin, matches(RegExp(r'^This backup was made on .+ on .+\.$')));
+    expect(origin, endsWith(' on iPhone or iPad.'));
     expect(warning, isFalse);
 
     // A lapsed subscription: restore only.
@@ -393,6 +406,6 @@ void main() {
     expect(server.deleteBodies.single,
         {'apple_authorization_code': 'apple-code-2'});
     expect(server.deleted, isTrue);
-    expect(store.items, isEmpty, reason: 'sign-in and key erased');
+    expect(store.items, isEmpty, reason: 'the sign-in is erased');
   });
 }

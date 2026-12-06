@@ -3,13 +3,11 @@ import 'dart:convert';
 import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
-import 'package:cryptography/dart.dart' show DartSha256;
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart'
-    show keyCheckOf;
 import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
@@ -34,21 +32,22 @@ String fakeAppleIdToken(String rawNonce, {String sub = kFakeAppleSub}) {
       })}.sig';
 }
 
-String fakeSha256Hex(String s) => const DartSha256()
-    .hashSync(utf8.encode(s))
-    .bytes
-    .map((b) => b.toRadixString(16).padLeft(2, '0'))
-    .join();
+String fakeSha256Hex(String s) => sha256.convert(utf8.encode(s)).toString();
 
 /// An in-memory stand-in for the Supabase project, speaking the same HTTP
 /// as the real one for every call Cloud backup makes. No socket is opened:
 /// it is an `http` [MockClient].
+///
+/// Like the real one it keeps accounts apart: every function acts for the
+/// signed-in user (the token's), lists and serves only that user's
+/// backups, and answers another account's backup id with 404 (or, for
+/// begin-upload, 409 backup_id_taken). A row in [backups] without a
+/// `user_id` is [kFakeUserId]'s.
 class FakeSupabase {
   FakeSupabase({this.access = 'upload'});
 
   /// What `my_access()` answers.
   String access;
-  Map<String, dynamic>? envelope;
   final backups = <Map<String, dynamic>>[];
   final objects = <String, Uint8List>{};
   final requests = <http.BaseRequest>[];
@@ -81,6 +80,10 @@ class FakeSupabase {
   /// app sent (a server that swaps backups).
   String? Function(String sent)? ticketId;
 
+  /// When set, begin-upload answers with this object path instead of the
+  /// real one (a server pointing the upload somewhere else).
+  String Function(String path)? ticketPath;
+
   /// abort-upload calls, by upload id.
   final aborted = <String>[];
 
@@ -103,8 +106,16 @@ class FakeSupabase {
   /// The server's clock for pending-session expiry.
   DateTime Function() now = DateTime.now;
 
+  /// The signed-in account's backups (the only ones a request can reach).
+  Iterable<Map<String, dynamic>> get _mine =>
+      backups.where((b) => (b['user_id'] ?? kFakeUserId) == _lastUserId);
+
   int get usageBytes =>
-      backups.fold(0, (n, b) => n + (b['size_bytes'] as num).toInt());
+      _mine.fold(0, (n, b) => n + (b['size_bytes'] as num).toInt());
+
+  /// download_id requests answered 404 because the backup is another
+  /// account's.
+  int foreignDownloadsRefused = 0;
 
   /// When set, the next authed request answers 401 (an expired token the
   /// client must refresh).
@@ -283,30 +294,6 @@ class FakeSupabase {
 
     if (path == '/auth/v1/logout') return http.Response('', 204);
     if (path == '/rest/v1/rpc/my_access') return _json(access);
-    if (path == '/rest/v1/key_envelopes') {
-      if (r.method == 'GET') return _json([if (envelope != null) envelope]);
-      // Insert only: no upsert, no update.
-      if (r.method != 'POST' ||
-          r.url.queryParameters.containsKey('on_conflict') ||
-          (r.headers['Prefer'] ?? '').contains('merge-duplicates')) {
-        return _err(403, '42501', 'permission denied');
-      }
-      final b = body();
-      if (b['user_id'] != kFakeUserId) return _err(403, '42501', 'RLS');
-      final kcv = b['key_check'];
-      if (kcv != null && !RegExp(r'^[0-9a-f]{0,128}$').hasMatch('$kcv')) {
-        return _err(400, '23514', 'key_check');
-      }
-      if (envelope != null) {
-        return _json({
-          'code': '23505',
-          'message': 'duplicate key value violates unique constraint'
-        }, 409);
-      }
-      final at = now().toUtc().toIso8601String();
-      envelope = {...b, 'created_at': at, 'updated_at': at};
-      return http.Response('', 201);
-    }
     if (path.startsWith('/functions/v1/')) {
       final fn = path.substring('/functions/v1/'.length);
       switch (fn) {
@@ -319,7 +306,10 @@ class FakeSupabase {
           final name = rawName == null ? null : '$rawName'.trim();
           final sentId = b['backup_id'];
           final sv = b['schema_version'];
+          final sum = b['sha256'];
           if ((kind != 'auto' && kind != 'manual') ||
+              sum is! String ||
+              !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(sum) ||
               deviceId is! String ||
               !_uuid.hasMatch(deviceId) ||
               sentId is! String ||
@@ -367,10 +357,12 @@ class FakeSupabase {
           }
           uploadKinds.add(kind as String);
           final id = ticketId?.call(sentId) ?? sentId;
-          final objectPath = '$kFakeUserId/$id.opcb';
+          final objectPath = '$_lastUserId/$id.opcb';
           _pending[id] = objectPath;
           _pendingMeta[id] = {
             'at': now(),
+            'user_id': _lastUserId,
+            'sha256': sum.toLowerCase(),
             'kind': kind,
             'device_id': deviceId,
             'device_name': name,
@@ -379,7 +371,7 @@ class FakeSupabase {
           return _json({
             'backup_id': id,
             'bucket': 'backups',
-            'object_path': objectPath,
+            'object_path': ticketPath?.call(objectPath) ?? objectPath,
             'declared_size': size,
             'expires_at':
                 now().add(const Duration(hours: 24)).toUtc().toIso8601String(),
@@ -387,9 +379,13 @@ class FakeSupabase {
             'device_id': deviceId,
             'device_name': name,
             'schema_version': sv,
+            'sha256': sum.toLowerCase(),
           });
         case 'finish-upload':
           final id = body()['backup_id'] as String;
+          if (_pendingMeta[id]?['user_id'] != _lastUserId) {
+            return _err(404, 'session_not_found', 'Upload not found.');
+          }
           final objectPath = _pending.remove(id);
           final meta = _pendingMeta.remove(id);
           if (objectPath == null || !objects.containsKey(objectPath)) {
@@ -399,6 +395,8 @@ class FakeSupabase {
           _finished.add(id);
           final row = {
             'id': id,
+            'user_id': _lastUserId,
+            'sha256': meta?['sha256'],
             'object_path': objectPath,
             'size_bytes': objects[objectPath]!.length,
             'kind': meta?['kind'] ?? 'manual',
@@ -418,6 +416,10 @@ class FakeSupabase {
           if (_finished.contains(id)) {
             return _err(409, 'session_not_pending', 'Already finished.');
           }
+          final owner = _pendingMeta[id]?['user_id'];
+          if (owner != null && owner != _lastUserId) {
+            return _err(404, 'not_found', 'Upload not found.');
+          }
           if (_pending.remove(id) == null && !aborted.contains(id)) {
             return _err(404, 'not_found', 'Upload not found.');
           }
@@ -431,7 +433,9 @@ class FakeSupabase {
             failNextDelete = false;
             return _err(500, 'db_error', 'Try again.');
           }
-          final i = backups.indexWhere((b) => b['id'] == id);
+          // Another account's backup looks the same as none at all.
+          final i = backups.indexWhere((b) =>
+              b['id'] == id && (b['user_id'] ?? kFakeUserId) == _lastUserId);
           if (i < 0) return _err(404, 'not_found', 'Backup not found.');
           final row = backups.removeAt(i);
           objects.remove(row['object_path'] ?? '$kFakeUserId/$id.opcb');
@@ -442,8 +446,11 @@ class FakeSupabase {
             if (access == 'none') {
               return _err(402, 'not_entitled', 'A subscription is needed.');
             }
-            final row = backups.where((b) => b['id'] == dl).firstOrNull;
-            if (row == null) return _err(404, 'not_found', 'Backup not found.');
+            final row = _mine.where((b) => b['id'] == dl).firstOrNull;
+            if (row == null) {
+              if (backups.any((b) => b['id'] == dl)) foreignDownloadsRefused++;
+              return _err(404, 'not_found', 'Backup not found.');
+            }
             final obj = row['object_path'] ?? '$kFakeUserId/$dl.opcb';
             return _json({
               'url': '${downloadUrlBase ?? kFakeUrl}'
@@ -452,7 +459,7 @@ class FakeSupabase {
             });
           }
           final rows = [
-            for (final b in backups)
+            for (final b in _mine)
               {
                 'id': b['id'],
                 'size_bytes': b['size_bytes'],
@@ -463,6 +470,7 @@ class FakeSupabase {
                 'created_at': b['created_at'],
                 if (b.containsKey('schema_version'))
                   'schema_version': b['schema_version'],
+                'sha256': b['sha256'],
               }
           ]..sort((a, b) =>
               (b['created_at'] as String).compareTo(a['created_at'] as String));
@@ -493,9 +501,9 @@ class FakeSupabase {
                 'For safety, sign in again, then delete.');
           }
           deleted = true;
-          envelope = null;
-          backups.clear();
-          objects.clear();
+          backups
+              .removeWhere((b) => (b['user_id'] ?? kFakeUserId) == _lastUserId);
+          objects.removeWhere((path, _) => path.startsWith('$_lastUserId/'));
           return _json({'deleted': true, 'objects_removed': 1});
       }
     }
@@ -596,21 +604,6 @@ class FakeBilling implements BillingService {
   @override
   void dispose() => _out.close();
 }
-
-/// The Keychain entry the controller caches an unlocked key as:
-/// {user_id, mk, key_check}.
-Future<String> cachedKeyEntry(Uint8List mk,
-        {String userId = kFakeUserId}) async =>
-    jsonEncode({
-      'user_id': userId,
-      'mk': base64.encode(mk),
-      'key_check': await keyCheckOf(mk),
-    });
-
-/// The key in a cached entry, or null.
-Uint8List? cachedKeyOf(String? entry) => entry == null
-    ? null
-    : base64.decode((jsonDecode(entry) as Map)['mk'] as String);
 
 /// The Sign in with Apple sheet without a sheet: answers with a fake
 /// identity token for [sub], or as if the user closed it, or failed.

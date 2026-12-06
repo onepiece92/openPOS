@@ -1,32 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show TableUpdate;
-import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:http/http.dart' as http;
 
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
-import 'package:pos_app/features/cloud_backup/crypto/backup_crypto.dart';
-import 'package:pos_app/features/cloud_backup/crypto/common_passwords_license.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/data/supabase_lite.dart';
-import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
-import 'package:pos_app/features/cloud_backup/crypto/passphrase_strength.dart';
 import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_nav_item.dart';
-import 'package:pos_app/features/cloud_backup/presentation/key_setup_page.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
@@ -40,6 +29,7 @@ import '../../_support/temp_hive.dart';
 import '../../_support/test_db.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
 import 'cloud_controller_test.dart' show Harness;
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
 
 /// The fixes from the security and general reviews of Cloud backup.
@@ -50,8 +40,8 @@ void main() {
     String access = 'upload',
     CloudStatusCache? status,
     CloudDevice? device,
-    Future<File> Function(Directory)? makeSnapshot,
-    Future<File> Function(Directory)? makeSnapshotNoPhotos,
+    Future<File> Function(Directory, String)? makeSnapshot,
+    Future<File> Function(Directory, String)? makeSnapshotNoPhotos,
     int maxBackupBytes = kCloudMaxBackupBytes,
   }) {
     made = true;
@@ -69,13 +59,6 @@ void main() {
     made = false;
   });
 
-  Future<NewKeys> keysOnServer(Harness h) async {
-    final k = await const KeyManager(newParams: KdfParams.testing)
-        .createKeys('a good passphrase');
-    h.server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
-    return k;
-  }
-
   /// A backup row from another device, as list-backups shows it.
   Map<String, dynamic> otherDeviceBackup(String id, {int? schema}) => {
         'id': id,
@@ -88,53 +71,10 @@ void main() {
         if (schema != null) 'schema_version': schema,
       };
 
-  group('H1: a cached key is only ever used for its own account', () {
-    test('a key cached for another user is dropped at start', () async {
+  group('a session the server no longer accepts', () {
+    test('a revoked session signs the device out and erases it', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey, userId: 'another-user');
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.locked);
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-    });
-
-    test('a key whose check value is not the envelope\'s is dropped', () async {
-      harness();
-      await keysOnServer(h);
-      // A key for this user id, but not this account's envelope (an old
-      // account under a reused id, or a swapped envelope).
-      await h.signedInWithKey(randomBytes(32));
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.locked);
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-    });
-
-    test('an old-format (plain) cached key is never used', () async {
-      harness();
-      final k = await keysOnServer(h);
       h.signedIn();
-      h.store.items[CloudSecrets.masterKey] = base64.encode(k.masterKey);
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.locked);
-    });
-
-    test('the cached entry is {user_id, mk, key_check}', () async {
-      harness();
-      final k = await keysOnServer(h);
-      h.signedIn();
-      await h.controller.start();
-      await h.controller.unlockWithPassphrase('a good passphrase');
-      final entry = jsonDecode(h.store.items[CloudSecrets.masterKey]!) as Map;
-      expect(entry['user_id'], kFakeUserId);
-      expect(base64.decode(entry['mk'] as String), k.masterKey);
-      expect(entry['key_check'], k.envelope.keyCheck);
-      expect(await keyCheckOf(k.masterKey), hasLength(32));
-    });
-
-    test('a revoked session erases the cached key', () async {
-      harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
       // The saved access token has expired and the refresh token is gone.
       final s = jsonDecode(h.store.items[CloudSecrets.session]!) as Map;
       h.store.items[CloudSecrets.session] = jsonEncode({
@@ -147,51 +87,7 @@ void main() {
       });
       await h.controller.start();
       expect(h.controller.stage, CloudStage.signedOut);
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-      expect(h.store.items[CloudSecrets.session], isNull);
-    });
-
-    test('signing in as a different user drops the other user\'s key',
-        () async {
-      harness();
-      final k = await keysOnServer(h);
-      h.store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(k.masterKey, userId: 'previous-user');
-      await h.controller.start(); // signed out, key dropped with no session
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-      h.store.items[CloudSecrets.masterKey] =
-          await cachedKeyEntry(k.masterKey, userId: 'previous-user');
-      await h.controller.signInWithApple();
-      expect(h.controller.stage, CloudStage.locked);
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-    });
-  });
-
-  group('H2: one envelope per account', () {
-    test('another device set it up first: refetch, locked, plain message',
-        () async {
-      harness();
-      h.signedIn();
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.setPassphrase);
-      final mine = await h.controller.createKeys('a good passphrase');
-      // Meanwhile on the other device:
-      final theirs = await keysOnServer(h);
-      await h.controller.commitKeys(mine);
-      expect(h.controller.stage, CloudStage.locked);
-      expect(h.controller.error, kCloudAlreadySetUp);
-      expect(h.controller.isUnlocked, isFalse);
-      expect(h.store.items[CloudSecrets.masterKey], isNull);
-      expect(h.server.envelope!['key_check'], theirs.envelope.keyCheck,
-          reason: 'theirs stays; nothing was overwritten');
-      final post = h.server.requests.lastWhere(
-          (r) => r.method == 'POST' && r.url.path == '/rest/v1/key_envelopes');
-      expect(post.headers['Prefer'], isNot(contains('merge-duplicates')));
-      expect((jsonDecode((post as http.Request).body) as Map)['key_check'],
-          mine.envelope.keyCheck);
-      // Their passphrase unlocks it.
-      await h.controller.unlockWithPassphrase('a good passphrase');
-      expect(h.controller.stage, CloudStage.ready);
+      expect(h.store.items, isEmpty);
     });
   });
 
@@ -201,8 +97,7 @@ void main() {
 
     test('manual: refused until the user chooses to back up anyway', () async {
       harness(status: CloudStatusCache(settings));
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       h.server.backups
           .add(otherDeviceBackup('b0000001-0000-0000-0000-000000000000'));
       await h.controller.start();
@@ -234,7 +129,7 @@ void main() {
         status: status,
         schedule: AutoBackupSchedule(settings),
         isUploading: () => false,
-        keyOnDevice: () async => true,
+        signedIn: () async => true,
         run: () async {
           runs++;
           await status.setRestoreFirst(true); // what the run found
@@ -260,7 +155,7 @@ void main() {
         status: status,
         schedule: AutoBackupSchedule(settings),
         isUploading: () => false,
-        keyOnDevice: () async => true,
+        signedIn: () async => true,
         shopIsEmpty: () async => true,
         run: () async {
           runs++;
@@ -286,13 +181,7 @@ void main() {
         debugCloudBuildOverride = null;
         debugCloudPlatform = null;
       });
-      await tester.runAsync(() async {
-        final k = await const KeyManager(newParams: KdfParams.testing)
-            .createKeys('a good passphrase');
-        server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
-        store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-        store.items[CloudSecrets.masterKey] = await cachedKeyEntry(k.masterKey);
-      });
+      store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
       await settings.put('cloud_backup_keychain_owned', true);
       server.backups
           .add(otherDeviceBackup('b0000001-0000-0000-0000-000000000000'));
@@ -305,10 +194,7 @@ void main() {
           cloudSecureStoreProvider.overrideWithValue(store),
           cloudWorkDirProvider.overrideWithValue(() async => work),
           cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-          cloudKeyManagerProvider.overrideWithValue(
-              const KeyManager(newParams: KdfParams.testing)),
-          cloudSnapshotProvider.overrideWithValue((dir) async =>
-              File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
+          cloudSnapshotProvider.overrideWithValue(fakeSnapshot()),
         ],
         child: MaterialApp(
             home: Scaffold(
@@ -366,8 +252,7 @@ void main() {
     test('one id per install, sent with a name on every upload', () async {
       final device = CloudDevice(settings, defaultName: () => 'iPad');
       harness(status: CloudStatusCache(settings), device: device);
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       await h.controller.backUpNow();
       await h.controller.renameDevice('  Front counter  ');
@@ -418,8 +303,7 @@ void main() {
   group('#4/#9/#10: abort, stop', () {
     test('a failed upload aborts its server session', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       h.server.failTusCreate = true;
       expect(await h.controller.backUpNow(), isFalse);
@@ -431,8 +315,7 @@ void main() {
 
     test('a stopped upload aborts its session and stores nothing', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       h.server.onTusCreate = h.uploadState.requestCancel;
       expect(await h.controller.backUpNow(), isFalse);
@@ -445,12 +328,11 @@ void main() {
     test('cancelAndWait stops a running upload and waits for its end',
         () async {
       final gate = Completer<void>();
-      harness(makeSnapshot: (dir) async {
+      harness(makeSnapshot: (dir, _) async {
         await gate.future;
         return File('${dir.path}/snap.zip')..writeAsBytesSync([1, 2, 3]);
       });
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       final run = h.controller.backUpNow();
       expect(h.uploadState.running, isTrue);
@@ -481,23 +363,20 @@ void main() {
       expect(s.cancelRequested, isTrue);
     });
 
-    test('encrypting stops between chunks when asked', () async {
-      final dir = Directory.systemTemp.createTempSync('cloud_enc_stop');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final src = File('${dir.path}/z.zip')
-        ..writeAsBytesSync(List.filled(64 * 1024 * 8, 1));
-      var chunks = 0;
-      await expectLater(
-          const BackupCrypto().encryptFile(
-              src: src,
-              dest: File('${dir.path}/z.opcb'),
-              masterKey: randomBytes(32),
-              userId: kFakeUserId,
-              backupId: '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
-              schemaVersion: 16,
-              cancelled: () => ++chunks > 2),
-          throwsA(isA<CancelledException>()));
-      expect(chunks, 3);
+    test('stopping while the file is checked: nothing is sent', () async {
+      // Asked to stop as the snapshot ends: the upload never begins.
+      harness(makeSnapshot: (dir, device) async {
+        final f = await fakeSnapshot()(dir, device);
+        h.uploadState.requestCancel();
+        return f;
+      });
+      h.signedIn();
+      await h.controller.start();
+      expect(await h.controller.backUpNow(), isFalse);
+      expect(h.controller.error, kCloudStopped);
+      expect(h.server.beginBodies, isEmpty);
+      expect(h.server.objects, isEmpty);
+      expect(h.work.listSync(), isEmpty);
     });
   });
 
@@ -505,13 +384,17 @@ void main() {
     late Box<dynamic> settings;
     setUp(() async => settings = await openTempSettingsBox());
 
-    Future<File> small(Directory dir) async =>
+    Future<File> small(Directory dir, String _) async =>
         File('${dir.path}/small.zip')..writeAsBytesSync(List.filled(500, 7));
+    // With photos: over the 100,000-byte limit these tests set.
+    final big = fakeSnapshot(bytes: backupZipBytes(padding: 150000));
 
     test('manual over the limit: nothing sent, then without photos', () async {
-      harness(makeSnapshotNoPhotos: small, maxBackupBytes: 100000);
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      harness(
+          makeSnapshot: big,
+          makeSnapshotNoPhotos: small,
+          maxBackupBytes: 100000);
+      h.signedIn();
       await h.controller.start();
       expect(await h.controller.backUpNow(), isFalse);
       expect(h.controller.tooLarge, isTrue);
@@ -523,9 +406,11 @@ void main() {
     test('automatic over the limit: without photos, with a note', () async {
       final status = CloudStatusCache(settings);
       harness(
-          status: status, makeSnapshotNoPhotos: small, maxBackupBytes: 100000);
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+          status: status,
+          makeSnapshot: big,
+          makeSnapshotNoPhotos: small,
+          maxBackupBytes: 100000);
+      h.signedIn();
       await h.controller.start();
       expect(await h.controller.backUpNow(kind: 'auto'), isTrue);
       expect(status.lastNote, kCloudNoPhotosNote);
@@ -536,8 +421,7 @@ void main() {
 
     test('over quota: used and limit shown, delete frees space', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       await h.controller.backUpNow(); // one backup
       h.server.quotaBytes = h.server.usageBytes + 10;
@@ -564,8 +448,7 @@ void main() {
 
     test('a backup from a newer app is refused before downloading', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       h.server.backups.add(otherDeviceBackup(
           'b0000009-0000-0000-0000-000000000000',
           schema: 99));
@@ -586,13 +469,12 @@ void main() {
       late DateTime snapAt;
       harness(
           status: status,
-          makeSnapshot: (dir) async {
+          makeSnapshot: (dir, _) async {
             snapAt = DateTime.now();
             await Future<void>.delayed(const Duration(milliseconds: 50));
             return File('${dir.path}/snap.zip')..writeAsBytesSync([1, 2, 3]);
           });
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       await h.controller.backUpNow();
       expect(status.lastBackupAt!.isAfter(snapAt), isFalse);
@@ -731,7 +613,7 @@ void main() {
         status: status,
         schedule: schedule,
         isUploading: () => true,
-        keyOnDevice: () async => true,
+        signedIn: () async => true,
         run: () async => CloudRunOutcome.backedUp,
         background: MemoryBackgroundScheduler(),
       );
@@ -741,100 +623,10 @@ void main() {
     });
   });
 
-  group('M1: passphrase strength', () {
-    test('length, words or mixed kinds, and not common', () {
-      expect(checkPassphrase('short words').ok, isFalse);
-      expect(checkPassphrase('abcdefghijklmn').problem,
-          'Use at least 3 words, or mix letters, numbers and symbols.');
-      expect(
-          checkPassphrase('iloveyou1234').problem, contains('common password'));
-      expect(checkPassphrase('passwordpassword').ok, isFalse);
-      expect(checkPassphrase('aaaaaaaaaaaaaaaa').ok, isFalse);
-      expect(checkPassphrase('correct horse battery').ok, isTrue);
-      expect(checkPassphrase('Tr0ub4dor&3xyz').ok, isTrue);
-      expect(checkPassphrase('correct horse battery staple tree').strength,
-          PassphraseStrength.strong);
-      expect(commonPasswords.length, greaterThan(9000));
-      expect(commonPasswords, contains('qwerty'));
-    });
-
-    test('Generate gives 6 BIP-39 words that pass', () {
-      final p = generatePassphrase(Random(1));
-      expect(p.split(' '), hasLength(6));
-      expect(checkPassphrase(p).ok, isTrue);
-      expect(generatePassphrase(Random(2)), isNot(p));
-    });
-
-    test('the same passphrase in any Unicode form unlocks (NFKC)', () async {
-      final k = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('ﬁsh and chips daily');
-      final mk = await const KeyManager()
-          .unlockWithPassphrase(k.envelope, 'fish and chips daily');
-      expect(mk, k.masterKey);
-    });
-
-    test('recovery needs exactly 24 words', () async {
-      final k = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      await expectLater(
-          const KeyManager()
-              .unlockWithRecovery(k.envelope, k.recoveryWords.sublist(0, 23)),
-          throwsA(isA<WrongSecretException>()));
-      expect(
-          await const KeyManager()
-              .unlockWithRecovery(k.envelope, [...k.recoveryWords, '']),
-          k.masterKey);
-    });
-
-    testWidgets('the setup page shows a meter and can generate one',
-        (tester) async {
-      harness();
-      await tester.pumpWidget(
-          MaterialApp(home: KeySetupPage(controller: h.controller)));
-      await tester.enterText(find.byKey(const ValueKey('key-pass')), 'abc');
-      await tester.pump();
-      expect(find.byKey(const ValueKey('key-meter')), findsOneWidget);
-      expect(find.text('Use at least 12 characters.'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('key-generate')));
-      await tester.pump();
-      final pass = tester
-          .widget<TextField>(find.byKey(const ValueKey('key-pass')))
-          .controller!
-          .text;
-      expect(pass.split(' '), hasLength(6));
-      expect(
-          tester
-              .widget<TextField>(find.byKey(const ValueKey('key-pass')))
-              .enableSuggestions,
-          isFalse);
-    });
-  });
-
   group('security Lows', () {
-    test('an empty key_check counts as none, not a mismatch', () async {
-      final k = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      final env =
-          KeyEnvelope.fromJson({...k.envelope.toJson(), 'key_check': ''});
-      expect(
-          await const KeyManager()
-              .unlockWithPassphrase(env, 'a good passphrase'),
-          k.masterKey);
-      harness();
-      h.server.envelope = {
-        'user_id': kFakeUserId,
-        ...k.envelope.toJson(),
-        'key_check': '',
-      };
-      await h.signedInWithKey(k.masterKey);
-      await h.controller.start();
-      expect(h.controller.stage, CloudStage.ready, reason: 'key kept');
-    });
-
     test('a download link off the project host is refused', () async {
       harness();
-      final k = await keysOnServer(h);
-      await h.signedInWithKey(k.masterKey);
+      h.signedIn();
       await h.controller.start();
       await h.controller.backUpNow();
       h.server.downloadUrlBase = 'https://evil.example.com';
@@ -848,58 +640,6 @@ void main() {
       h.server.downloadUrlBase = null;
       expect((await h.api.downloadUrl(h.controller.backups.single.id)).host,
           'ref.supabase.co');
-    });
-
-    test('the SecLists notice is registered in the cloud build', () async {
-      debugCloudBuildOverride = true;
-      addTearDown(() => debugCloudBuildOverride = null);
-      cloudBackupHost(child: const SizedBox());
-      final licenses = await LicenseRegistry.licenses.toList();
-      final entry =
-          licenses.where((l) => l.packages.contains(kSecListsPackage)).toList();
-      expect(entry, hasLength(1));
-      cloudBackupHost(child: const SizedBox()); // once only
-      expect(
-          (await LicenseRegistry.licenses.toList())
-              .where((l) => l.packages.contains(kSecListsPackage)),
-          hasLength(1));
-      expect(entry.single.paragraphs.map((p) => p.text).join('\n'),
-          contains('Copyright (c) 2018 Daniel Miessler'));
-    });
-  });
-
-  group('M3: key settings from the server are bounded', () {
-    setUp(() => debugAllowTestKdfParams = false);
-    tearDown(() => debugAllowTestKdfParams = true);
-
-    test('memory 19–256 MiB, iterations 1–10, parallelism 1–4', () {
-      bool ok(int m, int t, int p) =>
-          KdfParams(memoryKiB: m, iterations: t, parallelism: p).withinBounds;
-      expect(ok(19 * 1024, 1, 1), isTrue);
-      expect(ok(256 * 1024, 10, 4), isTrue);
-      expect(ok(19 * 1024 - 1, 3, 1), isFalse);
-      expect(ok(256 * 1024 + 1, 3, 1), isFalse);
-      expect(ok(64 * 1024, 0, 1), isFalse);
-      expect(ok(64 * 1024, 11, 1), isFalse);
-      expect(ok(64 * 1024, 3, 0), isFalse);
-      expect(ok(64 * 1024, 3, 5), isFalse);
-      expect(KdfParams.standard.withinBounds, isTrue);
-      expect(KdfParams.lowMemory.withinBounds, isTrue);
-    });
-
-    test('an out-of-bounds envelope is refused before any work', () async {
-      final kdf = _CountingKdf();
-      final weak = KeyEnvelope(
-        params: KdfParams.testing,
-        salt: randomBytes(16),
-        wrappedMkPass: randomBytes(72),
-        wrappedMkRecovery: randomBytes(72),
-      );
-      await expectLater(KeyManager(kdf: kdf).unlockWithPassphrase(weak, 'x'),
-          throwsA(isA<UnsupportedKdfException>()));
-      expect(kdf.calls, 0);
-      expect(() => KdfParams.fromJson(const {'m': '1', 't': 1, 'p': 1}),
-          throwsA(isA<UnsupportedKdfException>()));
     });
   });
 
@@ -926,13 +666,4 @@ void main() {
           'Bearer access-${h.server.tokenSerial}');
     });
   });
-}
-
-class _CountingKdf implements PassphraseKdf {
-  int calls = 0;
-  @override
-  Future<Uint8List> derive(String p, Uint8List salt, KdfParams params) async {
-    calls++;
-    return Uint8List(32);
-  }
 }

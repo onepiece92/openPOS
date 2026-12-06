@@ -12,8 +12,6 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/data/snapshot_providers.dart';
 import 'package:pos_app/features/backup/data/temp_files.dart';
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/background_tasks.dart';
 import 'package:pos_app/features/cloud_backup/data/billing.dart';
@@ -80,26 +78,39 @@ final cloudSecureStoreProvider =
 final cloudBillingFactoryProvider =
     Provider<BillingService Function()>((_) => StoreKitBilling.new);
 
-final cloudKeyManagerProvider =
-    Provider<KeyManager>((_) => const KeyManager(kdf: IsolateKdf()));
-
 /// The system Sign in with Apple sheet (tests override it). Nothing is
 /// asked of Apple until the user taps Sign in with Apple.
 final cloudAppleSignInProvider =
     Provider<AppleSignIn>((_) => const PluginAppleSignIn());
 
 /// Writes a full Open POS backup (with receipt photos, like "Back up
-/// everything") into a folder: the app's existing snapshot code.
-final cloudSnapshotProvider = Provider<Future<File> Function(Directory)>(
-    (ref) => (dir) =>
-        ref.read(snapshotCoordinatorProvider).create(dir, includePhotos: true));
+/// everything") into a folder: the app's existing snapshot code, so a
+/// cloud backup is the same zip as one made on the device. The device's
+/// name goes into the zip's manifest.
+final cloudSnapshotProvider =
+    Provider<Future<File> Function(Directory, String)>((ref) => (dir, device) =>
+        ref
+            .read(snapshotCoordinatorProvider)
+            .create(dir, includePhotos: true, deviceName: device));
 
 /// The same without receipt photos, for a backup over 250 MB. Null: the
 /// one above (tests).
 final cloudSnapshotNoPhotosProvider =
-    Provider<Future<File> Function(Directory)?>((ref) => (dir) => ref
-        .read(snapshotCoordinatorProvider)
-        .create(dir, includePhotos: false));
+    Provider<Future<File> Function(Directory, String)?>((ref) =>
+        (dir, device) => ref
+            .read(snapshotCoordinatorProvider)
+            .create(dir, includePhotos: false, deviceName: device));
+
+/// Reads a downloaded backup's own manifest (the app's snapshot code).
+final cloudInspectZipProvider =
+    Provider<Future<CloudZipInfo> Function(File)>((ref) => (zip) async {
+          final m = await ref.read(snapshotCoordinatorProvider).inspect(zip);
+          return (
+            schemaVersion: m.schemaVersion,
+            madeAt: m.madeAt.toLocal(),
+            deviceName: m.deviceName,
+          );
+        });
 
 /// This install's id and name.
 final cloudDeviceProvider =
@@ -162,13 +173,13 @@ final cloudControllerProvider =
     workDir: ref.read(cloudWorkDirProvider),
     makeSnapshot: ref.read(cloudSnapshotProvider),
     makeSnapshotNoPhotos: ref.read(cloudSnapshotNoPhotosProvider),
+    inspectZip: ref.read(cloudInspectZipProvider),
     device: ref.read(cloudDeviceProvider),
     keychainOwned: () => settings.get(kCloudKeychainOwnedKey) == true,
     markKeychainOwned: () => settings.put(kCloudKeychainOwnedKey, true),
     status: ref.read(cloudStatusCacheProvider),
     uploadState: ref.read(cloudUploadStateProvider),
     schemaVersion: AppDatabase.currentSchemaVersion,
-    keys: ref.read(cloudKeyManagerProvider),
     isSampleShop: () => ref.read(settingsProvider).sampleShop != null,
     apple: ref.read(cloudAppleSignInProvider),
   );
@@ -201,7 +212,7 @@ const kAutoBackupReplyTimeout = Duration(seconds: 20);
 /// THE upload, for every caller: takes the one slot (or returns
 /// [CloudRunOutcome.ignored]), makes sure the controller has started, and
 /// runs [CloudController.backUpNow]. [automatic]: the account must be
-/// ready (signed in, subscribed, unlocked) as the server sees it right
+/// ready (signed in, subscribed) as the server sees it right
 /// now, or nothing is uploaded; a slow or missing connection gives up
 /// after [kAutoBackupReplyTimeout].
 Future<({CloudRunOutcome outcome, String? error})> runSharedUpload({
@@ -236,7 +247,7 @@ Future<({CloudRunOutcome outcome, String? error})> runSharedUpload({
           error: c.error,
         );
       }
-      if (c.stage != CloudStage.ready || !c.access.canUpload || !c.isUnlocked) {
+      if (c.stage != CloudStage.ready || !c.access.canUpload) {
         return (outcome: CloudRunOutcome.notReady, error: null);
       }
     }
@@ -262,13 +273,12 @@ Future<({CloudRunOutcome outcome, String? error})> runSharedUpload({
   }
 }
 
-/// A saved sign-in and an unlocked key on this device: Keychain reads
-/// only, no network.
-Future<bool> cloudKeyOnDevice(CloudSecureStore store, bool owned) async {
+/// A saved sign-in on this device: one Keychain read, no network.
+/// Nothing else is needed to back up (there is no key).
+Future<bool> cloudSignedInOnDevice(CloudSecureStore store, bool owned) async {
   if (!owned) return false;
   try {
-    return await store.read(CloudSecrets.session) != null &&
-        await store.read(CloudSecrets.masterKey) != null;
+    return await store.read(CloudSecrets.session) != null;
   } catch (_) {
     return false;
   }
@@ -297,8 +307,8 @@ final cloudAutoBackupProvider = Provider.autoDispose<AutoCloudBackup>((ref) {
     status: ref.read(cloudStatusCacheProvider),
     schedule: AutoBackupSchedule(settings),
     isUploading: () => slot.running,
-    keyOnDevice: () =>
-        cloudKeyOnDevice(store, settings.get(kCloudKeychainOwnedKey) == true),
+    signedIn: () => cloudSignedInOnDevice(
+        store, settings.get(kCloudKeychainOwnedKey) == true),
     run: () async => (await runSharedUpload(
       slot: slot,
       existed: ref.exists(cloudControllerProvider),

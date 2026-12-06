@@ -32,12 +32,10 @@ void main() {
     expect(bad, isEmpty);
   });
 
-  test('network, crypto and store packages are imported only in the module',
-      () {
+  test('network, hash and store packages are imported only in the module', () {
     const cloudOnly = [
       'package:http/',
-      'package:cryptography/',
-      'package:bip39_mnemonic/',
+      'package:crypto/',
       'package:in_app_purchase',
       'package:supabase',
       'package:sign_in_with_apple',
@@ -96,6 +94,11 @@ void main() {
     bool dep(String name) =>
         RegExp('^\\s+$name:', multiLine: true).hasMatch(pubspec);
     expect(dep('supabase_flutter'), isFalse);
+    // Backups are not encrypted by the app: the encryption packages of
+    // the earlier design must not come back unnoticed.
+    expect(dep('cryptography'), isFalse);
+    expect(dep('bip39_mnemonic'), isFalse);
+    expect(Directory('lib/features/cloud_backup/crypto').existsSync(), isFalse);
     expect(dep('flutter_secure_storage'), isFalse);
     expect(RegExp(r'^\s+in_app_purchase:', multiLine: true).hasMatch(pubspec),
         isFalse,

@@ -86,8 +86,8 @@ const kReleaseNotes = <ReleaseNote>[
         'iCloud or computer backups. Make a backup file in the app.',
     iosCloudBullet: 'On iPhone and iPad, Open POS data is no longer part of '
         'iCloud or computer backups. Make a backup file in the app, or turn '
-        'on the optional, paid, end-to-end encrypted Cloud backup (Sign in '
-        'with Apple) in Features.',
+        'on the optional, paid Cloud backup (Sign in with Apple) in '
+        'Features.',
   ),
   ReleaseNote(
     version: '1.2.0',

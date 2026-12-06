@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/apple_sign_in.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
@@ -192,6 +190,7 @@ void main() {
         'size_bytes': 10,
         'kind': 'manual',
         'backup_id': '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
+        'sha256': 'ab' * 32,
         'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
         'device_name': 'x',
       });
@@ -209,6 +208,7 @@ void main() {
             'size_bytes': 1,
             'kind': 'manual',
             'backup_id': '6f1c2a9e-1111-4c2d-9b7a-0123456789ab',
+            'sha256': 'ab' * 32,
             'device_id': '0b6c2f4e-1d2a-4c3b-9e8f-7a6b5c4d3e2f',
           }),
           throwsA(isA<CloudApiException>()
@@ -236,28 +236,6 @@ void main() {
         server.access = v;
         expect(await c.myAccess(), want);
       }
-    });
-
-    test('key envelope: inserted once with its key check, read back', () async {
-      expect(await c.fetchEnvelope(), isNull);
-      final keys = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a long passphrase');
-      await c.saveEnvelope(keys.envelope);
-      final post = server.requests.last as http.Request;
-      // Insert once: no upsert, and the key check value goes with it.
-      expect(post.url.queryParameters.containsKey('on_conflict'), isFalse);
-      expect(post.headers['Prefer'], isNot(contains('merge-duplicates')));
-      expect(
-          (jsonDecode(post.body) as Map)['key_check'], keys.envelope.keyCheck);
-      expect(keys.envelope.keyCheck, matches(RegExp(r'^[0-9a-f]{32}$')));
-      final back = await c.fetchEnvelope();
-      expect(server.requests.last.url.queryParameters['user_id'],
-          'eq.$kFakeUserId');
-      expect(back!.wrappedMkPass, keys.envelope.wrappedMkPass);
-      expect(back.keyCheck, keys.envelope.keyCheck);
-      // A second envelope (another device got there first) is refused.
-      await expectLater(c.saveEnvelope(keys.envelope),
-          throwsA(isA<EnvelopeExistsException>()));
     });
 
     test('signed URL download streams the object to a file', () async {

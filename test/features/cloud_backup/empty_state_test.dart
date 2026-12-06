@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +8,6 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import 'package:pos_app/core/build_flags.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
@@ -18,11 +15,12 @@ import 'package:pos_app/shared/widgets/app_empty_state.dart';
 
 import '../../_support/temp_hive.dart';
 import '../../app_root_retry_test.dart' show pumpUntil;
+import 'cloud_test_support.dart';
 import 'fake_supabase.dart';
 
 /// Cloud backups list with nothing in it: one sentence, and a Back up now
-/// button only for someone signed in, unlocked, allowed to upload, and not
-/// on the sample shop.
+/// button only for someone signed in, allowed to upload, and not on the
+/// sample shop.
 void main() {
   late Box<dynamic> settings;
   late Directory work;
@@ -39,18 +37,12 @@ void main() {
     if (work.existsSync()) work.deleteSync(recursive: true);
   });
 
-  /// Signed in and unlocked on a server with no backups.
+  /// Signed in on a server with no backups.
   Future<FakeSupabase> pump(WidgetTester tester,
       {required String access, bool sample = false}) async {
     final server = FakeSupabase(access: access);
     final store = MemorySecureStore();
-    await tester.runAsync(() async {
-      final k = await const KeyManager(newParams: KdfParams.testing)
-          .createKeys('a good passphrase');
-      server.envelope = {'user_id': kFakeUserId, ...k.envelope.toJson()};
-      store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
-      store.items[CloudSecrets.masterKey] = await cachedKeyEntry(k.masterKey);
-    });
+    store.items[CloudSecrets.session] = jsonEncode(server.serverSession());
     await settings.put('cloud_backup_keychain_owned', true);
     if (sample) await settings.put(kSampleShopKey, 'US');
     addTearDown(() => settings.delete(kSampleShopKey));
@@ -65,10 +57,8 @@ void main() {
         cloudSecureStoreProvider.overrideWithValue(store),
         cloudWorkDirProvider.overrideWithValue(() async => work),
         cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
-        cloudKeyManagerProvider
-            .overrideWithValue(const KeyManager(newParams: KdfParams.testing)),
-        cloudSnapshotProvider.overrideWithValue((dir) async =>
-            File('${dir.path}/snap.zip')..writeAsBytesSync(Uint8List(5000))),
+        cloudSnapshotProvider.overrideWithValue(fakeSnapshot()),
+        cloudInspectZipProvider.overrideWithValue(inspectBackupZip),
       ],
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -88,7 +78,7 @@ void main() {
 
   final backUp = find.byKey(const ValueKey('cloud-back-up-now'));
 
-  testWidgets('signed in, unlocked, may upload: the sentence and one button',
+  testWidgets('signed in, may upload: the sentence and one button',
       (tester) async {
     final server = await pump(tester, access: 'upload');
     expect(find.text(kCloudNoBackupsBody), findsOneWidget);

@@ -241,7 +241,7 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
       _counted.clear();
       _notes.clear();
       setState(() => _justClosed = closed);
-      // Cloud backup on (iOS, signed in, unlocked): back the closed day up.
+      // Cloud backup on (iOS, signed in): back the closed day up.
       // Otherwise nothing happens and nothing is sent.
       cloudBackupAfterCloseDay(context);
     } catch (e) {

@@ -13,10 +13,11 @@ import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 const kCloudBackupRoute = '/cloud-backup';
 
 const kCloudTurnOnTitle = 'Turn on Cloud backup';
-const kCloudTurnOnBody = 'Cloud backup keeps an encrypted copy of your shop '
-    'off this device, so you can restore it on a new phone. It is optional '
-    'and paid, and you can turn it off at any time in Features. Nothing is '
-    'sent anywhere until you turn it on and sign in.';
+const kCloudTurnOnBody = 'Cloud backup keeps a copy of your shop off this '
+    'device, so you can restore it on a new phone by signing in. It is '
+    'optional and paid, and you can turn it off at any time in Features. '
+    'Nothing is sent anywhere until you turn it on and sign in.\n\n'
+    '$kCloudStoredPlain';
 const kCloudSeePrice = 'See price';
 const kCloudTurnOn = 'Turn on';
 

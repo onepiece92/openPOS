@@ -11,7 +11,7 @@ import 'package:pos_app/features/cloud_backup/state/cloud_status.dart';
 /// which checks, in this order and before anything leaves the device:
 /// Cloud backup is on, the cached `my_access()` says "upload" (signed in,
 /// verified subscription), a backup is due, no failure back-off is
-/// waiting, no upload is running, and the key is unlocked on this device.
+/// waiting, no upload is running, and a sign-in is saved on this device.
 /// Only then does it run THE upload (the same one, and the same single
 /// slot, as "Back up now"); the controller then confirms the subscription
 /// with the server before it uploads anything.
@@ -42,7 +42,7 @@ const kCloudAutoLine = 'Automatic backup: about daily';
 enum AutoBackupTrigger { appOpen, resume, closeDay, background }
 
 enum AutoBackupResult {
-  /// Off, signed out, no subscription, or the key is not on this device.
+  /// Off, signed out, or no subscription.
   ineligible,
   notDue,
 
@@ -64,8 +64,8 @@ enum CloudRunOutcome {
   failed,
   offline,
 
-  /// The server said this account cannot upload right now, or the key is
-  /// locked: nothing was uploaded.
+  /// The server said this account cannot upload right now: nothing was
+  /// uploaded.
   notReady,
 }
 
@@ -121,7 +121,7 @@ class AutoCloudBackup {
     required this.status,
     required this.schedule,
     required this.isUploading,
-    required this.keyOnDevice,
+    required this.signedIn,
     required this.run,
     required this.background,
     Future<bool> Function()? shopIsEmpty,
@@ -137,9 +137,8 @@ class AutoCloudBackup {
   /// THE upload slot is taken.
   final bool Function() isUploading;
 
-  /// A saved sign-in and an unlocked key are on this device (Keychain
-  /// only, no network).
-  final Future<bool> Function() keyOnDevice;
+  /// A sign-in is saved on this device (Keychain only, no network).
+  final Future<bool> Function() signedIn;
 
   /// THE upload, as an automatic backup.
   final Future<CloudRunOutcome> Function() run;
@@ -179,7 +178,7 @@ class AutoCloudBackup {
         if (t == AutoBackupTrigger.background) await plan();
         return AutoBackupResult.waiting;
       }
-      if (!await keyOnDevice()) {
+      if (!await signedIn()) {
         await _withdraw();
         return AutoBackupResult.ineligible;
       }

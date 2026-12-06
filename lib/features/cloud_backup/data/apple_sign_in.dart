@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:cryptography/cryptography.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
@@ -128,7 +128,5 @@ String newRawNonce([Random? random]) {
 
 /// Lower-case hex SHA-256 of [s]: what Apple embeds in the ID token and
 /// what Supabase (GoTrue) compares with the hash of the raw nonce.
-Future<String> sha256Hex(String s) async {
-  final h = await Sha256().hash(utf8.encode(s));
-  return h.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-}
+Future<String> sha256Hex(String s) async =>
+    sha256.convert(utf8.encode(s)).toString();

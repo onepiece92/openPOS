@@ -5,7 +5,6 @@ import 'dart:io' show File;
 import 'package:http/http.dart' as http;
 
 import 'package:pos_app/features/cloud_backup/config.dart';
-import 'package:pos_app/features/cloud_backup/crypto/envelope.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 
@@ -18,8 +17,10 @@ import 'package:pos_app/features/cloud_backup/data/secure_store.dart';
 /// - Auth (GoTrue): Sign in with Apple (`/auth/v1/token?grant_type=id_token`),
 ///   token refresh, sign-out.
 /// - Edge Functions: `/functions/v1/<name>` with the user's JWT.
-/// - PostgREST: the user's own rows (RLS) and `rpc/my_access`.
+/// - PostgREST: `rpc/my_access` only.
 /// - Storage: a signed download URL. Uploads go through TUS (tus.dart).
+///
+/// Every request goes over HTTPS. Backups are not encrypted by the app.
 ///
 /// The session is kept in [CloudSecureStore] (the Keychain), never in Hive.
 class SupabaseLite {
@@ -83,12 +84,10 @@ class SupabaseLite {
     }
   }
 
-  /// The session is gone (revoked, unreadable, signed out): the cached
-  /// key goes with it, so it can never be used by another sign-in.
+  /// The session is gone (revoked, unreadable, signed out).
   Future<void> _dropSession() async {
     _session = null;
     await _store.delete(CloudSecrets.session);
-    await _store.delete(CloudSecrets.masterKey);
   }
 
   Future<void> _save(CloudSession s) async {
@@ -138,8 +137,7 @@ class SupabaseLite {
               headers: _anon,
               body: jsonEncode({'refresh_token': s.refreshToken}));
           if (r.statusCode == 400 || r.statusCode == 401) {
-            // The refresh token was revoked or used up: signed out, and
-            // the cached key goes too.
+            // The refresh token was revoked or used up: signed out.
             await _dropSession();
           }
           _check(r);
@@ -161,8 +159,8 @@ class SupabaseLite {
         }
       }();
 
-  /// Revokes the session on the server (best effort) and forgets it here,
-  /// with the cached key. An expired access token is refreshed first, so
+  /// Revokes the session on the server (best effort) and forgets it here.
+  /// An expired access token is refreshed first, so
   /// the logout is not refused and the refresh token really is revoked.
   Future<void> signOut() async {
     final s = _session;
@@ -224,27 +222,6 @@ class SupabaseLite {
     final r = await _authed('POST', '/rest/v1/rpc/my_access', body: const {});
     _check(r);
     return CloudAccess.parse(jsonDecode(r.body));
-  }
-
-  Future<KeyEnvelope?> fetchEnvelope() async {
-    final r = await _authed('GET', '/rest/v1/key_envelopes',
-        query: {'select': '*', 'user_id': 'eq.${_uid()}'});
-    _check(r);
-    final rows = jsonDecode(r.body) as List;
-    return rows.isEmpty
-        ? null
-        : KeyEnvelope.fromJson(Map<String, dynamic>.from(rows.first as Map));
-  }
-
-  /// Saves the account's key envelope. Insert only, once: the server
-  /// refuses a second one, and [EnvelopeExistsException] says another
-  /// device set it up first.
-  Future<void> saveEnvelope(KeyEnvelope e) async {
-    final r = await _authed('POST', '/rest/v1/key_envelopes',
-        headers: {'Prefer': 'return=minimal'},
-        body: {'user_id': _uid(), ...e.toJson()});
-    if (r.statusCode == 409) throw const EnvelopeExistsException();
-    _check(r);
   }
 
   /// The account's backups, newest first, with its space use
@@ -320,14 +297,6 @@ class SupabaseLite {
     }
   }
 
-  String _uid() {
-    final id = _session?.userId;
-    if (id == null) {
-      throw const CloudApiException(401, 'signed_out', 'Sign in first.');
-    }
-    return id;
-  }
-
   // ── responses ─────────────────────────────────────────────────────────
 
   static Map<String, dynamic> _json(http.Response r) =>
@@ -378,11 +347,4 @@ class CloudApiException implements Exception {
 
   @override
   String toString() => message;
-}
-
-/// The account already has a key envelope (set up on another device).
-class EnvelopeExistsException extends CloudApiException {
-  const EnvelopeExistsException()
-      : super(409, 'envelope_exists',
-            'Cloud backup was already set up on another device.');
 }

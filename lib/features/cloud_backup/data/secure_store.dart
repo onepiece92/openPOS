@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
-/// Where Cloud backup keeps its secrets on the device: the sign-in session
-/// and the unlocked master key. Nothing else of the cloud lives anywhere.
+/// Where Cloud backup keeps its one secret on the device: the sign-in
+/// session. Nothing else of the cloud is secret.
 abstract class CloudSecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -15,8 +15,10 @@ abstract class CloudSecureStore {
 /// Item names in the store.
 abstract final class CloudSecrets {
   static const session = 'session';
-  static const masterKey = 'master_key';
-  static const all = [session, masterKey];
+
+  /// Test builds of the earlier, encrypted design kept a key under this
+  /// name. Nothing writes or reads it now; it is only ever deleted.
+  static const legacyMasterKey = 'master_key';
 }
 
 /// The iOS Keychain, through a tiny method channel (native side:

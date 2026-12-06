@@ -22,10 +22,6 @@ String cloudRowSubtitle(CloudController c) {
       return "Couldn't reach Cloud backup";
     case CloudStage.subscribe:
       return 'No subscription';
-    case CloudStage.setPassphrase:
-      return 'Set a passphrase to start';
-    case CloudStage.locked:
-      return 'Locked on this device';
     case CloudStage.ready:
       final last = c.backups.isEmpty
           ? 'no backup yet'

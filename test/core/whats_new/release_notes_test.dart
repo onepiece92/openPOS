@@ -40,8 +40,11 @@ void main() {
     test('iOS cloud build: 6 bullets with Cloud wording and new footer', () {
       final b = n.shownBullets(ios: true, cloud: true);
       expect(b.length, 6);
-      expect(b.last,
-          contains('end-to-end encrypted Cloud backup (Sign in with Apple)'));
+      expect(
+          b.last,
+          'On iPhone and iPad, Open POS data is no longer part of iCloud or '
+          'computer backups. Make a backup file in the app, or turn on the '
+          'optional, paid Cloud backup (Sign in with Apple) in Features.');
       expect(whatsNewFooter(cloud: true), kWhatsNewCloudLine);
     });
     test('the guides bullet says which guides run where', () {
@@ -54,18 +57,25 @@ void main() {
           'sample shop.');
       expect(b.any((x) => x.contains('Or try a sample shop')), isFalse);
     });
-    test('only the iOS cloud bullet says end-to-end', () {
-      final others = <String?>[
-        ...n.bullets,
-        n.iosBullet,
-        n.title,
+    test('no note text says end-to-end or encrypted', () {
+      // Cloud backups are not encrypted by the app: no release note, of
+      // any version, may say they are.
+      final all = <String?>[
+        for (final r in kReleaseNotes) ...[
+          r.title,
+          ...r.bullets,
+          r.iosBullet,
+          r.iosCloudBullet,
+        ],
         kWhatsNewCloudLine,
         kWhatsNewOfflineLine,
       ];
-      for (final t in others) {
-        expect(t!.toLowerCase(), isNot(contains('end-to-end')));
+      for (final t in all.whereType<String>()) {
+        final l = t.toLowerCase();
+        expect(l, isNot(contains('end-to-end')));
+        expect(l, isNot(contains('encrypt')));
+        expect(l, isNot(contains('passphrase')));
       }
-      expect(n.iosCloudBullet, contains('end-to-end encrypted'));
     });
     test('no absolute claims about reading data', () {
       final all = <String?>[

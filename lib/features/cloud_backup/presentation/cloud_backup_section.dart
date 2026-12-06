@@ -9,30 +9,31 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart'
 import 'package:pos_app/core/providers/hive_provider.dart'
     show settingsProvider;
 import 'package:pos_app/shared/widgets/app_empty_state.dart';
-import 'package:pos_app/features/cloud_backup/crypto/errors.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
-import 'package:pos_app/features/cloud_backup/presentation/key_setup_page.dart';
 import 'package:pos_app/features/cloud_backup/state/auto_backup.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_device.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_restore_keys.dart';
-import 'package:pos_app/features/cloud_backup/crypto/kdf.dart'
-    show UnsupportedKdfException;
 import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/cloud_backup/state/cloud_providers.dart';
 import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// The app's own restore of a backup zip, with its confirmation. A cloud
-/// restore passes [origin], the sealed "made on … on …" line that replaces
-/// the zip's own date in that confirmation, and [warning] when the sealed
-/// date is not the listed one (then Cancel is the default).
+/// restore passes [origin], the "made on … on …" line from the backup's
+/// own manifest that replaces the zip's date in that confirmation, and
+/// [warning] when that date is not the listed one (then Cancel is the
+/// default).
 typedef CloudRestoreZip = Future<void> Function(File zip,
     {String? origin, bool warning});
 
 // Plain, global wording.
 const kCloudSectionTitle = 'Cloud backup';
-const kCloudIntro = 'Keep an encrypted copy of your backups off this device. '
-    'They are locked with your passphrase before they leave the device, so '
-    'no one else can read them, including us.';
+const kCloudIntro = 'Keep a copy of your backups off this device, and '
+    'restore them on a new one by signing in.';
+
+/// Said wherever Cloud backup is explained: where the backups are and
+/// that the app does not encrypt them.
+const kCloudStoredPlain = 'Your backups are stored on our server. They are '
+    'sent over a secure connection and are not encrypted by the app.';
 const kCloudNotConfigured = 'Not configured';
 const kCloudNotConfiguredBody =
     'Cloud backup is not set up in this version of the app.';
@@ -41,19 +42,11 @@ const kCloudSubscribeBody = 'A subscription is needed to back up to the '
     'cloud. You can cancel at any time in the App Store.';
 const kCloudNoPlans = 'Subscriptions are not available right now.';
 const kCloudRestorePurchases = 'Restore purchases';
-const kCloudSetKeyBody = 'Choose a passphrase. It locks your cloud backups, '
-    'and you get 24 recovery words in case you forget it.';
-const kCloudSetKey = 'Set a passphrase';
-const kCloudUnlock = 'Unlock';
-const kCloudUseWords = 'Use recovery words instead';
-const kCloudWrongSecret = 'That passphrase or those words did not unlock it.';
-const kCloudUnlockFailed = "Couldn't unlock. Check the connection and try "
-    'again.';
 const kCloudBackUpNow = 'Back up now';
 const kCloudReadOnly = 'Your subscription has ended. You can still restore '
     'your cloud backups for a while, but not add new ones.';
 const kCloudNoBackups = 'No cloud backups yet';
-const kCloudNoBackupsBody = 'Your encrypted cloud backups will be listed here.';
+const kCloudNoBackupsBody = 'Your cloud backups will be listed here.';
 const kCloudSignOut = 'Sign out';
 const kCloudDeleteAccount = 'Delete account';
 const kCloudDeleteTitle = 'Delete your cloud account?';
@@ -67,7 +60,7 @@ const kCloudTryAgain = 'Try again';
 
 /// The "Cloud backup" section of Backup & Restore. [restoreZip] is the
 /// app's own restore (inspect, confirm, restore and restart); a cloud
-/// backup is downloaded and decrypted first, then handed to it.
+/// backup is downloaded and checked first, then handed to it.
 class CloudBackupSection extends ConsumerWidget {
   const CloudBackupSection({super.key, required this.restoreZip});
   final CloudRestoreZip restoreZip;
@@ -157,6 +150,10 @@ List<Widget> _body(BuildContext context, CloudController c,
                 style: tt.bodyMedium),
           ),
         muted(kCloudIntro),
+        const SizedBox(height: 8),
+        Text(kCloudStoredPlain,
+            key: const ValueKey('cloud-stored-plain'),
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         const SizedBox(height: 12),
         _AppleButton(c: c),
       ];
@@ -166,30 +163,11 @@ List<Widget> _body(BuildContext context, CloudController c,
         const SizedBox(height: 8),
         muted(kCloudSubscribeBody),
         const SizedBox(height: 8),
+        Text(kCloudStoredPlain,
+            key: const ValueKey('cloud-stored-plain'),
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 8),
         _Plans(c: c),
-      ];
-    case CloudStage.setPassphrase:
-      return [
-        _AccountLine(c: c),
-        const SizedBox(height: 8),
-        muted(kCloudSetKeyBody),
-        const SizedBox(height: 8),
-        FilledButton(
-          key: const ValueKey('cloud-set-key'),
-          onPressed: c.busy
-              ? null
-              : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => KeySetupPage(controller: c))),
-          child: const Text(kCloudSetKey),
-        ),
-      ];
-    case CloudStage.locked:
-      return [
-        _AccountLine(c: c),
-        const SizedBox(height: 8),
-        muted(kCloudLockedBody),
-        const SizedBox(height: 8),
-        _UnlockForm(c: c),
       ];
     case CloudStage.ready:
       return [
@@ -459,27 +437,42 @@ class _RenameDialogState extends State<_RenameDialog> {
       );
 }
 
-/// The final confirmation's first line: the date and device sealed inside
-/// the backup (the listing's are only the server's word).
-String cloudMadeOnText({required DateTime sealed, String? sealedDevice}) =>
-    'This backup was made on ${DateFormat.yMMMd().add_jm().format(sealed)} '
-    'on ${sealedDevice ?? 'an unnamed device'}.';
+/// " Device (from the list): …": shown when the backup's own manifest
+/// names no device, so the only name is the one the list gave.
+String _listedDevice(String? listedDevice) =>
+    ' Device (from the list): ${listedDevice ?? 'Unnamed device'}.';
 
-/// The same when the sealed date is not the one the list showed.
+/// The final confirmation's first line: the date and device from the
+/// backup's own manifest. [device] null (the manifest names none): the
+/// list's device, labelled as from the list.
+String cloudMadeOnText(
+    {required DateTime made, String? device, String? listedDevice}) {
+  final when = DateFormat.yMMMd().add_jm().format(made);
+  return device != null
+      ? 'This backup was made on $when on $device.'
+      : 'This backup was made on $when.${_listedDevice(listedDevice)}';
+}
+
+/// The same when the manifest's date is not the one the list showed.
 String cloudDateMismatchText(
-        {required DateTime sealed,
-        required String? sealedDevice,
-        required DateTime listed}) =>
-    'This backup was made on ${DateFormat.yMMMd().add_jm().format(sealed)} '
-    'on ${sealedDevice ?? 'an unnamed device'}, not '
-    '${DateFormat.yMMMd().add_jm().format(listed)} as shown in the list. '
-    'Restore it anyway?';
+    {required DateTime made,
+    required String? device,
+    required DateTime listed,
+    String? listedDevice}) {
+  final when = DateFormat.yMMMd().add_jm().format(made);
+  final shown = DateFormat.yMMMd().add_jm().format(listed);
+  return device != null
+      ? 'This backup was made on $when on $device, not $shown as shown in '
+          'the list. Restore it anyway?'
+      : 'This backup was made on $when, not $shown as shown in the list.'
+          '${_listedDevice(listedDevice)} Restore it anyway?';
+}
 
 /// Restore one cloud backup: confirm what the list says (device, date,
-/// "from another device"), download and decrypt, then the app's own
+/// "from another device"), download and check it, then the app's own
 /// restore. Its confirmation is the final one and shows the date and device
-/// sealed inside the backup, once; when they are not the listed ones it
-/// warns and defaults to Cancel.
+/// from the backup's own manifest, once; when the date is not the listed
+/// one it warns and defaults to Cancel.
 Future<void> restoreCloudBackup(BuildContext context, CloudController c,
     RemoteBackup b, CloudRestoreZip restoreZip) async {
   final other = b.deviceId == null || b.deviceId != c.deviceId;
@@ -511,15 +504,19 @@ Future<void> restoreCloudBackup(BuildContext context, CloudController c,
   if (ok != true) return;
   final got = await c.download(b);
   if (got == null) return;
-  final sealed = got.meta.createdAt.toLocal();
-  final device = got.meta.deviceName;
+  final made = got.madeAt.toLocal();
+  final device = got.deviceName;
   cloudRestoreFromCloud = true;
   try {
     await restoreZip(got.zip,
         origin: got.dateMismatch
             ? cloudDateMismatchText(
-                sealed: sealed, sealedDevice: device, listed: b.createdAt)
-            : cloudMadeOnText(sealed: sealed, sealedDevice: device),
+                made: made,
+                device: device,
+                listed: b.createdAt,
+                listedDevice: b.deviceName)
+            : cloudMadeOnText(
+                made: made, device: device, listedDevice: b.deviceName),
         warning: got.dateMismatch);
   } finally {
     cloudRestoreFromCloud = false;
@@ -575,30 +572,53 @@ class _BackupRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final when = DateFormat.yMMMd().add_jm().format(backup.createdAt);
-    return ListTile(
+    final details = [
+      _size(backup.sizeBytes),
+      if (backup.kind == 'auto') 'automatic',
+    ].join(' · ');
+    final actions = [
+      TextButton(
+        key: ValueKey('cloud-restore-${backup.id}'),
+        onPressed: c.busy
+            ? null
+            : () => restoreCloudBackup(context, c, backup, restoreZip),
+        child: const Text('Restore'),
+      ),
+      IconButton(
+        key: ValueKey('cloud-delete-backup-${backup.id}'),
+        tooltip: 'Delete',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: c.busy ? null : () => _delete(context),
+      ),
+    ];
+    // A narrow screen or large text: the buttons go under the date, so
+    // they never take the whole row.
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
       key: ValueKey('cloud-backup-${backup.id}'),
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.cloud_done_outlined),
-      title: Text(when),
-      subtitle: Text([
-        _size(backup.sizeBytes),
-        if (backup.kind == 'auto') 'automatic',
-      ].join(' · ')),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        TextButton(
-          key: ValueKey('cloud-restore-${backup.id}'),
-          onPressed: c.busy
-              ? null
-              : () => restoreCloudBackup(context, c, backup, restoreZip),
-          child: const Text('Restore'),
-        ),
-        IconButton(
-          key: ValueKey('cloud-delete-backup-${backup.id}'),
-          tooltip: 'Delete',
-          icon: const Icon(Icons.delete_outline),
-          onPressed: c.busy ? null : () => _delete(context),
-        ),
-      ]),
+      builder: (context, box) {
+        if (box.maxWidth / scale >= 300) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.cloud_done_outlined),
+            title: Text(when),
+            subtitle: Text(details),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+          );
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.cloud_done_outlined),
+            title: Text(when),
+            subtitle: Text(details),
+          ),
+          Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actions),
+        ]);
+      },
     );
   }
 }
@@ -740,123 +760,4 @@ class _PlansState extends State<_Plans> {
       ],
     );
   }
-}
-
-class _UnlockForm extends StatefulWidget {
-  const _UnlockForm({required this.c});
-  final CloudController c;
-  @override
-  State<_UnlockForm> createState() => _UnlockFormState();
-}
-
-class _UnlockFormState extends State<_UnlockForm> {
-  final _pass = TextEditingController();
-  bool _working = false;
-  String? _problem;
-
-  @override
-  void dispose() {
-    _pass.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function() unlock) async {
-    setState(() {
-      _working = true;
-      _problem = null;
-    });
-    try {
-      await unlock();
-    } on WrongSecretException {
-      if (mounted) setState(() => _problem = kCloudWrongSecret);
-    } on UnsupportedKdfException catch (e) {
-      if (mounted) setState(() => _problem = e.message);
-    } catch (e) {
-      debugPrint('Cloud backup unlock: ${e.runtimeType}');
-      if (mounted) setState(() => _problem = kCloudUnlockFailed);
-    } finally {
-      if (mounted) setState(() => _working = false);
-    }
-  }
-
-  Future<void> _words() async {
-    final text = await showDialog<String>(
-        context: context, builder: (_) => const _WordsDialog());
-    if (text == null) return;
-    final words =
-        text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.length != 24) {
-      setState(() => _problem =
-          'Enter all 24 recovery words (you entered ${words.length}).');
-      return;
-    }
-    await _run(() => widget.c.unlockWithRecovery(words));
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('cloud-unlock-pass'),
-            controller: _pass,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration:
-                InputDecoration(labelText: 'Passphrase', errorText: _problem),
-          ),
-          const SizedBox(height: 8),
-          if (_working)
-            const Center(child: CircularProgressIndicator())
-          else ...[
-            FilledButton(
-              key: const ValueKey('cloud-unlock'),
-              onPressed: () =>
-                  _run(() => widget.c.unlockWithPassphrase(_pass.text)),
-              child: const Text(kCloudUnlock),
-            ),
-            TextButton(onPressed: _words, child: const Text(kCloudUseWords)),
-          ],
-        ],
-      );
-}
-
-class _WordsDialog extends StatefulWidget {
-  const _WordsDialog();
-  @override
-  State<_WordsDialog> createState() => _WordsDialogState();
-}
-
-class _WordsDialogState extends State<_WordsDialog> {
-  final _words = TextEditingController();
-  @override
-  void dispose() {
-    _words.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AppDialog(
-        title: const Text('Recovery words'),
-        content: TextField(
-          key: const ValueKey('cloud-words'),
-          controller: _words,
-          minLines: 3,
-          maxLines: 6,
-          autocorrect: false,
-          enableSuggestions: false,
-          keyboardType: TextInputType.visiblePassword,
-          decoration: const InputDecoration(
-              hintText: 'The 24 words, in order, separated by spaces'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, _words.text),
-              child: const Text(kCloudUnlock)),
-        ],
-      );
 }

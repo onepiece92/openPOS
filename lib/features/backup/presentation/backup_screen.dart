@@ -39,11 +39,11 @@ const kShowDeviceBackupsQuery = 'device';
 
 /// The app's one restore of a backup zip: reads its manifest, asks to
 /// confirm, then restores and restarts (AppRoot). Used by Restore from
-/// file, device backups and Cloud backup (after it decrypted a download).
+/// file, device backups and Cloud backup (after it downloaded one).
 ///
-/// [origin] (a cloud restore) replaces the zip's own date with what the
-/// caller vouches for, the date and device sealed in the encrypted backup,
-/// so they are shown once. [warning]: that origin is not what the user
+/// [origin] (a cloud restore) replaces the zip's own date with the
+/// caller's line, the date and device from the backup's own manifest, so
+/// they are shown once. [warning]: that origin is not what the user
 /// chose from (the cloud list showed another date); Cancel is then the
 /// default.
 Future<void> confirmAndRestoreBackup(

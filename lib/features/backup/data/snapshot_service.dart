@@ -63,6 +63,11 @@ class SnapshotService {
   /// (automatic backups) no photo is read or zipped, and the manifest says
   /// so ([SnapshotManifest.photosIncluded]).
   ///
+  /// [deviceName] (Cloud backup only) is written into the manifest, with
+  /// the creation time as a UTC instant, so a restore on another device
+  /// can say where and when the backup was made. Backups made on the
+  /// device leave both out and their manifest is unchanged.
+  ///
   /// The zip is written under a temp name and renamed into place, so a
   /// failed write never leaves a truncated file that looks like a snapshot.
   Future<File> create({
@@ -74,6 +79,7 @@ class SnapshotService {
     bool includePhotos = true,
     DateTime? now,
     int maxBackupBytes = defaultMaxStagedBytes,
+    String? deviceName,
   }) async {
     if (!await dbFile.exists()) {
       throw StateError('Database file not found: ${dbFile.path}');
@@ -142,6 +148,8 @@ class SnapshotService {
         hiveBoxes: boxes,
         photos: photoNames,
         photosIncluded: includePhotos,
+        deviceName: deviceName,
+        createdAtUtc: deviceName == null ? null : createdAt.toUtc(),
       );
       encoder
         ..add(ArchiveFile.string(manifestName, jsonEncode(manifest.toJson())))
@@ -1320,6 +1328,8 @@ class SnapshotManifest {
     required this.hiveBoxes,
     this.photos = const [],
     bool? photosIncluded,
+    this.deviceName,
+    this.createdAtUtc,
   }) : photosIncluded = photosIncluded ?? formatVersion >= 2;
 
   final int formatVersion;
@@ -1337,6 +1347,18 @@ class SnapshotManifest {
   /// written before this field existed, which always included photos.
   final bool photosIncluded;
 
+  /// The name of the device that made the backup. Written only by Cloud
+  /// backup (a restore on another device shows it); absent otherwise.
+  final String? deviceName;
+
+  /// [createdAt] as a UTC instant, written with [deviceName]. [createdAt]
+  /// itself is the making device's wall-clock time with no zone, which is
+  /// only right on a device in the same time zone.
+  final DateTime? createdAtUtc;
+
+  /// When the backup was made, as an instant where the manifest has one.
+  DateTime get madeAt => createdAtUtc ?? createdAt;
+
   Map<String, dynamic> toJson() => {
         'app': 'pos_app',
         'formatVersion': formatVersion,
@@ -1346,6 +1368,9 @@ class SnapshotManifest {
         'hiveBoxes': hiveBoxes,
         'photos': photos,
         'photosIncluded': photosIncluded,
+        if (deviceName != null) 'deviceName': deviceName,
+        if (createdAtUtc != null)
+          'createdAtUtc': createdAtUtc!.toUtc().toIso8601String(),
       };
 
   factory SnapshotManifest.fromJson(Map<String, dynamic> j) {
@@ -1360,7 +1385,17 @@ class SnapshotManifest {
       hiveBoxes: (j['hiveBoxes'] as List).cast<String>(),
       photos: (j['photos'] as List?)?.cast<String>() ?? const [],
       photosIncluded: j['photosIncluded'] as bool?,
+      deviceName: _text(j['deviceName']),
+      createdAtUtc: DateTime.tryParse('${j['createdAtUtc'] ?? ''}')?.toUtc(),
     );
+  }
+
+  /// A short, printable string, or null: the name comes from a file.
+  static String? _text(Object? v) {
+    if (v is! String) return null;
+    final t = v.replaceAll(RegExp(r'[\u0000-\u001f\u007f]'), ' ').trim();
+    if (t.isEmpty) return null;
+    return t.length > 60 ? t.substring(0, 60) : t;
   }
 }
 

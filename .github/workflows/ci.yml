@@ -81,7 +81,7 @@ jobs:
           libs=$(find "$out" -name libapp.so)
           test -n "$libs" || { echo "FAIL: no libapp.so"; exit 1; }
           for p in 'package:sign_in_with_apple' 'SignInWithApple' 'SupabaseLite' \
-                   'features/cloud_backup/state/' 'features/cloud_backup/crypto/' \
+                   'features/cloud_backup/state/' 'features/cloud_backup/presentation/' \
                    'features/cloud_backup/data/' 'cloud_backup_auto'; do
             if grep -laF -- "$p" $libs; then echo "FAIL: libapp.so contains $p"; fail=1; fi
           done
