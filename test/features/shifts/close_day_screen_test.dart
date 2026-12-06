@@ -179,8 +179,7 @@ void main() {
       expect(find.text(kFirstDayNote), findsNothing);
     });
 
-    testWidgets('a clock behind the last close is called out',
-        (tester) async {
+    testWidgets('a clock behind the last close is called out', (tester) async {
       final now = DateTime.now();
       final id = await db.shiftsDao.openShift(
           openingCash: 0, openedAt: now.subtract(const Duration(hours: 1)));
@@ -201,7 +200,9 @@ void main() {
 
     testWidgets('a short gap with sales says so, with no separate offer',
         (tester) async {
-      final now = DateTime.now();
+      // A fixed midday: the gap must not cross a calendar day, whatever the
+      // wall clock says when the test runs.
+      final now = DateTime(2026, 6, 10, 12);
       final id = await db.shiftsDao.openShift(
           openingCash: 0, openedAt: now.subtract(const Duration(minutes: 90)));
       await db.shiftsDao.closeShift(id,
@@ -210,7 +211,7 @@ void main() {
           summary: (_) => 'old');
       await order(5, now.subtract(const Duration(minutes: 30)));
       await order(5, now.subtract(const Duration(minutes: 20)));
-      await pump(tester, const CloseDayScreen());
+      await pump(tester, CloseDayScreen(now: () => now));
       expect(
           tester.widget<Text>(find.byKey(const ValueKey('gap-message'))).data,
           '2 sales were made while the till was closed. They are included in this day.');
@@ -308,7 +309,8 @@ void main() {
       expect(find.textContaining('Tips (net)'), findsOneWidget);
     });
 
-    testWidgets('tips handed back are their own drawer line, in the preview '
+    testWidgets(
+        'tips handed back are their own drawer line, in the preview '
         'and the frozen summary', (tester) async {
       await openDay();
       final o = await db.ordersDao.insertOrder(OrdersCompanion.insert(
@@ -400,7 +402,8 @@ void main() {
       expect(parseMoneyField('abc'), isNull);
     });
 
-    testWidgets('an ambiguous amount is refused with the example, never '
+    testWidgets(
+        'an ambiguous amount is refused with the example, never '
         'misread', (tester) async {
       await openDay();
       await pump(tester, const CloseDayScreen());
@@ -575,8 +578,8 @@ void main() {
     testWidgets('an uncounted close says Not counted, never a 0.00 over/short',
         (tester) async {
       final base = DateTime(2026, 6, 10);
-      final a = await db.shiftsDao
-          .openShift(openingCash: 5, openedAt: base.add(const Duration(hours: 9)));
+      final a = await db.shiftsDao.openShift(
+          openingCash: 5, openedAt: base.add(const Duration(hours: 9)));
       await order(12, base.add(const Duration(hours: 10)));
       await db.shiftsDao.closeShift(a,
           countedCash: null,
@@ -584,8 +587,8 @@ void main() {
           summary: (_) => 'GAP DAY');
       await pump(tester, const CloseHistoryScreen());
       final tile = tester.widget<ListTile>(find.byType(ListTile));
-      expect((tile.subtitle as Text).data,
-          r'Net sales $ 12.00  ·  Not counted');
+      expect(
+          (tile.subtitle as Text).data, r'Net sales $ 12.00  ·  Not counted');
       expect(find.textContaining('Balanced'), findsNothing);
       expect(find.textContaining('0.00 '), findsNothing);
     });
@@ -593,8 +596,8 @@ void main() {
     testWidgets('net sales are the frozen figure, not a recompute',
         (tester) async {
       final base = DateTime(2026, 6, 10);
-      final a = await db.shiftsDao
-          .openShift(openingCash: 0, openedAt: base.add(const Duration(hours: 9)));
+      final a = await db.shiftsDao.openShift(
+          openingCash: 0, openedAt: base.add(const Duration(hours: 9)));
       final o = await order(25, base.add(const Duration(hours: 10)));
       await db.shiftsDao.closeShift(a,
           countedCash: 25,
@@ -610,8 +613,8 @@ void main() {
 
     testWidgets('a close with no stored net sales shows "-"', (tester) async {
       final base = DateTime(2026, 6, 10);
-      final a = await db.shiftsDao
-          .openShift(openingCash: 0, openedAt: base.add(const Duration(hours: 9)));
+      final a = await db.shiftsDao.openShift(
+          openingCash: 0, openedAt: base.add(const Duration(hours: 9)));
       await db.shiftsDao.closeShift(a,
           countedCash: 0,
           at: base.add(const Duration(hours: 17)),

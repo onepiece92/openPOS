@@ -31,7 +31,6 @@ String friendlyShiftError(Object e) => e is ShiftStateException
     ? 'The till changed. Pull down to refresh and try again.'
     : 'Something went wrong. Please try again.';
 
-
 /// Close day: open the till, watch the live drawer figures, count the cash
 /// and close. Selling is never blocked by any of this.
 ///
@@ -40,7 +39,11 @@ String friendlyShiftError(Object e) => e is ShiftStateException
 /// timer and never on each keystroke (typing only redoes the drawer
 /// arithmetic on the figures already loaded).
 class CloseDayScreen extends ConsumerStatefulWidget {
-  const CloseDayScreen({super.key});
+  const CloseDayScreen({super.key, @visibleForTesting this.now});
+
+  /// Test seam for the current time; production leaves it null and the
+  /// screen uses [DateTime.now].
+  final DateTime Function()? now;
 
   @override
   ConsumerState<CloseDayScreen> createState() => _CloseDayScreenState();
@@ -63,7 +66,7 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
   String? _openingNote;
 
   /// When the figures were last read, for the clock and long-open notes.
-  DateTime _loadedAt = DateTime.now();
+  late DateTime _loadedAt = _now();
 
   @override
   void initState() {
@@ -80,6 +83,8 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
     super.dispose();
   }
 
+  DateTime _now() => (widget.now ?? DateTime.now)();
+
   ShiftsDao get _dao => ref.read(databaseProvider).shiftsDao;
 
   Future<void> _load({bool firstLoad = false}) async {
@@ -90,10 +95,9 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
       if (shift != null) {
         figures = (await _dao.previewClose(shift.id)).figures;
       } else {
-        gap = await ref.read(shiftServiceProvider).gapBeforeOpen();
+        gap = await ref.read(shiftServiceProvider).gapBeforeOpen(now: _now());
         if (firstLoad || _opening.text.isEmpty) {
-          final s =
-              await ref.read(shiftServiceProvider).suggestedOpeningCash();
+          final s = await ref.read(shiftServiceProvider).suggestedOpeningCash();
           _openingNote = s?.note;
           _opening.text = s == null ? '' : s.amount.toStringAsFixed(2);
         }
@@ -103,7 +107,7 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
         _shift = shift;
         _figures = figures;
         _gap = gap;
-        _loadedAt = DateTime.now();
+        _loadedAt = _now();
         _loading = false;
       });
     } catch (e) {
@@ -445,7 +449,7 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
             bold: true, key: const ValueKey('over-short'))
       else
         Text('Enter the counted cash to see over or short.',
-              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
       const SizedBox(height: 12),
       TextField(
         key: const ValueKey('notes'),
