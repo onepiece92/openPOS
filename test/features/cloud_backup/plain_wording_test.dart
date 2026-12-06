@@ -26,6 +26,9 @@ void main() {
     'not encrypted by the app',
     // One string split over two source lines (feature_flags.dart).
     "'encrypted by the app.'",
+    // How the backup travels, never what it is: only ever in a sentence
+    // that also says "not encrypted by the app" (checked below).
+    'encrypted connection',
     // The on-device restore refusing a password-protected zip: not a claim
     // about Cloud backup.
     'Encrypted backups are not supported',
@@ -61,14 +64,53 @@ void main() {
   test('the plain statement is shown, in these exact words', () {
     expect(
         kCloudStoredPlain,
-        'Your backups are stored on our server. They are sent over a secure '
-        'connection and are not encrypted by the app.');
+        'Your backups are stored on our server. They are sent over an '
+        'encrypted connection and are not encrypted by the app.');
     expect(kCloudTurnOnBody, endsWith(kCloudStoredPlain),
         reason: 'said before the feature is turned on');
     expect(
         Feature.cloudBackup.description,
         'Keeps a copy of your shop on our server. Optional and paid. Not '
         'encrypted by the app.');
+  });
+
+  test(
+      '"encrypted connection" only ever appears in a sentence that also '
+      'says "not encrypted by the app"', () {
+    // The connection is encrypted; the backup is not. A sentence that
+    // said only the first could be read as a claim about the backup.
+    final sentences = <String>[];
+    for (final f in Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where(
+            (f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart'))) {
+      // One string split over source lines is read as one string.
+      final text = withoutComments(f.readAsStringSync())
+          .replaceAll(RegExp(r"'\s*\n\s*'"), '');
+      for (final m in RegExp(r'encrypted connection', caseSensitive: false)
+          .allMatches(text)) {
+        // The sentence around it: from the full stop (or the opening
+        // quote) before it to the full stop (or closing quote) after it.
+        final before = text.substring(0, m.start);
+        final from = [before.lastIndexOf('. '), before.lastIndexOf("'")]
+                .reduce((a, b) => a > b ? a : b) +
+            1;
+        final after = RegExp(r"[.']").firstMatch(text.substring(m.end));
+        final to = after == null ? text.length : m.end + after.start;
+        sentences.add(text.substring(from, to).trim());
+      }
+    }
+    expect(sentences, isNotEmpty, reason: 'the plain statement says it');
+    for (final s in sentences) {
+      expect(s, contains('not encrypted by the app'), reason: s);
+    }
+    // And the statement itself, sentence by sentence.
+    final own = kCloudStoredPlain
+        .split('. ')
+        .where((s) => s.contains('encrypted connection'));
+    expect(own.single, contains('not encrypted by the app'));
+    expect(kCloudStoredPlain, isNot(contains('secure connection')));
   });
 
   test('a damaged download is called damaged, nothing more', () {

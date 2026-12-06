@@ -149,7 +149,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('cloud-stored-plain')))
             .data,
-        'Your backups are stored on our server. They are sent over a secure '
+        'Your backups are stored on our server. They are sent over an encrypted '
         'connection and are not encrypted by the app.');
     semantics.dispose();
   });

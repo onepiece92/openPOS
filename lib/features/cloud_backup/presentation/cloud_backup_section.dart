@@ -33,7 +33,7 @@ const kCloudIntro = 'Keep a copy of your backups off this device, and '
 /// Said wherever Cloud backup is explained: where the backups are and
 /// that the app does not encrypt them.
 const kCloudStoredPlain = 'Your backups are stored on our server. They are '
-    'sent over a secure connection and are not encrypted by the app.';
+    'sent over an encrypted connection and are not encrypted by the app.';
 const kCloudNotConfigured = 'Not configured';
 const kCloudNotConfiguredBody =
     'Cloud backup is not set up in this version of the app.';
