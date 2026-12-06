@@ -44,6 +44,12 @@ void main() {
           contains('end-to-end encrypted Cloud backup (Sign in with Apple)'));
       expect(whatsNewFooter(cloud: true), kWhatsNewCloudLine);
     });
+    test('the guides share a bullet with the sample shop', () {
+      final b = n.shownBullets(ios: false, cloud: false);
+      expect(b.where((x) => x.contains('orange dot')).length, 1);
+      expect(b[1], startsWith('Learn by doing: follow the orange dot'));
+      expect(b[1], contains('sample shop'));
+    });
     test('only the iOS cloud bullet says end-to-end', () {
       final others = <String?>[
         ...n.bullets,
