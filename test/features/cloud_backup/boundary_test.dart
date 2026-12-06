@@ -71,6 +71,7 @@ void main() {
       'cloudBackupSection',
       'cloudBackupSettingsRow',
       'cloudBackupResetNote',
+      'cloudBackupTurnOffNote',
       'eraseCloudBackupLocalState',
       'cloudBackupKeysBeforeRestore',
       'cloudBackupKeysAfterRestore',

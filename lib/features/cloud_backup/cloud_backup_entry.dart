@@ -202,6 +202,26 @@ String? cloudBackupResetNote(WidgetRef ref) {
       : null;
 }
 
+/// What the Features screen asks before Cloud backup is switched off
+/// while someone is signed in: the switch stops new backups only.
+const kCloudTurnOffBody = 'This stops new backups only. Your subscription '
+    'continues, and your stored backups are kept while it is active. To '
+    'delete backups or to cancel, open Cloud backup before turning this '
+    'off: each backup has Delete, and Manage subscription opens the App '
+    'Store.';
+
+/// [kCloudTurnOffBody] when Cloud backup is being switched off with
+/// someone signed in, else null (nobody signed in: nothing to say).
+/// Signed in is read from the settings box alone (the server's last
+/// answer, kept from sign-in until sign-out): no request, no Keychain
+/// read, and no cloud controller is made.
+String? cloudBackupTurnOffNote(WidgetRef ref) {
+  if (kCloudCodeCompiledOut || !cloudBackupAvailable) return null;
+  final signedIn =
+      CloudStatusCache(ref.read(settingsBoxProvider)).access != null;
+  return signedIn ? kCloudTurnOffBody : null;
+}
+
 /// Erases Cloud backup's sign-in and pending uploads on this
 /// device (factory reset and Start fresh). Server data is not touched.
 /// Runs whether the feature is on or off (something may be left from when

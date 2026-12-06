@@ -6,6 +6,7 @@ import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart';
+import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/shared/widgets/app_dialog.dart';
 
@@ -114,7 +115,13 @@ class _FeaturesScreenState extends ConsumerState<FeaturesScreen> {
       await ref.read(databaseProvider).shiftsDao.currentShift() != null;
 
   Future<void> _set(Feature f, bool on) async {
-    final body = on ? null : _confirmBody(f, dayOpen: await _dayOpen(f));
+    // Cloud backup (through its one entry point): what the switch does
+    // not do, while someone is signed in. Null everywhere else.
+    final body = on
+        ? null
+        : f == Feature.cloudBackup
+            ? cloudBackupTurnOffNote(ref)
+            : _confirmBody(f, dayOpen: await _dayOpen(f));
     if (body != null) {
       if (!mounted) return;
       final ok = await showDialog<bool>(
