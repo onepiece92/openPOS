@@ -208,6 +208,16 @@ void main() {
     expect(find.byKey(const ValueKey('cloud-turn-on')), findsOneWidget);
     expect(find.text(kCloudTurnOnBody), findsOneWidget);
     expect(kCloudTurnOnBody, contains('not encrypted by the app'));
+    expect(kCloudTurnOnBody, contains('restore it on a new device'),
+        reason: 'iPhone or iPad');
+    // What switching it off does: new backups stop; stored backups and
+    // the subscription stay until deleted or cancelled.
+    expect(find.text(kCloudOffNote), findsOneWidget);
+    expect(
+        kCloudOffNote,
+        'Turning Cloud backup off stops new backups. Backups already stored '
+        'stay until you delete them, and a subscription continues until '
+        'you cancel it in the App Store.');
     expectFits(tester);
     expect(server.count + store.reads, 0, reason: 'nothing until it is on');
   });

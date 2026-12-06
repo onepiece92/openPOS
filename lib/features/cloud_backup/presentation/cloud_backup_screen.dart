@@ -14,10 +14,16 @@ const kCloudBackupRoute = '/cloud-backup';
 
 const kCloudTurnOnTitle = 'Turn on Cloud backup';
 const kCloudTurnOnBody = 'Cloud backup keeps a copy of your shop off this '
-    'device, so you can restore it on a new phone by signing in. It is '
+    'device, so you can restore it on a new device by signing in. It is '
     'optional and paid, and you can turn it off at any time in Features. '
     'Nothing is sent anywhere until you turn it on and sign in.\n\n'
     '$kCloudStoredPlain';
+
+/// Under the turn-on text, for someone who has switched Cloud backup off
+/// (or is about to turn it on): what the switch does and does not do.
+const kCloudOffNote = 'Turning Cloud backup off stops new backups. Backups '
+    'already stored stay until you delete them, and a subscription '
+    'continues until you cancel it in the App Store.';
 const kCloudSeePrice = 'See price';
 const kCloudTurnOn = 'Turn on';
 
@@ -82,6 +88,11 @@ class _TurnOnState extends ConsumerState<_TurnOn> {
         Text(kCloudTurnOnTitle, style: tt.titleMedium),
         const SizedBox(height: 8),
         Text(kCloudTurnOnBody, style: tt.bodyMedium),
+        const SizedBox(height: 8),
+        Text(kCloudOffNote,
+            key: const ValueKey('cloud-off-note'),
+            style: tt.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
         const SizedBox(height: 16),
         if (plans == null)
           OutlinedButton(
