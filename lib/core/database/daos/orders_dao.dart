@@ -312,7 +312,7 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
   }
 
   /// How many orders [totalRevenueForPeriod] is the sum of — the history
-  /// screen's "Today's orders". It counts the rows of [_netOrders], the set
+  /// screen's "Today's sales". It counts the rows of [_netOrders], the set
   /// Reports reads too (Reports takes its own order count from the length
   /// of [completedOrdersInPeriod], not from this method). Completed orders,
   /// partly refunded ones included (each counts once, whatever was handed

@@ -293,7 +293,7 @@ class _SummaryBar extends StatelessWidget {
         children: [
           Expanded(
             child: _StatCell(
-              label: "Today's orders",
+              label: "Today's sales",
               value: orderCount.toString(),
               icon: Icons.receipt_long_rounded,
               cs: cs,

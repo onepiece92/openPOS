@@ -94,7 +94,7 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Yesterday'), findsOneWidget);
     expect(find.text('Voided'), findsOneWidget);
-    expect(find.text("Today's orders"), findsOneWidget);
+    expect(find.text("Today's sales"), findsOneWidget);
     expect(find.text('2'), findsOneWidget, reason: "today's order count");
     expect(find.text('Order #6'), findsOneWidget);
     expect(find.text('Order #3'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
     await settle(tester);
     expect(find.text('Order #1'), findsOneWidget);
     expect(find.text('Order #12'), findsNothing);
-    expect(find.text("Today's orders"), findsNothing,
+    expect(find.text("Today's sales"), findsNothing,
         reason: 'the summary bar hides during a search, as before');
 
     await tester.enterText(find.byType(TextField), '#7');
