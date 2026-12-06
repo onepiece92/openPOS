@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/sample_shop/presentation/sample_shop_banner.dart'
+    show kSampleBannerButton;
 
 import '../features/guides/guide_app.dart';
 import 'layout_support.dart';
@@ -57,4 +59,34 @@ void main() {
             matching: find.text('Save')),
         findsOneWidget);
   });
+
+  for (final customers in [false, true]) {
+    for (final tables in [false, true]) {
+      testWidgets(
+          'the sample-shop banner and the bottom bar at 320 px, text 2x '
+          '(Customers ${customers ? 'on' : 'off'}, Tables '
+          '${tables ? 'on' : 'off'}): no overflow', (tester) async {
+        await app.loadSample(tester);
+        await app.settings.put(kFeaturesKey, {
+          ...(app.settings.get(kFeaturesKey) as Map),
+          Feature.customers.name: customers,
+          Feature.tables.name: tables,
+          Feature.heldTickets.name: true,
+        });
+        await withLayoutErrors((errors) async {
+          await app.pump(tester, size: kSmallScreen, textScale: 2.0);
+          expect(
+              find.byKey(const ValueKey('sample-shop-banner')), findsOneWidget);
+          await tester.tap(guideTarget(kTargetFirstProduct).last);
+          await app.settle(tester);
+          expect(errors, isEmpty);
+          expect(onScreen(tester, find.text(kSampleBannerButton)), isTrue);
+          expect(
+              clippedText(tester,
+                  within: find.byKey(const ValueKey('sample-shop-banner'))),
+              isEmpty);
+        });
+      });
+    }
+  }
 }

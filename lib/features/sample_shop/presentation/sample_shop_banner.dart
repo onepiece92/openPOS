@@ -50,24 +50,56 @@ class SampleShopBanner extends ConsumerWidget {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
-              child: Row(
-                children: [
-                  Icon(Icons.storefront_outlined,
-                      size: 18, color: cs.onSecondaryContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(kSampleBannerText,
-                        style: tt.bodyMedium
-                            ?.copyWith(color: cs.onSecondaryContainer),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis),
-                  ),
-                  TextButton(
-                    onPressed: () => _confirmExit(),
-                    child: const Text(kSampleBannerButton),
-                  ),
-                ],
-              ),
+              child: LayoutBuilder(builder: (context, box) {
+                final line = Row(
+                  children: [
+                    Icon(Icons.storefront_outlined,
+                        size: 18, color: cs.onSecondaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(kSampleBannerText,
+                          style: tt.bodyMedium
+                              ?.copyWith(color: cs.onSecondaryContainer),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                );
+                final button = TextButton(
+                  onPressed: () => _confirmExit(),
+                  child: const Text(kSampleBannerButton,
+                      textAlign: TextAlign.end,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                );
+                // The button's label on one line, with its padding.
+                final label = TextPainter(
+                  text: TextSpan(text: kSampleBannerButton, style: tt.labelLarge),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                )..layout();
+                final buttonWidth = label.width + 24;
+                label.dispose();
+                // Narrow, or large text: the button goes under the line
+                // rather than squeezing it.
+                if (buttonWidth > box.maxWidth * 0.45) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                          padding: const EdgeInsets.only(top: 4), child: line),
+                      Align(alignment: Alignment.centerRight, child: button),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: line),
+                    button,
+                  ],
+                );
+              }),
             ),
           ),
         ),

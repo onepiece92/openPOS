@@ -15,9 +15,8 @@ import 'layout_support.dart';
 /// the dot, the line shown while the target is away, and the tick line,
 /// all whole and on screen, with no layout error.
 /// Like [withLayoutErrors], but keeps only the errors raised by the
-/// guides' own widgets. The sales screen has two overflows of its own at
-/// this size (the sample-shop banner and the checkout bar), not the
-/// guides'.
+/// guides' own widgets. The cart, payment and receipt screens have
+/// overflows of their own at this size, not the guides'.
 Future<void> guideLayoutErrors(
     Future<void> Function(List<String> errors) body) async {
   final errors = <String>[];
