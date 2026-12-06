@@ -37,9 +37,9 @@ void main() {
   const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
   const noDate = 'Your subscription has ended. You can still restore your '
       'cloud backups for a while, but not add new ones.';
-  const noneLeft = 'After a subscription ends you can restore for 45 days; '
-      'after that cloud backups may be deleted. No cloud backups remain in '
-      'this account.';
+  const noneLeft = 'No cloud backups remain in this account. After a '
+      'subscription ends you can restore for 45 days; after that cloud '
+      'backups may be deleted.';
   const someLeft = 'Restore access has ended. These cloud backups may now '
       'be deleted. Subscribe again while they still exist to restore them.';
   final readOnly = find.byKey(const ValueKey('cloud-read-only'));

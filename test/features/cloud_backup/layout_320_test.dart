@@ -232,7 +232,7 @@ void main() {
         'Turning Cloud backup off stops new backups. Backups already stored '
         'are kept while your subscription is active. After a subscription '
         'ends you can restore them for 45 days; after that they may be '
-        'deleted. A subscription continues until you cancel it in the App '
+        'deleted. Your subscription continues until you cancel it in the App '
         'Store.');
     expectFits(tester);
     expect(server.count + store.reads, 0, reason: 'nothing until it is on');

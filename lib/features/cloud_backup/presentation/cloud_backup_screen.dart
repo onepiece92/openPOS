@@ -25,8 +25,8 @@ const kCloudTurnOnBody = 'Cloud backup keeps a copy of your shop off this '
 const kCloudOffNote = 'Turning Cloud backup off stops new backups. Backups '
     'already stored are kept while your subscription is active. After a '
     'subscription ends you can restore them for $kCloudRestoreOnlyDays '
-    'days; after that they may be deleted. A subscription continues until '
-    'you cancel it in the App Store.';
+    'days; after that they may be deleted. Your subscription continues '
+    'until you cancel it in the App Store.';
 const kCloudSeePrice = 'See price';
 const kCloudTurnOn = 'Turn on';
 
