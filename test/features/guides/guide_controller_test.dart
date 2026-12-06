@@ -48,7 +48,7 @@ void main() {
       final targets = <String?>[];
       for (final w in [pos, posWithItem, cart, payment]) {
         ctrl(c).observe(w);
-        targets.add(state(c).currentStep?.target);
+        targets.add(state(c).currentStep?.targets.last);
       }
       expect(targets, [
         kTargetFirstProduct,
@@ -63,11 +63,11 @@ void main() {
       ctrl(c)
         ..start(kFirstSaleGuide)
         ..observe(cart);
-      expect(state(c).currentStep!.target, kTargetCheckout);
+      expect(state(c).currentStep!.targets.last, kTargetCheckout);
       ctrl(c).observe(posWithItem);
-      expect(state(c).currentStep!.target, kTargetOpenCart);
+      expect(state(c).currentStep!.targets.last, kTargetOpenCart);
       ctrl(c).observe(pos); // cart cleared
-      expect(state(c).currentStep!.target, kTargetFirstProduct);
+      expect(state(c).currentStep!.targets.last, kTargetFirstProduct);
     });
 
     test('a step done another way still counts (a full cart from before)', () {
@@ -84,7 +84,7 @@ void main() {
         ..start(kFirstSaleGuide)
         ..observe(payment)
         ..observe(paymentPaid);
-      expect(state(c).currentStep!.target, kTargetConfirmCharge);
+      expect(state(c).currentStep!.targets.last, kTargetConfirmCharge);
     });
   });
 

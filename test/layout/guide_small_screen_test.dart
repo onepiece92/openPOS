@@ -69,7 +69,7 @@ void main() {
         kTargetConfirmCharge,
       ];
       for (final id in steps) {
-        expect(c.read(guideControllerProvider).currentStep?.target, id);
+        expect(c.read(guideControllerProvider).currentStep?.targets.last, id);
         expectWhole(tester, bubble(), 'line for $id');
         expect(find.text(kGuideSkip), findsOneWidget);
         expect(find.byType(GuideDot), findsOneWidget, reason: 'dot for $id');
@@ -115,7 +115,7 @@ void main() {
       await tester.tap(guideTarget(kTargetFirstProduct).last);
       await app.settle(tester);
       expect(
-          c.read(guideControllerProvider).currentStep?.target, kTargetOpenCart);
+          c.read(guideControllerProvider).currentStep?.targets.last, kTargetOpenCart);
       expect(tester.getRect(guideTarget(kTargetOpenCart).last).width, 0);
       expect(find.byType(GuideDot), findsNothing);
       expect(find.text(kGuideSkip), findsOneWidget);
