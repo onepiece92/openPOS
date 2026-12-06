@@ -287,6 +287,10 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
+                // A new list (scrolled to the top) when the form becomes
+                // the summary, or back: the old offset would open the
+                // shorter summary scrolled past its heading.
+                key: ValueKey(_justClosed != null ? 'summary' : 'form'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: _justClosed != null
