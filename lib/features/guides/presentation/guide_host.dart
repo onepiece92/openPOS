@@ -683,44 +683,50 @@ class _OutcomeCard extends StatelessWidget {
       color: cs.inverseSurface,
       elevation: 6,
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (done) ...[
-                    const ExcludeSemantics(
-                      child: Icon(Icons.check_circle_rounded,
-                          key: ValueKey('guide-done-tick'),
-                          color: AppTheme.brandOrange),
+      // A tap anywhere on the card closes it, as Close does.
+      child: InkWell(
+        onTap: onClose,
+        borderRadius: BorderRadius.circular(12),
+        excludeFromSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 4, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (done) ...[
+                      const ExcludeSemantics(
+                        child: Icon(Icons.check_circle_rounded,
+                            key: ValueKey('guide-done-tick'),
+                            color: AppTheme.brandOrange),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Text(outcome.text,
+                          style: tt.bodyMedium
+                              ?.copyWith(color: cs.onInverseSurface)),
                     ),
-                    const SizedBox(width: 10),
                   ],
-                  Expanded(
-                    child: Text(outcome.text,
-                        style: tt.bodyMedium
-                            ?.copyWith(color: cs.onInverseSurface)),
-                  ),
-                ],
+                ),
               ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                key: const ValueKey('guide-close'),
-                onPressed: onClose,
-                style:
-                    TextButton.styleFrom(foregroundColor: cs.onInverseSurface),
-                child: const Text(kGuideClose),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const ValueKey('guide-close'),
+                  onPressed: onClose,
+                  style: TextButton.styleFrom(
+                      foregroundColor: cs.onInverseSurface),
+                  child: const Text(kGuideClose),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
