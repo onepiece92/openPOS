@@ -218,6 +218,8 @@ flutter build apk --flavor cloud --release --dart-define=OPENPOS_CLOUD=true   # 
 flutter build ios --release --dart-define=OPENPOS_CLOUD=true   # iOS App Store (needs a Mac with Xcode and your own signing)
 ```
 
+To try Cloud backup on the iOS Simulator, put the project's public anon or publishable key (never the service_role or secret key) in `SUPABASE_ANON_KEY`, optionally `SUPABASE_URL`, and run `tool/dev_build_cloud.sh`; it builds a debug simulator app with `OPENPOS_CLOUD=true`. The key is never written to a file.
+
 Android has two flavors with the same application ID. **offline** has no `INTERNET` permission and no cloud code; it is the build for GitHub and F-Droid. **cloud** adds `INTERNET` for the optional Cloud backup and is the Google Play build; always pass `--flavor cloud` together with `--dart-define=OPENPOS_CLOUD=true`. `flutter run` and debug builds need `--flavor offline` (or `cloud`) on Android. macOS is offline. `tool/check_offline_manifest.sh` checks both merged manifests. Cloud backup is shown only in the iOS build.
 
 ---
