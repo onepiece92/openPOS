@@ -9,6 +9,8 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/restart_notice.dart';
 import 'package:pos_app/core/whats_new/whats_new_dialog.dart'
     show whatsNewShowing;
+import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart'
+    show cartProvider;
 import 'package:pos_app/features/guides/guide.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
@@ -101,7 +103,10 @@ Future<void> startGuide(
 
 /// Offers the first guide once, after setup: call after the first frame of
 /// the sales screen. Waits for a restart notice and What's new to go
-/// first. Any answer (or closing it) is final: never offered again.
+/// first; shown only with the sales screen on top and its cart empty.
+/// Setup leaves it due even with Guides off, so turning Guides on later
+/// offers it the next time the sales screen opens. Any answer (or closing
+/// it) is final: never offered again.
 Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
   try {
     if (!guideOfferDue(ref) || guideOfferShowing.value) return;
@@ -110,10 +115,14 @@ Future<void> maybeOfferFirstGuide(BuildContext context, WidgetRef ref) async {
     // What's new decides in the same post-frame callback; let it.
     await SchedulerBinding.instance.endOfFrame;
     await _until(whatsNewShowing);
-    // Never over a running guide: it stays due for the next time.
+    // Only on the sales screen with nothing over it (no dialog or sheet),
+    // with an empty cart (never mid-sale), and never over a running guide;
+    // otherwise it stays due for the next time the sales screen opens.
     if (!context.mounted ||
         !guideOfferDue(ref) ||
-        ref.read(guideControllerProvider).running) {
+        ref.read(guideControllerProvider).running ||
+        ref.read(cartProvider).isNotEmpty ||
+        !(ModalRoute.of(context)?.isCurrent ?? false)) {
       guideOfferShowing.value = false;
       return;
     }
