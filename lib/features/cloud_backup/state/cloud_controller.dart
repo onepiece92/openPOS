@@ -432,7 +432,7 @@ class CloudController extends ChangeNotifier {
       await status?.setAccess(access.name);
       if (!access.canRestore) {
         // The server lists at any access level: whether a subscription
-        // ended here, and what is left until the nightly deletion. If the
+        // ended here, and what is still stored. If the
         // list cannot be had, the subscribe step is shown without it.
         try {
           _takeList(await api.listBackups());

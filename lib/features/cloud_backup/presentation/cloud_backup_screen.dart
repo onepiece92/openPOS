@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/backup/presentation/backup_screen.dart'
     show confirmAndRestoreBackup;
+import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
@@ -14,7 +15,7 @@ const kCloudBackupRoute = '/cloud-backup';
 
 const kCloudTurnOnTitle = 'Turn on Cloud backup';
 const kCloudTurnOnBody = 'Cloud backup keeps a copy of your shop off this '
-    'device, so you can restore it on a new device by signing in. It is '
+    'device, so you can restore it by signing in with Apple. It is '
     'optional and paid, and you can turn it off at any time in Features. '
     'Nothing is sent anywhere until you turn it on and sign in.\n\n'
     '$kCloudStoredPlain';
@@ -22,8 +23,10 @@ const kCloudTurnOnBody = 'Cloud backup keeps a copy of your shop off this '
 /// Under the turn-on text, for someone who has switched Cloud backup off
 /// (or is about to turn it on): what the switch does and does not do.
 const kCloudOffNote = 'Turning Cloud backup off stops new backups. Backups '
-    'already stored stay until you delete them, and a subscription '
-    'continues until you cancel it in the App Store.';
+    'already stored are kept while your subscription is active. After a '
+    'subscription ends you can restore them for $kCloudRestoreOnlyDays '
+    'days; after that they may be deleted. A subscription continues until '
+    'you cancel it in the App Store.';
 const kCloudSeePrice = 'See price';
 const kCloudTurnOn = 'Turn on';
 

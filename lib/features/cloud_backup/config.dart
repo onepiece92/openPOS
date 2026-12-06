@@ -1,17 +1,19 @@
-/// How many days after a subscription ends the server keeps cloud backups
-/// (restore only), before it deletes them all. THE one place the app takes
-/// this number from; every string that shows it is built from it.
+/// How many days after a subscription ends its cloud backups can still be
+/// restored (restore only). After that they may be deleted: not
+/// automatically and not on a set day, so no text says when. THE one
+/// place the app takes this number from; every string that shows it is
+/// built from it.
 ///
-/// Server-side source: `entitlement_access` in the backend's migrations
-/// (`interval '30 days'`; mirrored by `LAPSE_READ_DAYS` in
-/// `supabase/functions/_shared/config.ts`). While Apple retries a failed
-/// payment the clock has not started: restore access lasts up to 60 days
-/// more first. The backups are deleted by the nightly `purge` job after
-/// that. If the owner changes the policy there, change it here.
+/// The server is the source: `entitlement_access` in the backend's
+/// migrations, mirrored by `LAPSE_READ_DAYS` in
+/// `supabase/functions/_shared/config.ts`. Owner's policy (2026-12-06):
+/// 45 days. Keep the two in step: until the server's own change is live
+/// it still ends restore access after 30. While Apple retries a failed
+/// payment the clock has not started (up to 60 days more).
 ///
 /// Where the server gives a date (`read_only_until`), the app shows that
 /// date and not this number.
-const kCloudRestoreOnlyDays = 30;
+const kCloudRestoreOnlyDays = 45;
 
 /// Public client configuration for Cloud backup. Only the project URL and
 /// the anon key ever reach the app, and the anon key only at build time

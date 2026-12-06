@@ -37,8 +37,11 @@ void main() {
   const idA = 'aaaaaaaa-0000-4000-8000-00000000000a';
   const noDate = 'Your subscription has ended. You can still restore your '
       'cloud backups for a while, but not add new ones.';
-  const deletedAfter =
-      'Cloud backups are deleted 30 days after a subscription ends.';
+  const noneLeft = 'After a subscription ends you can restore for 45 days; '
+      'after that cloud backups may be deleted. No cloud backups remain in '
+      'this account.';
+  const someLeft = 'Restore access has ended. These cloud backups may now '
+      'be deleted. Subscribe again while they still exist to restore them.';
   final readOnly = find.byKey(const ValueKey('cloud-read-only'));
   final lapsedNote = find.byKey(const ValueKey('cloud-lapsed-note'));
   final restoreA = find.byKey(const ValueKey('cloud-restore-$idA'));
@@ -151,8 +154,8 @@ void main() {
       expect(
           text(tester, readOnly),
           'Your subscription has ended. You can still restore your cloud '
-          'backups until $shown, but not add new ones. After that they are '
-          'deleted.');
+          'backups until $shown, but not add new ones. After that they may '
+          'be deleted.');
       expect(text(tester, readOnly), isNot(contains('for a while')));
     });
 
@@ -189,14 +192,13 @@ void main() {
 
   group('none', () {
     testWidgets(
-        'after a subscription, nothing left: says backups are deleted '
-        'after 30 days and that none remain', (tester) async {
+        'after a subscription, nothing left: how long a restore is '
+        'possible, and that none remain', (tester) async {
       await account('none', withBackup: false);
       server.entitlements = [expired];
       await pump(tester);
       await waitFor(tester, monthly);
-      expect(text(tester, lapsedNote),
-          '$deletedAfter This account has no cloud backups now.');
+      expect(text(tester, lapsedNote), noneLeft);
       expect(find.byKey(const ValueKey('cloud-account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('cloud-restore-purchases')),
           findsOneWidget);
@@ -210,10 +212,7 @@ void main() {
       await pump(tester);
       await waitFor(tester, deleteA);
       await waitFor(tester, monthly);
-      expect(
-          text(tester, lapsedNote),
-          '$deletedAfter The ones below will be deleted soon. Subscribe to '
-          'keep them.');
+      expect(text(tester, lapsedNote), someLeft);
       expect(restoreA, findsNothing,
           reason: 'the server refuses downloads at none');
       expect(find.text('Restore'), findsNothing);
@@ -229,8 +228,41 @@ void main() {
           .tap(find.byKey(const ValueKey('cloud-delete-backup-confirm')));
       await pumpUntil(tester, () => deleteA.evaluate().isEmpty);
       expect(server.backups, isEmpty);
-      expect(text(tester, lapsedNote),
-          '$deletedAfter This account has no cloud backups now.');
+      expect(text(tester, lapsedNote), noneLeft);
+    });
+
+    testWidgets('some left: subscribing again brings them back, with Restore',
+        (tester) async {
+      await account('none');
+      server.entitlements = [expired];
+      await pump(tester);
+      await waitFor(tester, monthly);
+      expect(restoreA, findsNothing);
+      await tester.ensureVisible(monthly);
+      await tester.pump();
+      await tester.tap(monthly);
+      await waitFor(tester, restoreA);
+      expect(lapsedNote, findsNothing);
+      expect(server.backups.length, 1, reason: 'untouched on the server');
+    });
+
+    testWidgets('nothing on screen states a deletion as a timed fact',
+        (tester) async {
+      for (final withBackup in [true, false]) {
+        await account('none', withBackup: withBackup);
+        server.entitlements = [expired];
+        await pump(tester);
+        await waitFor(tester, lapsedNote);
+        for (final w in tester.widgetList<Text>(find.byType(Text))) {
+          final t = w.data ?? '';
+          expect(t, isNot(contains('are deleted')), reason: t);
+          expect(t, isNot(contains('were deleted')), reason: t);
+          expect(t, isNot(contains('will be deleted')), reason: t);
+          expect(t, isNot(contains('can be deleted')), reason: t);
+        }
+        await tester.pumpWidget(const SizedBox());
+        store = MemorySecureStore();
+      }
     });
 
     testWidgets('never subscribed: nothing about deleted backups',
@@ -240,7 +272,8 @@ void main() {
       await waitFor(tester, monthly);
       expect(lapsedNote, findsNothing);
       expect(find.textContaining('deleted'), findsNothing);
-      expect(find.textContaining('no cloud backups'), findsNothing);
+      expect(find.textContaining('cloud backups remain'), findsNothing);
+      expect(find.textContaining('Restore access'), findsNothing);
     });
 
     testWidgets(

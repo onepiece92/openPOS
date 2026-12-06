@@ -53,15 +53,19 @@ const kCloudReadOnly = 'Your subscription has ended. You can still restore '
 String cloudReadOnlyUntilLine(DateTime until) =>
     'Your subscription has ended. You can still restore your cloud backups '
     'until ${DateFormat.yMMMd().add_jm().format(until.toLocal())}, but not '
-    'add new ones. After that they are deleted.';
+    'add new ones. After that they may be deleted.';
 
-/// No access left, on an account that has had a subscription.
-const kCloudDeletedAfter = 'Cloud backups are deleted $kCloudRestoreOnlyDays '
-    'days after a subscription ends.';
-const kCloudLapsedNoneLeft =
-    '$kCloudDeletedAfter This account has no cloud backups now.';
-const kCloudLapsedSomeLeft = '$kCloudDeletedAfter The ones below will be '
-    'deleted soon. Subscribe to keep them.';
+/// No access left, on an account that has had a subscription, when the
+/// server lists no backups: only then is "none remain" said.
+const kCloudLapsedNoneLeft = 'After a subscription ends you can restore for '
+    '$kCloudRestoreOnlyDays days; after that cloud backups may be deleted. '
+    'No cloud backups remain in this account.';
+
+/// No access left and backups still listed. Subscribing again gives
+/// access back and the server leaves them as they are.
+const kCloudLapsedSomeLeft = 'Restore access has ended. These cloud backups '
+    'may now be deleted. Subscribe again while they still exist to restore '
+    'them.';
 const kCloudNoBackups = 'No cloud backups yet';
 const kCloudNoBackupsBody = 'Your cloud backups will be listed here.';
 const kCloudSignOut = 'Sign out';
@@ -181,9 +185,10 @@ List<Widget> _body(BuildContext context, CloudController c,
     case CloudStage.subscribe:
       return [
         _AccountLine(c: c),
-        // Only an account the server says has had a subscription is told
-        // about deleted backups.
-        if (c.hadSubscription == true) ...[
+        // Backups still listed: restore access has ended. None listed:
+        // "none remain" only for an account the server says has had a
+        // subscription (one that never subscribed is told nothing).
+        if (c.backups.isNotEmpty || c.hadSubscription == true) ...[
           const SizedBox(height: 8),
           Text(c.backups.isEmpty ? kCloudLapsedNoneLeft : kCloudLapsedSomeLeft,
               key: const ValueKey('cloud-lapsed-note'),
@@ -198,8 +203,8 @@ List<Widget> _body(BuildContext context, CloudController c,
         const SizedBox(height: 8),
         _Plans(c: c),
         const _ManageSubscription(),
-        // What is left until the nightly deletion: Delete only (the
-        // server refuses a download without access).
+        // What is left: Delete only (the server refuses a download
+        // without access).
         for (final group in groupBackupsByDevice(c.backups, c.deviceId)) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),

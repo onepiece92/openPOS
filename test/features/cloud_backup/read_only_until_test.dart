@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import 'package:pos_app/features/cloud_backup/config.dart';
 import 'package:pos_app/features/cloud_backup/data/models.dart';
+import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_screen.dart';
 import 'package:pos_app/features/cloud_backup/presentation/cloud_backup_section.dart';
 
 /// `read_only_until`: which instant the app takes from the server, and how
@@ -58,13 +59,11 @@ void main() {
   group('the retention number', () {
     test('is one constant, and every string that shows it is built from it',
         () {
-      expect(kCloudRestoreOnlyDays, 30);
-      expect(
-          kCloudDeletedAfter,
-          'Cloud backups are deleted $kCloudRestoreOnlyDays days after a '
-          'subscription ends.');
-      expect(kCloudLapsedNoneLeft, startsWith(kCloudDeletedAfter));
-      expect(kCloudLapsedSomeLeft, startsWith(kCloudDeletedAfter));
+      expect(kCloudRestoreOnlyDays, 45);
+      expect(kCloudLapsedNoneLeft,
+          contains('you can restore for $kCloudRestoreOnlyDays days;'));
+      expect(kCloudOffNote,
+          contains('you can restore them for $kCloudRestoreOnlyDays days;'));
       // No other "N days" is written out in the cloud module's strings.
       final hits = <String>[];
       for (final f in Directory('lib/features/cloud_backup')
@@ -82,10 +81,37 @@ void main() {
       expect(hits, isEmpty);
     });
 
+    test('deletion is only ever something that may happen', () {
+      // Backups are not deleted automatically when restore access ends:
+      // the app says "may be deleted", never that they are, were, will or
+      // can be, and never when.
+      final lines = [
+        kCloudLapsedNoneLeft,
+        kCloudLapsedSomeLeft,
+        kCloudOffNote,
+        kCloudReadOnly,
+        cloudReadOnlyUntilLine(DateTime.utc(2027)),
+      ];
+      for (final s in lines) {
+        for (final no in [
+          'are deleted',
+          'were deleted',
+          'will be deleted',
+          'can be deleted',
+          'until you delete',
+        ]) {
+          expect(s, isNot(contains(no)), reason: s);
+        }
+      }
+      expect(lines.where((s) => s.contains('may be deleted')).length, 3);
+      expect(kCloudLapsedSomeLeft, contains('may now be deleted'));
+    });
+
     test('the constant names its server-side source', () {
       final src =
           File('lib/features/cloud_backup/config.dart').readAsStringSync();
       expect(src, contains('entitlement_access'));
+      expect(src, contains('LAPSE_READ_DAYS'));
     });
   });
 }
