@@ -111,15 +111,15 @@ class POSApp extends ConsumerWidget {
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () {
-                  final loc =
-                      router.routerDelegate.currentConfiguration.uri.toString();
-                  if (loc != '/help/shortcuts') router.push('/help/shortcuts');
+                  if (_topPath(router) != '/help/shortcuts') {
+                    router.push('/help/shortcuts');
+                  }
                 },
                 const SingleActivator(LogicalKeyboardKey.slash,
                     meta: true, shift: true): () {
-                  final loc =
-                      router.routerDelegate.currentConfiguration.uri.toString();
-                  if (loc != '/help/shortcuts') router.push('/help/shortcuts');
+                  if (_topPath(router) != '/help/shortcuts') {
+                    router.push('/help/shortcuts');
+                  }
                 },
                 const SingleActivator(LogicalKeyboardKey.keyH, meta: true):
                     () => router.go('/pos'),
@@ -162,6 +162,15 @@ class POSApp extends ConsumerWidget {
       routerConfig: router,
     );
   }
+}
+
+/// The path of [router]'s top screen, a pushed one included
+/// (`/help/shortcuts` pushed over `/pos`). The configuration's own uri
+/// stays at the screen under a pushed one.
+String _topPath(GoRouter router) {
+  final delegate = router.routerDelegate;
+  if (delegate.currentConfiguration.isEmpty) return '';
+  return delegate.state.uri.path;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
