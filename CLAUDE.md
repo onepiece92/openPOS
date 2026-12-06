@@ -3,7 +3,7 @@
 Open POS works fully offline. Treat this as a hard constraint, not a preference. The **one** exception, approved by the owner on 2026-11-27, is optional paid **Cloud backup** (Supabase). Cloud backup:
 
 - makes **no network call of any kind** until the user turns its Feature switch on and signs in; with the switch off nothing related is initialised, stored or reachable, and it costs nothing;
-- is **end-to-end encrypted** on the device (the server can never read shop data or obtain the key);
+- is uploaded over an encrypted connection and restored by signing in. Backups are **not encrypted by the app**, so never claim they are (owner decision, 2026-12-06);
 - is **backup and restore only**: no sync, no live data, no web dashboard (that is RebuzzPOS);
 - is sold only through Apple in-app purchase and Google Play Billing (no hard-coded prices; store prices only);
 - keeps every secret out of the repo: only the public anon key, supplied at build time; never a service-role key, database password or store API key.
