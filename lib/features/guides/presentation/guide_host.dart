@@ -266,6 +266,14 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
   @override
   Widget build(BuildContext context) {
     ref.listen(cartProvider.select((c) => c.length), (_, __) => _queueWorld());
+    // The end card appearing hides a snackbar still on screen (the last
+    // step's, say), so the two are not stacked. Only then, nowhere else.
+    ref.listen(guideControllerProvider.select((s) => s.outcome != null),
+        (was, now) {
+      if (now && was != true) {
+        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      }
+    });
     final state = ref.watch(guideControllerProvider);
     // Only what the running guide reads, and only while it runs.
     final signals = state.guide?.signals ?? const <GuideSignal>{};
