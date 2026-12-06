@@ -39,6 +39,13 @@ class SnapshotService {
 
   static const formatVersion = 2;
   static const manifestName = 'manifest.json';
+
+  /// The most a manifest.json may hold once inflated: 8 MiB. Without
+  /// photos a real one is a few hundred bytes; it also lists every receipt
+  /// photo by file name (about 50 bytes each), so 8 MiB is room for well
+  /// over 100,000 photos. The cap keeps a crafted zip from making the app
+  /// inflate without end just to look at it.
+  static const maxManifestBytes = 8 * 1024 * 1024;
   static const dbEntryName = 'pos_database.db';
   static const hiveDirName = 'hive';
   static const photosDirName = 'receipts';
@@ -1039,7 +1046,7 @@ class SnapshotService {
     }
     final SnapshotManifest manifest;
     try {
-      final json = jsonDecode(utf8.decode(entry.readBytes()!));
+      final json = jsonDecode(utf8.decode(_manifestBytes(entry)));
       manifest = SnapshotManifest.fromJson(json as Map<String, dynamic>);
     } on SnapshotFormatException {
       rethrow;
@@ -1053,6 +1060,40 @@ class SnapshotService {
       );
     }
     return manifest;
+  }
+
+  /// The manifest entry's bytes, never more than [maxManifestBytes]: refused
+  /// from the sizes the zip directory gives, and, because those can lie,
+  /// inflated chunk by chunk into a sink that stops at the cap.
+  static Uint8List _manifestBytes(ArchiveFile entry) {
+    const tooLarge = SnapshotFormatException(
+        'Not a POS backup (manifest is too large)');
+    final zf = entry.rawContent;
+    if (zf is! ZipFile) {
+      throw const SnapshotFormatException('Corrupt manifest: unreadable entry');
+    }
+    if (zf.flags & 0x1 != 0) {
+      throw const SnapshotFormatException(
+          'Encrypted backups are not supported');
+    }
+    if (zf.uncompressedSize > maxManifestBytes ||
+        zf.compressedSize > maxManifestBytes) {
+      throw tooLarge;
+    }
+    final sink = _CappedBytes(maxManifestBytes, tooLarge);
+    final Sink<List<int>> target = switch (zf.compressionMethod) {
+      CompressionType.none => sink,
+      CompressionType.deflate =>
+        ZLibCodec(raw: true).decoder.startChunkedConversion(sink),
+      CompressionType.bzip2 => throw const SnapshotFormatException(
+          'Corrupt manifest: unsupported compression'),
+    };
+    final raw = zf.getStream(decompress: false);
+    while (!raw.isEOS) {
+      target.add(raw.readBytes(min(chunkSize, raw.length)).toUint8List());
+    }
+    target.close();
+    return sink.takeBytes();
   }
 
   /// Deflates [src] into [scratch] chunk by chunk, then adds it to the zip
@@ -1397,6 +1438,26 @@ class SnapshotManifest {
     if (t.isEmpty) return null;
     return t.length > 60 ? t.substring(0, 60) : t;
   }
+}
+
+/// Collects bytes up to [limit] and throws [onOver] at the first byte past
+/// it, so an inflater feeding it stops there.
+class _CappedBytes implements Sink<List<int>> {
+  _CappedBytes(this.limit, this.onOver);
+  final int limit;
+  final SnapshotFormatException onOver;
+  final _out = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> data) {
+    if (_out.length + data.length > limit) throw onOver;
+    _out.add(data);
+  }
+
+  @override
+  void close() {}
+
+  Uint8List takeBytes() => _out.takeBytes();
 }
 
 class SnapshotFormatException implements Exception {

@@ -641,7 +641,9 @@ void main() {
             : banned.allMatches(src).length;
         expect(hits, 0, reason: '`$banned` loads a whole file into memory');
       }
-      expect(RegExp(r'\.readBytes\(\)').allMatches(src), hasLength(1));
+      // Not even the manifest is read whole: it is inflated in chunks
+      // into a sink capped at SnapshotService.maxManifestBytes.
+      expect(RegExp(r'\.readBytes\(\)').allMatches(src), isEmpty);
       expect(SnapshotService.chunkSize, lessThanOrEqualTo(1024 * 1024));
     });
   });

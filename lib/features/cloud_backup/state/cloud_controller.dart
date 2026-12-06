@@ -638,10 +638,14 @@ class CloudController extends ChangeNotifier {
   ///
   /// Checked, in this order, and the file deleted when any fails:
   /// 1. Before a byte is downloaded: the listed schemaVersion is not newer
-  ///    than this app's.
-  /// 2. The file's SHA-256 is the listed one ([kCloudDamaged] if not): the
-  ///    file was not damaged on the way or at rest. Nothing more is claimed
-  ///    for it.
+  ///    than this app's; the list gives a SHA-256 ([kCloudOldBackup] if
+  ///    not: only test builds of the earlier design uploaded without one,
+  ///    and a file with nothing to check it against is never restored);
+  ///    and the listed size is one a backup can have.
+  /// 2. The file is exactly the listed size (the download stops at the
+  ///    first byte past it) and its SHA-256 is the listed one
+  ///    ([kCloudDamaged] if not): the file was not damaged on the way or
+  ///    at rest. Nothing more is claimed for it.
   /// 3. It is an Open POS backup, and its own manifest's schemaVersion is
   ///    not newer than this app's (the app's restore checks that again).
   /// The manifest's date is compared with the listed one
@@ -657,6 +661,20 @@ class CloudController extends ChangeNotifier {
       _notify();
       return null;
     }
+    // No SHA-256 in the list: nothing to check the file against, so it is
+    // not downloaded at all.
+    final want = b.sha256;
+    if (want == null) {
+      error = kCloudOldBackup;
+      _notify();
+      return null;
+    }
+    // The limit is the service's own (not this device's upload setting).
+    if (b.sizeBytes <= 0 || b.sizeBytes > kCloudMaxBackupBytes) {
+      error = kCloudDamaged;
+      _notify();
+      return null;
+    }
     CloudRestore? out;
     await _guard(() async {
       final dir = await _work();
@@ -665,12 +683,18 @@ class CloudController extends ChangeNotifier {
       try {
         _progress('Downloading', null);
         final url = await api.downloadUrl(b.id);
-        await api.download(url, zip,
-            onProgress: (r, t) =>
-                _progress('Downloading', t == null || t == 0 ? null : r / t));
+        try {
+          await api.download(url, zip,
+              expectedBytes: b.sizeBytes,
+              onProgress: (r, t) => _progress(
+                  'Downloading', t == null || t == 0 ? null : r / t));
+        } on CloudApiException catch (e) {
+          if (e.code != kDownloadSizeMismatch) rethrow;
+          error = kCloudDamaged;
+          return;
+        }
         _progress('Checking', null);
-        final want = b.sha256;
-        if (want != null && await sha256OfFile(zip) != want) {
+        if (await sha256OfFile(zip) != want) {
           error = kCloudDamaged;
           return;
         }
@@ -679,7 +703,7 @@ class CloudController extends ChangeNotifier {
           info = await inspectZip(zip);
         } catch (e) {
           debugPrint('Cloud backup: not a backup zip (${e.runtimeType})');
-          error = want == null ? kCloudOldBackup : kCloudDamaged;
+          error = kCloudDamaged;
           return;
         }
         // The file's own schemaVersion is the one that counts.

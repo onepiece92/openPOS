@@ -107,6 +107,7 @@ class Harness {
     Uint8List? bytes,
     bool listSha = true,
     String? listedSha,
+    int? listedSize,
     String userId = kFakeUserId,
   }) {
     final file = bytes ??
@@ -120,7 +121,7 @@ class Harness {
       'id': id,
       'user_id': userId,
       'object_path': path,
-      'size_bytes': file.length,
+      'size_bytes': listedSize ?? file.length,
       'kind': 'manual',
       'device_id': '99999999-9999-4999-8999-999999999999',
       'device_name': 'Old iPad',
@@ -385,18 +386,23 @@ void main() {
       expect(h.work.listSync(), isEmpty);
     });
 
-    test('no sha256 listed (an older listing): the check is skipped', () async {
+    test(
+        'no sha256 listed: refused before any download, even when the file '
+        'is a good backup', () async {
       await ready();
       h.serve(id: idA, listSha: false);
       await h.controller.refresh();
       expect(h.controller.backups.single.sha256, isNull);
-      final got = await h.controller.download(h.controller.backups.single);
-      expect(got, isNotNull);
-      await h.controller.discard(got!.zip);
+      final before = h.server.count;
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudOldBackup);
+      expect(h.server.count, before, reason: 'not a request, not a byte');
+      expect(h.work.listSync(), isEmpty);
     });
 
-    test('an old encrypted backup (no sha256 listed) is refused and deleted',
-        () async {
+    test(
+        'an old encrypted backup (no sha256 listed) is refused before any '
+        'download', () async {
       await ready();
       h.serve(
           id: idA,
@@ -404,9 +410,55 @@ void main() {
           bytes: Uint8List.fromList(
               [...'OPCB'.codeUnits, 2, ...List.filled(900, 9)]));
       await h.controller.refresh();
+      final before = h.server.count;
       expect(await h.controller.download(h.controller.backups.single), isNull);
       expect(h.controller.error, kCloudOldBackup);
+      expect(
+          kCloudOldBackup,
+          'This backup was made by a test version of Open POS and can\'t be '
+          'restored. Delete it and back up again.');
+      expect(h.server.count, before);
       expect(h.work.listSync(), isEmpty);
+    });
+
+    test(
+        'a file longer than the listed size is refused, even when its '
+        'sha256 is the listed one', () async {
+      await ready();
+      // A good backup, and its own SHA-256 in the list: only the size the
+      // list gives is smaller than what the server sends.
+      final big = backupZipBytes(padding: 60000);
+      h.serve(id: idA, bytes: big, listedSize: big.length - 1000);
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudDamaged);
+      expect(h.work.listSync(), isEmpty, reason: 'the download is deleted');
+    });
+
+    test(
+        'a file shorter than the listed size is refused, even when its '
+        'sha256 is the listed one', () async {
+      await ready();
+      final file = backupZipBytes();
+      h.serve(id: idA, bytes: file, listedSize: file.length + 1);
+      await h.controller.refresh();
+      expect(await h.controller.download(h.controller.backups.single), isNull);
+      expect(h.controller.error, kCloudDamaged);
+      expect(h.work.listSync(), isEmpty);
+    });
+
+    test('a listed size of zero or over the 250 MB limit: no download',
+        () async {
+      await ready();
+      h.serve(id: idA, listedSize: 0);
+      h.serve(id: idB, listedSize: kCloudMaxBackupBytes + 1);
+      await h.controller.refresh();
+      final before = h.server.count;
+      for (final b in h.controller.backups) {
+        expect(await h.controller.download(b), isNull);
+        expect(h.controller.error, kCloudDamaged);
+      }
+      expect(h.server.count, before, reason: 'not a request, not a byte');
     });
 
     test(

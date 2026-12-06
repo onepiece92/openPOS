@@ -253,17 +253,102 @@ void main() {
       expect(url.toString(),
           '$kFakeUrl/storage/v1/object/download/backups/$kFakeUserId/b.opcb?token=signed');
       final f = File('${dir.path}/b.opcb');
-      await c.download(url, f);
+      await c.download(url, f, expectedBytes: 3);
       expect(f.readAsBytesSync(), [1, 2, 3]);
+
+      // Not the listed size: refused, nothing left on disk.
+      for (final listed in [2, 4]) {
+        final wrong = File('${dir.path}/wrong$listed.opcb');
+        await expectLater(
+            c.download(url, wrong, expectedBytes: listed),
+            throwsA(isA<CloudApiException>()
+                .having((e) => e.code, 'code', kDownloadSizeMismatch)));
+        expect(wrong.existsSync(), isFalse);
+      }
 
       final missing = File('${dir.path}/m.opcb');
       await expectLater(
           c.download(
               Uri.parse(
                   '$kFakeUrl/storage/v1/object/download/backups/nope?token=signed'),
-              missing),
+              missing,
+              expectedBytes: 3),
           throwsA(isA<CloudApiException>()));
       expect(missing.existsSync(), isFalse);
+    });
+  });
+
+  group('a download is bounded by the listed size', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('cloud_bound'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    /// A server that sends [chunks] chunks of 1000 bytes, and counts how
+    /// many the client took. [announce]: the Content-Length it claims.
+    (SupabaseLite, List<int>) endless(int chunks, {int? announce}) {
+      final pulled = <int>[];
+      Stream<List<int>> body() async* {
+        for (var i = 0; i < chunks; i++) {
+          pulled.add(i);
+          yield List.filled(1000, 7);
+        }
+      }
+
+      final api = SupabaseLite(
+          config: kFakeConfig,
+          client: MockClient.streaming((_, __) async =>
+              http.StreamedResponse(body(), 200, contentLength: announce)),
+          store: store,
+          now: () => now);
+      return (api, pulled);
+    }
+
+    final url =
+        Uri.parse('$kFakeUrl/storage/v1/object/download/backups/x?token=t');
+
+    test(
+        'no length announced: it stops at the first chunk past the listed '
+        'size, and the partial file is deleted', () async {
+      final (api, pulled) = endless(100000);
+      final f = File('${dir.path}/a.zip');
+      await expectLater(
+          api.download(url, f, expectedBytes: 2500),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', kDownloadSizeMismatch)));
+      expect(pulled.length, lessThanOrEqualTo(4),
+          reason: '2 chunks fit, the 3rd is over: nothing more is read');
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('a longer length announced: refused before a byte is read', () async {
+      final (api, pulled) = endless(100000, announce: 100000000);
+      final f = File('${dir.path}/b.zip');
+      await expectLater(
+          api.download(url, f, expectedBytes: 2500),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', kDownloadSizeMismatch)));
+      expect(pulled.length, lessThanOrEqualTo(1));
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('shorter than listed: refused at the end, file deleted', () async {
+      final (api, _) = endless(2);
+      final f = File('${dir.path}/c.zip');
+      await expectLater(
+          api.download(url, f, expectedBytes: 2500),
+          throwsA(isA<CloudApiException>()
+              .having((e) => e.code, 'code', kDownloadSizeMismatch)));
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('exactly the listed size: written whole', () async {
+      final (api, _) = endless(3);
+      final f = File('${dir.path}/d.zip');
+      final seen = <(int, int?)>[];
+      await api.download(url, f,
+          expectedBytes: 3000, onProgress: (r, t) => seen.add((r, t)));
+      expect(f.lengthSync(), 3000);
+      expect(seen.last, (3000, 3000));
     });
   });
 

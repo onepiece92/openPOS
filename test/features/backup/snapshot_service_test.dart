@@ -585,6 +585,69 @@ void main() {
           svc.inspect(zip), formatError(startsWith('Corrupt manifest')));
     });
 
+    /// A snapshot whose manifest.json is [manifestBytes] long (valid JSON,
+    /// padded). With [declare], the zip directory claims that size instead
+    /// of the real one.
+    File zipWithManifestOf(int manifestBytes, {int? declare}) {
+      final json = SnapshotManifest(
+        formatVersion: 1,
+        schemaVersion: schema,
+        createdAt: DateTime(2026),
+        dbBytes: 1,
+        hiveBoxes: const [],
+      ).toJson()
+        ..['pad'] = 'x' * manifestBytes;
+      final archive = Archive()
+        ..addFile(ArchiveFile.bytes(SnapshotService.dbEntryName, [1]))
+        ..addFile(
+            ArchiveFile.string(SnapshotService.manifestName, jsonEncode(json)));
+      final bytes = ZipEncoder().encodeBytes(archive);
+      if (declare != null) {
+        // The central directory entry of manifest.json: signature
+        // PK\x01\x02, uncompressed size at +24, name at +46.
+        final name = utf8.encode(SnapshotService.manifestName);
+        var patched = 0;
+        for (var i = 0; i + 46 + name.length <= bytes.length; i++) {
+          if (bytes[i] == 0x50 &&
+              bytes[i + 1] == 0x4b &&
+              bytes[i + 2] == 0x01 &&
+              bytes[i + 3] == 0x02 &&
+              String.fromCharCodes(bytes.sublist(i + 46, i + 46 + name.length)) ==
+                  SnapshotService.manifestName) {
+            bytes[i + 24] = declare & 0xff;
+            bytes[i + 25] = (declare >> 8) & 0xff;
+            bytes[i + 26] = (declare >> 16) & 0xff;
+            bytes[i + 27] = (declare >> 24) & 0xff;
+            patched++;
+          }
+        }
+        expect(patched, 1, reason: 'the directory entry was found');
+      }
+      return File(p.join(tmp.path, 'big_manifest.zip'))..writeAsBytesSync(bytes);
+    }
+
+    test('a manifest up to the cap is read', () async {
+      expect(SnapshotService.maxManifestBytes, 8 * 1024 * 1024);
+      final m = await svc.inspect(zipWithManifestOf(40 * 1024));
+      expect(m.schemaVersion, schema);
+    });
+
+    test('a manifest declared larger than the cap is refused, not inflated',
+        () async {
+      await expectLater(svc.inspect(zipWithManifestOf(9 * 1024 * 1024)),
+          formatError(contains('manifest is too large')));
+    });
+
+    test(
+        'a manifest that inflates past the cap is refused whatever size the '
+        'zip directory claims', () async {
+      // 32 MB of padding deflates to a few kilobytes; the directory says
+      // 100 bytes.
+      await expectLater(
+          svc.inspect(zipWithManifestOf(32 * 1024 * 1024, declare: 100)),
+          formatError(contains('manifest is too large')));
+    });
+
     test('manifest from another app is rejected', () async {
       final zip = zipOf({
         SnapshotService.dbEntryName: rawSqlite(1),

@@ -270,23 +270,40 @@ class SupabaseLite {
   }
 
   /// Streams a signed-URL download to [dest]; deletes the partial file on
-  /// any error.
+  /// any error. The file must be exactly [expectedBytes] long (the size
+  /// the list gave): a response that announces another length is refused
+  /// before a byte is written, the download stops at the first byte past
+  /// it, and a shorter one is refused at the end, each with
+  /// [kDownloadSizeMismatch]. So a server can never make the device write
+  /// more than the listed size.
   Future<void> download(Uri url, File dest,
-      {void Function(int received, int? total)? onProgress}) async {
+      {required int expectedBytes,
+      void Function(int received, int? total)? onProgress}) async {
+    const mismatch = CloudApiException(502, kDownloadSizeMismatch,
+        'The downloaded file is not the size that was listed.');
     final res = await _http.send(http.Request('GET', url));
     if (res.statusCode != 200) {
       await res.stream.drain<void>();
       throw CloudApiException(res.statusCode, 'download_failed',
           'Download failed (${res.statusCode}).');
     }
+    final announced = res.contentLength;
+    if (announced != null && announced != expectedBytes) {
+      // Not read: the connection is dropped.
+      await res.stream.listen(null).cancel();
+      throw mismatch;
+    }
     final sink = dest.openWrite();
     var got = 0;
     try {
+      // Throwing inside the loop cancels the stream: nothing more is read.
       await for (final c in res.stream) {
+        if (got + c.length > expectedBytes) throw mismatch;
         sink.add(c);
         got += c.length;
-        onProgress?.call(got, res.contentLength);
+        onProgress?.call(got, expectedBytes);
       }
+      if (got != expectedBytes) throw mismatch;
       await sink.close();
     } catch (_) {
       try {
@@ -336,6 +353,9 @@ class SupabaseLite {
 }
 
 /// A refused or failed cloud request. [message] is plain and safe to show.
+/// [CloudApiException.code] of a download that is not the listed size.
+const kDownloadSizeMismatch = 'download_size_mismatch';
+
 class CloudApiException implements Exception {
   const CloudApiException(this.status, this.code, this.message, [this.details]);
   final int status;

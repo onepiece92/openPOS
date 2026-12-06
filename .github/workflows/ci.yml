@@ -78,17 +78,39 @@ jobs:
           # plugin's own Java classes (e.g. sign_in_with_apple) are in the dex
           # either way and harmless without INTERNET, so the dex is skipped.
           # Only cloud_backup_entry.dart (the flag-guarded entry) may remain.
+          #
+          # RULE: a marker that is absent here is evidence only if the cloud
+          # control below finds the same marker in a cloud build. A release
+          # libapp.so keeps some library URIs and no class names, so a
+          # marker that never appears in any build proves nothing. Every
+          # marker in EVIDENCE must also be in the control step's list;
+          # add or remove them in both places.
           libs=$(find "$out" -name libapp.so)
           test -n "$libs" || { echo "FAIL: no libapp.so"; exit 1; }
+          # EVIDENCE (present in a cloud build, checked by the control).
+          for p in 'features/cloud_backup/state/cloud_controller.dart' \
+                   'features/cloud_backup/state/cloud_status.dart' \
+                   'features/cloud_backup/state/cloud_providers.dart' \
+                   'features/cloud_backup/data/secure_store.dart' \
+                   'features/cloud_backup/data/background_tasks.dart' \
+                   'features/cloud_backup/state/' 'features/cloud_backup/data/' \
+                   'cloud_backup_auto'; do
+            if grep -laF -- "$p" $libs; then echo "FAIL: libapp.so contains $p"; fail=1; fi
+          done
+          # DEFENCE IN DEPTH, NOT EVIDENCE: measured on 2026-12-06 these
+          # match in neither build (the release binary does not keep them),
+          # so their absence shows nothing. They stay only to catch a
+          # future toolchain that starts keeping them.
           for p in 'package:sign_in_with_apple' 'SignInWithApple' 'SupabaseLite' \
-                   'features/cloud_backup/state/' 'features/cloud_backup/presentation/' \
-                   'features/cloud_backup/data/' 'cloud_backup_auto'; do
+                   'features/cloud_backup/presentation/'; do
             if grep -laF -- "$p" $libs; then echo "FAIL: libapp.so contains $p"; fail=1; fi
           done
           exit $fail
 
-      # Positive control: the same markers must be found in a cloud build,
-      # otherwise the offline greps above would prove nothing.
+      # Positive control: every EVIDENCE marker of the offline step must be
+      # found in a cloud build, otherwise its absence above proves nothing.
+      # Keep this list the same as EVIDENCE there. If one of these files is
+      # renamed or removed, change both lists in the same commit.
       - name: Cloud build control (markers must be present)
         run: |
           set -euo pipefail
@@ -101,7 +123,13 @@ jobs:
           out="$RUNNER_TEMP/cloud"; mkdir -p "$out"
           unzip -q "$aab" -d "$out"
           libs=$(find "$out" -name libapp.so)
-          for p in 'features/cloud_backup/state/' 'features/cloud_backup/data/secure_store.dart' 'cloud_backup_auto'; do
+          for p in 'features/cloud_backup/state/cloud_controller.dart' \
+                   'features/cloud_backup/state/cloud_status.dart' \
+                   'features/cloud_backup/state/cloud_providers.dart' \
+                   'features/cloud_backup/data/secure_store.dart' \
+                   'features/cloud_backup/data/background_tasks.dart' \
+                   'features/cloud_backup/state/' 'features/cloud_backup/data/' \
+                   'cloud_backup_auto'; do
             grep -laF -- "$p" $libs >/dev/null || { echo "FAIL: cloud build lacks $p; the offline check is not meaningful"; exit 1; }
           done
           echo "cloud control OK"
