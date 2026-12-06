@@ -62,87 +62,94 @@ void main() {
     await switchOnEndOfDayIfLearnAsks(t);
     await startFromLearn(t, kCloseDayGuide);
 
-    // Step 1: Open (the opening cash is already suggested).
+    /// Taps [field] and waits for the keyboard; logs and returns the
+    /// field's and the guide line's rects once they are still.
+    Future<({Rect field, Rect line, double inset})> focus(
+        String label, Finder field) async {
+      await t.tap(field);
+      for (var i = 0; i < 50 && keyboardInset(t) == 0; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await settle(t, 1500);
+      final r = (
+        field: t.getRect(field),
+        line: t.getRect(find.byKey(kBubble)),
+        inset: keyboardInset(t),
+      );
+      report('$label focused');
+      log('kbd: $label field ${r.field}; line ${r.line}; the line '
+          '${r.field.overlaps(r.line) ? 'COVERS' : 'is clear of'} the '
+          'focused field');
+      if (mobile) {
+        expect(r.inset, greaterThan(0),
+            reason: 'the software keyboard is up (is a hardware keyboard '
+                'connected to the simulator?)');
+      }
+      // The user sees what they type: the line is not over the field.
+      expect(r.field.overlaps(r.line), isFalse,
+          reason: 'the guide line is clear of the focused $label field');
+      // And the line stays above the keyboard.
+      expect(r.line.bottom, lessThanOrEqualTo(screen().height - r.inset),
+          reason: 'the line is above the keyboard');
+      return r;
+    }
+
+    // Step 1: tap Opening cash (the keyboard comes up), then Open by the
+    // dot.
     await waitFor(t, find.text(kCloseDayStepOpen));
     await waitFor(t, find.byKey(kDot));
     await settle(t, 600);
-    final open = dotTarget(t, t.getCenter(find.byKey(kDot)));
-    expect(open?.id, kTargetOpenTill);
-    await t.tapAt(open!.rect.center);
-    await waitFor(t, find.text(kCloseDayStepClose));
+    report('till closed, nothing focused');
+    final opening = find.widgetWithText(TextField, 'Opening cash');
+    await focus('Opening cash', opening);
+    await t.enterText(opening, '20');
+    await settle(t, 600);
+    report('opening 20 typed');
+    await followDot(t, guide: kCloseDayGuide, untilLine: kCloseDayStepClose);
     await settle(t, 1000);
-    report('day open, nothing focused');
+    report('day open');
 
-    // Step 2: scroll to Counted cash and tap it: the keyboard comes up.
+    // Step 2: scroll to Counted cash and tap it.
     final counted = find.widgetWithText(TextField, 'Counted cash');
-    await t.dragUntilVisible(
-        counted, find.byType(Scrollable).first, const Offset(0, -150));
+    await scrollDownTo(t, counted);
     await settle(t, 400);
-    await t.tap(counted);
-    for (var i = 0; i < 50 && keyboardInset(t) == 0; i++) {
-      await t.pump(const Duration(milliseconds: 100));
-    }
-    await settle(t, 1000);
-    final inset = keyboardInset(t);
-    report('Counted cash focused');
-    if (mobile) {
-      expect(inset, greaterThan(0),
-          reason: 'the software keyboard is up (is a hardware keyboard '
-              'connected to the simulator?)');
-    }
+    final c = await focus('Counted cash', counted);
     await hold('1-field-focused');
 
     // Past the 6 s after which a guide whose control is gone stops: under
     // the keyboard it is waited for instead.
-    await settle(t, 4000);
+    await settle(t, 2500);
     report('8 s after focus');
     expect(find.byKey(kOutcome), findsNothing,
         reason: 'the guide waits under the keyboard, it does not stop');
     expect(find.byKey(kBubble), findsOneWidget, reason: 'its line is up');
     final hintWhileFocused = find.byKey(kScrollHint).evaluate().isNotEmpty;
     final dotWhileFocused = find.byKey(kDot).evaluate().isNotEmpty;
-    // Dot and line stay above the keyboard.
     final kbdTop = screen().height - keyboardInset(t);
-    expect(t.getRect(find.byKey(kBubble)).bottom, lessThanOrEqualTo(kbdTop),
-        reason: 'the line is above the keyboard');
+    expect(t.getRect(counted).overlaps(t.getRect(find.byKey(kBubble))), isFalse,
+        reason: 'still clear of the field');
     if (dotWhileFocused) {
       expect(t.getRect(find.byKey(kDot)).bottom, lessThanOrEqualTo(kbdTop),
           reason: 'the dot is above the keyboard');
     }
-    // The field being typed into against the guide's line.
-    final fieldRect = t.getRect(counted);
-    final lineRect = t.getRect(find.byKey(kBubble));
-    final lineOverField = fieldRect.overlaps(lineRect);
-    log('kbd: Counted cash field $fieldRect; line $lineRect; the line '
-        '${lineOverField ? 'COVERS' : 'is clear of'} the focused field');
     await hold('2-after-8s');
 
     await t.enterText(counted, '20');
     await settle(t, 600);
-    report('20 typed');
+    report('counted 20 typed');
 
     // The rest by the dot: scroll the way the arrow points to Close day,
     // tap it, confirm.
     final run = await followDot(t, guide: kCloseDayGuide);
     report('end card');
-    log('kbd: summary: inset while focused $inset; while focused the dot was '
-        '${dotWhileFocused ? 'shown' : 'hidden'} and the scroll hint '
+    log('kbd: summary: inset while focused ${c.inset}; while focused the dot '
+        'was ${dotWhileFocused ? 'shown' : 'hidden'} and the scroll hint '
         '${hintWhileFocused ? 'shown' : 'not shown'}; then ${run.taps} taps, '
         '${run.hints} scroll-hint rounds to the end card');
-    await hold('3-end-card');
-    await closeEndCard(t); // first: the end card goes by itself after 8 s
-    final headingShown = await dayClosedHeadingOnScreen(t);
-    debugPrint('KEYBOARD PART DONE');
-
-    // ── KNOWN APP BUG: the one failing step, kept last ──────────────────
-    // Everything above passed. See dayClosedHeadingOnScreen in support.dart.
-    expect(headingShown, isTrue, reason: kDayClosedHeadingBug);
-    // KNOWN APP BUG (second, also not fixed here): with the keyboard up
-    // the focused field sits just above the keyboard, and so does the
-    // guide's docked line, on top of it: the user cannot see what they
-    // type into Counted cash.
-    expect(lineOverField, isFalse,
-        reason: 'KNOWN APP BUG: the guide line covers the focused Counted '
-            'cash field while the keyboard is up');
+    // The summary opens at its heading, though the form was scrolled.
+    await expectDayClosedHeading(t);
+    debugPrint('SHOT 3-end-card');
+    await settle(t, 2500);
+    await closeEndCard(t);
   });
 }

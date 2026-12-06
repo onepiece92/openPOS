@@ -114,7 +114,8 @@ class GuideRun {
 /// guide's route.
 ///
 /// [type]: what a user types when a step's line asks for it, by that
-/// line; run once, when the line first shows.
+/// line; run once, when the line first shows. [untilLine]: return as soon
+/// as that step line shows (to hand over mid-guide), without an end card.
 ///
 /// Fails when the guide stops by itself, when its overlay goes without an
 /// end card, or after [maxTaps] taps / [maxRounds] rounds (it cannot loop
@@ -123,6 +124,7 @@ Future<GuideRun> followDot(
   WidgetTester t, {
   required Guide guide,
   Map<String, Future<void> Function()> type = const {},
+  String? untilLine,
   int maxTaps = 10,
   int maxRounds = 150,
 }) async {
@@ -148,6 +150,11 @@ Future<GuideRun> followDot(
       continue;
     }
     blank = 0;
+    if (text == untilLine) {
+      log('${guide.id}: reached "$text" after ${run.taps} taps, '
+          '${run.hints} scroll-hint rounds');
+      return run;
+    }
     if (run.texts.isEmpty || run.texts.last != text) {
       run.texts.add(text);
       log('${guide.id}: line "$text"');
@@ -167,9 +174,8 @@ Future<GuideRun> followDot(
         // Off screen: scroll the way the arrow points, as a user would.
         final up =
             t.widget<Icon>(hint.first).icon == Icons.arrow_upward_rounded;
-        final size = t.view.physicalSize / t.view.devicePixelRatio;
         log('${guide.id}: scroll hint ${up ? 'up' : 'down'}, dragging');
-        await t.dragFrom(size.center(Offset.zero), Offset(0, up ? 220 : -220));
+        await dragListFromEdge(t, up ? 220 : -220);
         await settle(t, 400);
       }
       // Else the screen is changing; the guide stops itself after its grace.
@@ -261,11 +267,29 @@ Future<void> startFromLearn(WidgetTester t, Guide g) async {
   await tap(t, tile);
 }
 
-/// Scrolls to the field labelled [label] (a drag), taps it and types.
+/// A user's drag up or down the screen by [dy], started near the right
+/// edge of the area above the keyboard: the guide's line can sit mid-list
+/// while a field has focus, and a drag started on it does not scroll.
+Future<void> dragListFromEdge(WidgetTester t, double dy) async {
+  final size = t.view.physicalSize / t.view.devicePixelRatio;
+  final visible = size.height - keyboardInset(t);
+  await t.dragFrom(Offset(size.width - 5, visible / 2), Offset(0, dy));
+}
+
+/// Drags the screen up (as [dragListFromEdge]) until [field] is built and
+/// on screen.
+Future<void> scrollDownTo(WidgetTester t, Finder field) async {
+  for (var i = 0; i < 30 && field.hitTestable().evaluate().isEmpty; i++) {
+    await dragListFromEdge(t, -150);
+    await settle(t, 200);
+  }
+  expect(field.hitTestable(), findsOneWidget);
+}
+
+/// Scrolls to the field labelled [label] (drags), taps it and types.
 Future<void> typeInto(WidgetTester t, String label, String text) async {
   final field = find.widgetWithText(TextField, label);
-  await t.dragUntilVisible(
-      field, find.byType(Scrollable).first, const Offset(0, -150));
+  await scrollDownTo(t, field);
   await settle(t, 300);
   await t.tap(field);
   await settle(t, 300);
@@ -368,34 +392,25 @@ Future<void> switchOnEndOfDayIfLearnAsks(WidgetTester t) async {
 double keyboardInset(WidgetTester t) =>
     t.view.viewInsets.bottom / t.view.devicePixelRatio;
 
-/// Whether, after a close, the closed day's "Day closed" heading is on
-/// screen. Waits up to 10 s for it (the close writes, then reads the
-/// closed day back, after the guide has already seen the day close), and
-/// logs where the list is when it is not.
-///
-/// APP BUG (open, not fixed here; lib/ is not this test's to change):
-/// the close-day screen swaps the form for the summary inside the same
-/// ListView, which keeps its scroll offset (clamped to the shorter
-/// content). A user who scrolled down to "Close day" lands on the summary
-/// scrolled past its heading. See [kDayClosedHeadingBug].
-Future<bool> dayClosedHeadingOnScreen(WidgetTester t) async {
+/// After a close, the closed day's summary is up with its "Day closed"
+/// heading on screen, also when the form was scrolled down to "Close day".
+/// Waits up to 5 s (the close writes, then reads the closed day back,
+/// after the guide has already seen the day close).
+Future<void> expectDayClosedHeading(WidgetTester t) async {
   final heading = find.text('Day closed');
-  final end = DateTime.now().add(const Duration(seconds: 10));
+  final end = DateTime.now().add(const Duration(seconds: 5));
   while (DateTime.now().isBefore(end) && heading.evaluate().isEmpty) {
     await t.pump(const Duration(milliseconds: 100));
   }
-  if (heading.evaluate().isNotEmpty) return true;
-  final any = find.text('Day closed', skipOffstage: false);
-  final scroll = find.byType(Scrollable).evaluate().isEmpty
-      ? null
-      : t.state<ScrollableState>(find.byType(Scrollable).first).position;
-  log('close-day: no "Day closed" heading on screen after 10 s; built off '
-      'screen: ${any.evaluate().isNotEmpty}; Done button: '
-      '${key('done').evaluate().isNotEmpty}; list scrolled to '
-      '${scroll?.pixels} of ${scroll?.maxScrollExtent}');
-  return false;
+  if (heading.evaluate().isEmpty) {
+    final any = find.text('Day closed', skipOffstage: false);
+    final scroll = find.byType(Scrollable).evaluate().isEmpty
+        ? null
+        : t.state<ScrollableState>(find.byType(Scrollable).first).position;
+    log('close-day: no "Day closed" heading on screen after 5 s; built off '
+        'screen: ${any.evaluate().isNotEmpty}; list scrolled to '
+        '${scroll?.pixels} of ${scroll?.maxScrollExtent}');
+  }
+  expect(heading.hitTestable(), findsOneWidget,
+      reason: 'the closed day opens at its heading');
 }
-
-const kDayClosedHeadingBug =
-    'KNOWN APP BUG: after "Close day" on a scrolled form, the "Day closed" '
-    'summary opens scrolled past its heading (the list keeps its offset)';
