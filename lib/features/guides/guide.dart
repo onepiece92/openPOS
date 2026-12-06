@@ -1,18 +1,53 @@
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show immutable, setEquals;
 
-/// What a guide can see of the app: where the user is and what the cart
-/// holds. A step is done when the app is in its resulting state, so the
-/// guide follows the app (a step done another way still counts) and can
-/// never get out of step with it.
+import 'package:pos_app/core/providers/feature_flags.dart';
+
+/// What a guide reads of the app, beyond the route and the cart. The
+/// overlay watches only what the running guide asks for, and only while
+/// it runs.
+enum GuideSignal {
+  /// How many products the shop has.
+  products,
+
+  /// The active held tickets, and the one resumed into the cart.
+  heldTickets,
+
+  /// Whether a day is open, and how many were closed.
+  days,
+}
+
+/// What a guide can see of the app. A step is done when the app is in its
+/// resulting state, so the guide follows the app (a step done another way
+/// still counts) and can never get out of step with it.
 @immutable
 class GuideWorld {
-  const GuideWorld({required this.location, this.cartItems = 0});
+  const GuideWorld({
+    required this.location,
+    this.cartItems = 0,
+    this.products = 0,
+    this.heldTickets = const {},
+    this.resumedTicket,
+    this.dayOpen = false,
+    this.daysClosed = 0,
+  });
 
   /// The router's current path, e.g. `/pos`, `/receipt/12`.
   final String location;
 
   /// Lines in the open cart.
   final int cartItems;
+
+  /// [GuideSignal.products]: products in the shop.
+  final int products;
+
+  /// [GuideSignal.heldTickets]: ids of the active held tickets, and the
+  /// ticket resumed into the cart (null when the cart is a new sale).
+  final Set<String> heldTickets;
+  final String? resumedTicket;
+
+  /// [GuideSignal.days]: a day is open; days closed so far.
+  final bool dayOpen;
+  final int daysClosed;
 
   bool at(String path) => location == path;
   bool under(String prefix) => location.startsWith(prefix);
@@ -21,28 +56,44 @@ class GuideWorld {
   bool operator ==(Object other) =>
       other is GuideWorld &&
       other.location == location &&
-      other.cartItems == cartItems;
+      other.cartItems == cartItems &&
+      other.products == products &&
+      setEquals(other.heldTickets, heldTickets) &&
+      other.resumedTicket == resumedTicket &&
+      other.dayOpen == dayOpen &&
+      other.daysClosed == daysClosed;
 
   @override
-  int get hashCode => Object.hash(location, cartItems);
+  int get hashCode => Object.hash(location, cartItems, products,
+      Object.hashAllUnordered(heldTickets), resumedTicket, dayOpen, daysClosed);
 
   @override
-  String toString() => 'GuideWorld($location, cart: $cartItems)';
+  String toString() => 'GuideWorld($location, cart: $cartItems, products: '
+      '$products, held: $heldTickets, resumed: $resumedTicket, day open: '
+      '$dayOpen, closed: $daysClosed)';
 }
 
-/// One step: the control to tap ([target], a [GuideTarget] id), one short
-/// line, and when it is done ([isDone]: a check of the app's state).
+/// When a step is done: the app's state [now], against [start], the first
+/// state seen after the guide started (so "a product was added" means one
+/// more than at the start).
+typedef GuideCheck = bool Function(GuideWorld now, GuideWorld start);
+
+/// One step: the control to tap, one short line, and when it is done (a
+/// check of the app's state).
 @immutable
 class GuideStep {
   const GuideStep({
-    required this.target,
+    required this.targets,
     required this.text,
     required this.isDone,
   });
 
-  final String target;
+  /// [GuideTarget] ids, in the order the user meets them: the dot goes on
+  /// the LAST one on screen (e.g. the held-tickets bar, then the ticket in
+  /// the sheet it opens).
+  final List<String> targets;
   final String text;
-  final bool Function(GuideWorld world) isDone;
+  final GuideCheck isDone;
 }
 
 /// A guide: a task learnt by doing it in the real app, one dot at a time.
@@ -59,7 +110,10 @@ class Guide {
     required this.startRoute,
     required this.steps,
     required this.doneText,
+    required this.isFinished,
     this.sampleShopOnly = false,
+    this.needs,
+    this.signals = const {},
   });
 
   /// Stable id, stored when the guide is finished.
@@ -76,16 +130,28 @@ class Guide {
   /// The line beside the tick at the end.
   final String doneText;
 
-  /// The guide writes sales: it runs only in the sample shop, so practice
-  /// never reaches real books. The controller refuses to start or go on
-  /// outside it.
+  /// The task is really done (a sale made, a product saved…). Checked
+  /// first, so the guide ends however the user got there.
+  final GuideCheck isFinished;
+
+  /// The guide writes sales, held tickets or cash records: it runs only in
+  /// the sample shop, so practice never reaches real books. The controller
+  /// refuses to start or go on outside it.
   final bool sampleShopOnly;
 
-  /// Index of the step to do now for [world]; [steps.length] when all are
-  /// done.
-  int stepFor(GuideWorld world) {
+  /// The Features switch the task lives behind: while it is off the guide
+  /// cannot start (Learn says what it needs), and switching it off ends a
+  /// running guide.
+  final Feature? needs;
+
+  /// What the overlay must watch for this guide, beyond route and cart.
+  final Set<GuideSignal> signals;
+
+  /// Index of the step to do now; [steps.length] when the task is done.
+  int stepFor(GuideWorld now, GuideWorld start) {
+    if (isFinished(now, start)) return steps.length;
     for (var i = 0; i < steps.length; i++) {
-      if (!steps[i].isDone(world)) return i;
+      if (!steps[i].isDone(now, start)) return i;
     }
     return steps.length;
   }

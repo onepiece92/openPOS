@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
@@ -855,19 +857,22 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           // At least 56 high, taller when large text needs it.
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-                minHeight: 56, minWidth: double.infinity),
-            child: FilledButton(
-              onPressed: _loading ? null : _save,
-              style: AppTheme.ctaButtonStyle(cs),
-              child: _loading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(_isEdit ? 'Save Changes' : 'Add Product'),
+          child: GuideTarget(
+            id: kTargetSaveProduct,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                  minHeight: 56, minWidth: double.infinity),
+              child: FilledButton(
+                onPressed: _loading ? null : _save,
+                style: AppTheme.ctaButtonStyle(cs),
+                child: _loading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(_isEdit ? 'Save Changes' : 'Add Product'),
+              ),
             ),
           ),
         ),

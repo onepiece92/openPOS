@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -91,7 +93,8 @@ class _HeldTicketsBarState extends ConsumerState<HeldTicketsBar>
     final count = active.length;
     final dark = cs.brightness == Brightness.dark;
 
-    return Material(
+    // The whole bar is where "Hold and reopen a ticket" points.
+    final bar = Material(
       color: Colors.transparent,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -157,6 +160,7 @@ class _HeldTicketsBarState extends ConsumerState<HeldTicketsBar>
         ),
       ),
     );
+    return GuideTarget(id: kTargetHeldBar, child: bar);
   }
 }
 
@@ -246,7 +250,7 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
           );
         }
         final ticket = active[i];
-        return ListTile(
+        final tile = ListTile(
           leading: CustomerAvatar(
             name: ticket.customerName,
             fallbackIcon: Icons.pause_rounded,
@@ -274,6 +278,8 @@ class _HeldTicketsSheetState extends ConsumerState<_HeldTicketsSheet>
           ),
           onTap: () => _resume(ctx, ref, ticket),
         );
+        // The newest ticket is where "Hold and reopen a ticket" points.
+        return i == 0 ? GuideTarget(id: kTargetHeldTicket, child: tile) : tile;
       },
     );
   }

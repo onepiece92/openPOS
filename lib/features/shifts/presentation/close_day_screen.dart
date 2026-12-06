@@ -17,6 +17,8 @@ import 'package:pos_app/features/shifts/domain/shift_summary.dart';
 import 'package:pos_app/features/shifts/presentation/shift_summary_panel.dart';
 import 'package:pos_app/features/shifts/shift_settings.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:pos_app/shared/widgets/app_dialog.dart';
 
 /// Parses a money field with the shared rules ([parseMoneyInput]): null
@@ -213,10 +215,13 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Cancel')),
-            FilledButton(
-                key: const ValueKey('confirm-close'),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Close day')),
+            GuideTarget(
+              id: kTargetConfirmClose,
+              child: FilledButton(
+                  key: const ValueKey('confirm-close'),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Close day')),
+            ),
           ],
         ),
       );
@@ -336,10 +341,13 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
       _moneyField(_opening, 'Opening cash',
           helper: _openingNote, onChanged: (_) => setState(() {})),
       const SizedBox(height: 16),
-      FilledButton(
-        key: const ValueKey('open-till'),
-        onPressed: _busy ? null : _open,
-        child: const Text('Open'),
+      GuideTarget(
+        id: kTargetOpenTill,
+        child: FilledButton(
+          key: const ValueKey('open-till'),
+          onPressed: _busy ? null : _open,
+          child: const Text('Open'),
+        ),
       ),
     ];
   }
@@ -443,10 +451,13 @@ class _CloseDayScreenState extends ConsumerState<CloseDayScreen> {
             labelText: 'Notes (optional)', border: OutlineInputBorder()),
       ),
       const SizedBox(height: 16),
-      FilledButton(
-        key: const ValueKey('close-day'),
-        onPressed: (_busy || !_hasCount) ? null : _closeDay,
-        child: const Text('Close day'),
+      GuideTarget(
+        id: kTargetCloseDay,
+        child: FilledButton(
+          key: const ValueKey('close-day'),
+          onPressed: (_busy || !_hasCount) ? null : _closeDay,
+          child: const Text('Close day'),
+        ),
       ),
     ];
   }

@@ -50,13 +50,16 @@ class CheckoutBar extends ConsumerWidget {
                 child: SizedBox(
                   key: const ValueKey('checkout-save'),
                   height: 56,
-                  child: OutlinedButton.icon(
-                    onPressed: () => saveCartAsTicket(context, ref),
-                    onLongPress: () =>
-                        saveCartAsTicket(context, ref, askName: true),
-                    icon: const Icon(Icons.pause_circle_outline_rounded,
-                        size: 18),
-                    label: const Text('Save'),
+                  child: GuideTarget(
+                    id: kTargetHoldTicket,
+                    child: OutlinedButton.icon(
+                      onPressed: () => saveCartAsTicket(context, ref),
+                      onLongPress: () =>
+                          saveCartAsTicket(context, ref, askName: true),
+                      icon: const Icon(Icons.pause_circle_outline_rounded,
+                          size: 18),
+                      label: const Text('Save'),
+                    ),
                   ),
                 ),
               ),

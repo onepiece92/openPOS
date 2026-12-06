@@ -16,6 +16,13 @@ const kGuideStoppedMissing =
 const kGuideStoppedNotSample =
     'Guide stopped: it runs only in the sample shop.';
 
+/// Shown when the Features switch a running guide needs is turned off.
+String guideStoppedFeatureOff(Feature f) =>
+    'Guide stopped: ${f.label} was switched off.';
+
+/// Under a guide in Help > Learn while its Features switch is off.
+String guideNeedsLine(Feature f) => 'Needs ${f.label}: turn it on in Features.';
+
 /// How long a step's control may be missing (another screen, a dialog on
 /// top, a switched-off feature) before the guide stops. The dot is hidden
 /// meanwhile.
@@ -104,6 +111,10 @@ class GuideController extends Notifier<GuideState> {
   Timer? _outcomeTimer;
   GuideWorld? _world;
 
+  /// The first state seen after the guide started: what "one more product"
+  /// or "a new ticket" is measured against.
+  GuideWorld? _start;
+
   GuideStore get _store => ref.read(guideStoreProvider);
 
   @override
@@ -114,10 +125,15 @@ class GuideController extends Notifier<GuideState> {
         _stop(kGuideStoppedNotSample);
       }
     });
-    ref.listen(featureOnProvider(Feature.guides), (_, on) {
-      if (!on) {
+    ref.listen(featureFlagsProvider, (_, flags) {
+      if (!flags.isOn(Feature.guides)) {
         _cancelTimers();
         state = GuideState(done: state.done);
+        return;
+      }
+      final needs = state.guide?.needs;
+      if (needs != null && !flags.isOn(needs)) {
+        _stop(guideStoppedFeatureOff(needs));
       }
     });
     return GuideState(done: _store.readDone());
@@ -126,9 +142,17 @@ class GuideController extends Notifier<GuideState> {
   bool get _guidesOn => ref.read(featureOnProvider(Feature.guides));
   bool get _inSampleShop => ref.read(sampleShopProvider) != null;
 
+  /// Whether [guide]'s Features switch, if any, is on.
+  bool featureReady(Guide guide) {
+    final needs = guide.needs;
+    return needs == null || ref.read(featureOnProvider(needs));
+  }
+
   /// Whether [guide] may run here and now.
   bool canRun(Guide guide) =>
-      _guidesOn && (!guide.sampleShopOnly || _inSampleShop);
+      _guidesOn &&
+      featureReady(guide) &&
+      (!guide.sampleShopOnly || _inSampleShop);
 
   /// Starts [guide] (replacing any running one). False, and nothing
   /// changes, when it may not run ([canRun]).
@@ -136,6 +160,7 @@ class GuideController extends Notifier<GuideState> {
     if (!canRun(guide)) return false;
     _cancelTimers();
     _world = null;
+    _start = null;
     state = GuideState(guide: guide, done: state.done);
     return true;
   }
@@ -150,7 +175,8 @@ class GuideController extends Notifier<GuideState> {
       _stop(kGuideStoppedNotSample);
       return;
     }
-    final step = guide.stepFor(world);
+    final start = _start ??= world;
+    final step = guide.stepFor(world, start);
     if (step >= guide.steps.length) {
       _finish(guide);
     } else if (step != state.step) {

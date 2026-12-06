@@ -63,6 +63,8 @@ Future<void> startGuide(
     ctrl.start(guide);
   }
 
+  // Its Features switch off: Learn shows it as unavailable; nothing to do.
+  if (!ctrl.featureReady(guide)) return;
   if (ctrl.canRun(guide)) {
     go();
     return;

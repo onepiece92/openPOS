@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
@@ -192,10 +194,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     icon: Icons.inventory_2_outlined,
                     title: kEmptyProductsTitle,
                     subtitle: kEmptyProductsBody,
-                    action: AppEmptyState.button(
-                      key: const ValueKey('empty-products-action'),
-                      label: kAddProduct,
-                      onPressed: () => context.push('/products/add'),
+                    action: GuideTarget(
+                      id: kTargetAddProduct,
+                      child: AppEmptyState.button(
+                        key: const ValueKey('empty-products-action'),
+                        label: kAddProduct,
+                        onPressed: () => context.push('/products/add'),
+                      ),
                     ),
                   );
                 }
@@ -243,11 +248,14 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               productsAsync.valueOrNull?.isEmpty == false
           // Hidden while loading and while the list is empty (the empty
           // state has the button); a failed load still lets you add.
-          ? FloatingActionButton.extended(
+          ? GuideTarget(
+              id: kTargetAddProduct,
+              child: FloatingActionButton.extended(
                 onPressed: () => context.push('/products/add'),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text(kAddProduct),
-              )
+              ),
+            )
           : null,
     );
   }

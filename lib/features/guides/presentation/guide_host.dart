@@ -10,6 +10,9 @@ import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:pos_app/features/guides/guide.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
+import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart'
+    show activeHeldOrdersProvider;
+import 'package:pos_app/features/guides/presentation/guide_signals.dart';
 import 'package:pos_app/features/guides/presentation/guide_target.dart';
 
 const kGuideSkip = 'Skip';
@@ -106,10 +109,11 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _worldQueued = false;
       if (!mounted) return;
-      _ctrl.observe(GuideWorld(
-        location: _location(),
-        cartItems: ref.read(cartProvider).length,
-      ));
+      final guide = ref.read(guideControllerProvider).guide;
+      if (guide == null) return;
+      final world =
+          readGuideWorld(ref, location: _location(), signals: guide.signals);
+      if (world != null) _ctrl.observe(world);
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
@@ -132,7 +136,13 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     final root = widget.appKey.currentContext?.findRenderObject();
     final self = context.findRenderObject();
     if (step != null && root is RenderBox && self is RenderBox) {
-      final global = GuideTargets.visibleRect(step.target, root: root);
+      // The last of the step's controls on screen (a sheet's row over the
+      // bar that opened it).
+      Rect? global;
+      for (final id in step.targets.reversed) {
+        global = GuideTargets.visibleRect(id, root: root);
+        if (global != null) break;
+      }
       if (global != null) {
         final origin = self.localToGlobal(Offset.zero);
         rect = global.shift(-origin);
@@ -163,6 +173,19 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
   Widget build(BuildContext context) {
     ref.listen(cartProvider.select((c) => c.length), (_, __) => _queueWorld());
     final state = ref.watch(guideControllerProvider);
+    // Only what the running guide reads, and only while it runs.
+    final signals = state.guide?.signals ?? const <GuideSignal>{};
+    if (signals.contains(GuideSignal.products)) {
+      ref.listen(guideProductCountProvider, (_, __) => _queueWorld());
+    }
+    if (signals.contains(GuideSignal.heldTickets)) {
+      ref.listen(activeHeldOrdersProvider, (_, __) => _queueWorld());
+      ref.listen(cartSessionProvider.select((s) => s.heldTicketId),
+          (_, __) => _queueWorld());
+    }
+    if (signals.contains(GuideSignal.days)) {
+      ref.listen(guideDaysProvider, (_, __) => _queueWorld());
+    }
     final outcome = state.outcome;
     final step = state.currentStep;
     final guide = state.guide;
