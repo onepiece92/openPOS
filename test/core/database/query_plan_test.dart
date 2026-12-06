@@ -150,6 +150,7 @@ void main() {
       final dao = db.ordersDao;
       for (final query in <Future<Object?> Function()>[
         () => dao.totalRevenueForPeriod(from, to),
+        () => dao.revenueOrderCountForPeriod(from, to),
         () => dao.completedOrdersInPeriod(from, to),
         () => dao.vatCollectedForPeriod(from, to),
         () => dao.paymentBreakdownForPeriod(from, to),

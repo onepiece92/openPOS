@@ -32,7 +32,9 @@ class OrderHistoryState {
   final bool isLoading;
   final bool isLoadingMore;
 
-  /// Orders rung up today, of any status.
+  /// How many of today's orders [todayRevenue] is the sum of: completed
+  /// ones, partly refunded included. Voided, fully refunded and held orders
+  /// are in neither figure.
   final int todayOrders;
 
   /// Today's takings net of refunds — the same figure as the dashboard's
@@ -104,8 +106,8 @@ class OrderHistoryNotifier extends StateNotifier<OrderHistoryState> {
       final rows =
           await _db.ordersDao.historyPage(search: search, limit: want + 1);
       const today = ReportPeriod.today;
-      final count =
-          await _db.ordersDao.orderCountForPeriod(today.from, today.to);
+      final count = await _db.ordersDao
+          .revenueOrderCountForPeriod(today.from, today.to);
       final revenue =
           await _db.ordersDao.totalRevenueForPeriod(today.from, today.to);
       if (!mounted || generation != _generation) return;

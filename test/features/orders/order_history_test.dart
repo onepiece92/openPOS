@@ -281,7 +281,9 @@ void main() {
 
       await open();
       expect(state().orders, hasLength(3), reason: 'only one page is loaded');
-      expect(state().todayOrders, 6, reason: 'every order rung up today');
+      expect(state().todayOrders, 4,
+          reason: 'the orders the revenue is the sum of: the partly '
+              'refunded one and the three untouched ones');
       // 70 (partly refunded) + 0 (refunded) + 0 (voided) + 3 × 100.
       expect(state().todayRevenue, 370);
 
@@ -291,6 +293,59 @@ void main() {
       final report = await container.read(reportProvider(
               ReportQuery(from: today.from, to: today.to, label: 'Today'))
           .future);
+      expect(state().todayRevenue, report.revenue);
+    });
+
+    test(
+        "today's order count and today's revenue describe the same orders: "
+        'voided, fully refunded and held ones are in neither', () async {
+      final now = DateTime.now();
+      final at = DateTime(now.year, now.month, now.day, 0, 0, 30);
+      await order(invoiceNo: 1, total: 100, at: at); // completed
+      final voided = await order(invoiceNo: 2, total: 200, at: at);
+      final refunded = await order(invoiceNo: 3, total: 400, at: at);
+      final partly = await order(invoiceNo: 4, total: 800, at: at);
+      // A held ticket lives in Hive, never in `orders`; the status exists
+      // in the table all the same, so a row carrying it must stay out.
+      await db.ordersDao.insertOrder(OrdersCompanion.insert(
+        subtotal: 1600,
+        total: 1600,
+        paymentMethod: 'cash',
+        status: const Value('held'),
+        createdAt: Value(at),
+      ));
+      await order(invoiceNo: 9000, total: 3200, daysAgo: 30); // not today
+
+      await voidOrder(db, audit,
+          trackStock: false, orderId: voided, reason: 'test');
+      await processReturn(db, audit,
+          trackStock: false, orderId: refunded, amount: 400, restock: false);
+      await processReturn(db, audit,
+          trackStock: false, orderId: partly, amount: 300, restock: false);
+      expect((await db.ordersDao.getById(voided))!.status, 'voided');
+      expect((await db.ordersDao.getById(refunded))!.status, 'refunded');
+      expect((await db.ordersDao.getById(partly))!.status, 'completed');
+
+      await open();
+      // Totals are powers of two × 100, so the sum names its orders:
+      // 100 (completed) + 500 (800 less the 300 refunded) and nothing else.
+      expect(state().todayRevenue, 600);
+      expect(state().todayOrders, 2);
+
+      // The same set, read back order by order.
+      const today = ReportPeriod.today;
+      final counted =
+          await db.ordersDao.completedOrdersInPeriod(today.from, today.to);
+      expect(counted.map((o) => o.total).toList()..sort(), [100, 500]);
+      expect(state().todayOrders, counted.length);
+      expect(state().todayRevenue,
+          counted.fold<double>(0, (sum, o) => sum + o.total));
+
+      // And the Reports screen for "Today" says the same.
+      final report = await container.read(reportProvider(
+              ReportQuery(from: today.from, to: today.to, label: 'Today'))
+          .future);
+      expect(state().todayOrders, report.orderCount);
       expect(state().todayRevenue, report.revenue);
     });
 

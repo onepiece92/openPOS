@@ -103,8 +103,9 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
       .replaceAll('%', r'\%')
       .replaceAll('_', r'\_');
 
-  /// How many orders (of any status) were rung up in the period — the
-  /// history screen's "Today's orders".
+  /// How many orders of any status (voided, refunded and held included)
+  /// were created in the period. A size figure for the usage summary, not a
+  /// sales figure: for sales use [revenueOrderCountForPeriod].
   Future<int> orderCountForPeriod(DateTime from, DateTime to) async {
     final row = await customSelect(
       'SELECT COUNT(*) AS c FROM orders '
@@ -308,6 +309,20 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
       readsFrom: {orders, returns},
     ).getSingle();
     return result.read<double>('revenue');
+  }
+
+  /// How many orders [totalRevenueForPeriod] is the sum of — the history
+  /// screen's "Today's orders", and the Reports order count. Completed
+  /// orders, partly refunded ones included (each counts once, whatever was
+  /// handed back); voided, fully refunded and held orders are not counted.
+  Future<int> revenueOrderCountForPeriod(DateTime from, DateTime to) async {
+    final row = await customSelect(
+      'SELECT COUNT(*) AS c FROM $_netOrders '
+      'WHERE created_at >= ? AND created_at <= ?',
+      variables: [Variable(from), Variable(to)],
+      readsFrom: {orders, returns},
+    ).getSingle();
+    return row.read<int>('c');
   }
 
   /// Lightweight projection of revenue-carrying orders in a period, for
