@@ -44,7 +44,7 @@ enum Feature {
   reviewReminder('Review reminder',
       'Now and then, after a sale, ask for a store review or for feedback.'),
   usageCounting('Usage counting',
-      'Count which features you use. The counts stay on this device.'),
+      'Count which features you use. The counts stay on this device and in your backups.'),
   whatsNew('Show what\'s new after updates',
       'After a big update, show what changed, once. What\'s new in Support always works.'),
   themeToggle('Day/night button',

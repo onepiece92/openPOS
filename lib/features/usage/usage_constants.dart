@@ -15,7 +15,7 @@ const bool kUsageFirstRunDisclosure = true;
 /// "disclosure shown" being absent from the usage box.
 const kUsageDisclosureText =
     'Open POS counts which features you use. The counts stay on this device '
-    'unless you choose to send them. See them or turn counting off in Usage '
+    'and in your backups unless you choose to send them. See them or turn counting off in Usage '
     'summary.';
 
 /// Action label on the disclosure; opens the feedback & usage screen.

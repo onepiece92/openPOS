@@ -130,8 +130,8 @@ void main() {
       expect(
           kUsageDisclosureText,
           'Open POS counts which features you use. The counts stay on this '
-          'device unless you choose to send them. See them or turn counting '
-          'off in Usage summary.');
+          'device and in your backups unless you choose to send them. See '
+          'them or turn counting off in Usage summary.');
     });
 
     testWidgets('shown once, on an upgrade with no usage box; not modal',

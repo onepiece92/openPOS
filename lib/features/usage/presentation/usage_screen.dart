@@ -281,7 +281,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
           ),
           header('Usage summary'),
           Text(
-            'Counts stay on this device unless you choose to send them.',
+            'Counts stay on this device and in your backups unless you choose to send '
+            'them.',
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
           Text(
