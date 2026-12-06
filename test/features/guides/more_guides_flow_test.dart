@@ -210,7 +210,8 @@ void main() {
       await tester.tap(guideTarget(kTargetOpenTill).last);
       await app.settle(tester, 20);
 
-      expectDotOn(tester, kTargetCloseDay);
+      // The step's line (its button may be below the fold here).
+      expect(state().step, 1);
       expect(find.text(kCloseDayStepClose), findsOneWidget);
       await tester.enterText(
           find.widgetWithText(TextField, 'Counted cash'), '10');
