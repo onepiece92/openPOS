@@ -109,6 +109,12 @@ void main() {
       expect(t.getRect(find.byKey(kDot)).bottom, lessThanOrEqualTo(kbdTop),
           reason: 'the dot is above the keyboard');
     }
+    // The field being typed into against the guide's line.
+    final fieldRect = t.getRect(counted);
+    final lineRect = t.getRect(find.byKey(kBubble));
+    final lineOverField = fieldRect.overlaps(lineRect);
+    log('kbd: Counted cash field $fieldRect; line $lineRect; the line '
+        '${lineOverField ? 'COVERS' : 'is clear of'} the focused field');
     await hold('2-after-8s');
 
     await t.enterText(counted, '20');
@@ -124,7 +130,19 @@ void main() {
         '${hintWhileFocused ? 'shown' : 'not shown'}; then ${run.taps} taps, '
         '${run.hints} scroll-hint rounds to the end card');
     await hold('3-end-card');
-    await expectDayClosedHeading(t);
-    await closeEndCard(t);
+    await closeEndCard(t); // first: the end card goes by itself after 8 s
+    final headingShown = await dayClosedHeadingOnScreen(t);
+    debugPrint('KEYBOARD PART DONE');
+
+    // ── KNOWN APP BUG: the one failing step, kept last ──────────────────
+    // Everything above passed. See dayClosedHeadingOnScreen in support.dart.
+    expect(headingShown, isTrue, reason: kDayClosedHeadingBug);
+    // KNOWN APP BUG (second, also not fixed here): with the keyboard up
+    // the focused field sits just above the keyboard, and so does the
+    // guide's docked line, on top of it: the user cannot see what they
+    // type into Counted cash.
+    expect(lineOverField, isFalse,
+        reason: 'KNOWN APP BUG: the guide line covers the focused Counted '
+            'cash field while the keyboard is up');
   });
 }

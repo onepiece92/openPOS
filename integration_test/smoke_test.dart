@@ -294,9 +294,9 @@ void main() {
     expect(closeRun.hints, greaterThan(0),
         reason: 'the scroll hint showed while Close day was off screen');
     log('close-day: bottom view inset at the end ${keyboardInset(t)}');
-    await expectDayClosedHeading(t);
     await shot('guide-close-day-done');
-    await closeEndCard(t);
+    await closeEndCard(t); // first: the end card goes by itself after 8 s
+    final headingShown = await dayClosedHeadingOnScreen(t);
     step('guide: close day (${closeRun.taps} taps, '
         '${closeRun.hints} hint rounds)');
 
@@ -307,5 +307,9 @@ void main() {
     });
     step('Learn: three guides done');
     debugPrint('TOTAL ${sw.elapsed.inSeconds}s');
+
+    // ── KNOWN APP BUG: the one failing step, kept last ──────────────────
+    // Everything above passed. See dayClosedHeadingOnScreen in support.dart.
+    expect(headingShown, isTrue, reason: kDayClosedHeadingBug);
   });
 }
