@@ -6,6 +6,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
 import 'package:pos_app/features/guides/presentation/guide_host.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 
 import '../features/guides/guide_app.dart';
 import 'layout_support.dart';
@@ -51,8 +52,7 @@ void main() {
   testWidgets('Make your first sale at 320 px, text 2x', (tester) async {
     await guideLayoutErrors((errors) async {
       await app.loadSample(tester);
-      // With Customers and Tables on, the sales screen's bottom bar has no
-      // room left for the cart button at this size (see the next test).
+      // Customers and Tables off here; on, in the next test.
       await app.settings.put(kFeaturesKey, {
         ...(app.settings.get(kFeaturesKey) as Map),
         Feature.customers.name: false,
@@ -104,29 +104,44 @@ void main() {
   });
 
   testWidgets(
-      'a target squeezed to nothing (the cart button at 320 px, text 2x, '
-      'with Customers and Tables on): no dot pointing at nothing, then a '
-      'clean stop', (tester) async {
+      'with Customers and Tables on at 320 px, text 2x: the cart button '
+      'keeps room, and the dot is on it', (tester) async {
     await guideLayoutErrors((errors) async {
       await app.loadSample(tester);
+      await app.settings.put(kFeaturesKey, {
+        ...(app.settings.get(kFeaturesKey) as Map),
+        Feature.customers.name: true,
+        Feature.tables.name: true,
+      });
       final c = await app.pump(tester, size: kSmallScreen, textScale: 2.0);
       c.read(guideControllerProvider.notifier).start(kFirstSaleGuide);
       await app.settle(tester);
       await tester.tap(guideTarget(kTargetFirstProduct).last);
       await app.settle(tester);
-      expect(
-          c.read(guideControllerProvider).currentStep?.targets.last, kTargetOpenCart);
-      expect(tester.getRect(guideTarget(kTargetOpenCart).last).width, 0);
-      expect(find.byType(GuideDot), findsNothing);
-      expect(find.text(kGuideSkip), findsOneWidget);
-      await tester.pump(kGuideTargetGrace);
-      await app.settle(tester);
-      expect(c.read(guideControllerProvider).running, isFalse);
-      expect(find.text(kGuideStoppedMissing), findsOneWidget);
-      await tester.pump(kGuideOutcomeDuration);
+      expect(c.read(guideControllerProvider).currentStep?.targets.last,
+          kTargetOpenCart);
+      expect(tester.getRect(guideTarget(kTargetOpenCart).last).width,
+          greaterThanOrEqualTo(96));
+      expect(find.byType(GuideDot), findsOneWidget);
+      expectWhole(tester, bubble(), 'line for the cart button');
+      c.read(guideControllerProvider.notifier).skip();
       await app.settle(tester);
       expect(errors, isEmpty);
     });
+  });
+
+  testWidgets('a target squeezed to nothing counts as gone, never a dot',
+      (tester) async {
+    await tester.pumpWidget(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: GuideTarget(id: 'squeezed', child: SizedBox.shrink()),
+      ),
+    ));
+    final root = tester.renderObject<RenderBox>(find.byType(Directionality));
+    expect(GuideTargets.isMounted('squeezed'), isTrue);
+    expect(GuideTargets.look('squeezed', root: root).seen,
+        GuideTargetSeen.absent);
   });
 
   testWidgets('the line while the target is away, and the stop line, fit',

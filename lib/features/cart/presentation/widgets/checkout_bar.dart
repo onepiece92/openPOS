@@ -11,6 +11,9 @@ import 'package:pos_app/features/guides/presentation/guide_target.dart';
 
 // ─── Checkout bar (bottomNavigationBar slot) ──────────────────────────────────
 
+/// The narrowest the cart button may get before Save drops its label.
+const _kMinCartWidth = 96.0;
+
 class CheckoutBar extends ConsumerWidget {
   const CheckoutBar({super.key});
 
@@ -37,7 +40,26 @@ class CheckoutBar extends ConsumerWidget {
     return Container(
       decoration: AppTheme.frostedBar(cs),
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset + 16),
-      child: Row(
+      child: LayoutBuilder(builder: (context, box) {
+        // A narrow screen or large text: Save becomes a square icon button
+        // (its name in a tooltip) and the square buttons and gaps get a
+        // little smaller, so the cart button keeps room.
+        final iconButtons = (customersOn ? 66.0 : 0) + (tablesOn ? 66.0 : 0);
+        final saveLabel = TextPainter(
+          text: TextSpan(
+              text: 'Save', style: Theme.of(context).textTheme.labelLarge),
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        // Icon 18, gap 8, padding 16 + 24, the gap after it 10.
+        final saveWidth = saveLabel.width + 18 + 8 + 40 + 10;
+        saveLabel.dispose();
+        final compactSave =
+            box.maxWidth - iconButtons - saveWidth < _kMinCartWidth;
+        final square = compactSave ? 48.0 : 56.0;
+        final gap = compactSave ? 8.0 : 10.0;
+        return Row(
         children: [
           // ── Save as ticket ─────────────────────────────────────────
           if (held) ...[
@@ -50,28 +72,44 @@ class CheckoutBar extends ConsumerWidget {
                 child: SizedBox(
                   key: const ValueKey('checkout-save'),
                   height: 56,
+                  width: compactSave ? square : null,
                   child: GuideTarget(
                     id: kTargetHoldTicket,
-                    child: OutlinedButton.icon(
-                      onPressed: () => saveCartAsTicket(context, ref),
-                      onLongPress: () =>
-                          saveCartAsTicket(context, ref, askName: true),
-                      icon: const Icon(Icons.pause_circle_outline_rounded,
-                          size: 18),
-                      label: const Text('Save'),
-                    ),
+                    child: compactSave
+                        ? Tooltip(
+                            message: 'Save',
+                            child: OutlinedButton(
+                              onPressed: () => saveCartAsTicket(context, ref),
+                              onLongPress: () =>
+                                  saveCartAsTicket(context, ref, askName: true),
+                              style: AppTheme.iconButtonStyle(cs,
+                                  isActive: false),
+                              child: const Icon(
+                                  Icons.pause_circle_outline_rounded,
+                                  semanticLabel: 'Save'),
+                            ),
+                          )
+                        : OutlinedButton.icon(
+                            onPressed: () => saveCartAsTicket(context, ref),
+                            onLongPress: () =>
+                                saveCartAsTicket(context, ref, askName: true),
+                            icon: const Icon(
+                                Icons.pause_circle_outline_rounded,
+                                size: 18),
+                            label: const Text('Save'),
+                          ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: gap),
           ],
           // ── Customer button ────────────────────────────────────────
           if (customersOn) ...[
             SizedBox(
               key: const ValueKey('checkout-customer'),
               height: 56,
-              width: 56,
+              width: square,
               child: Tooltip(
                 message: assignedCustomerId != null
                     ? 'Customer assigned'
@@ -91,14 +129,14 @@ class CheckoutBar extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: gap),
           ],
           // ── Table button ───────────────────────────────────────────
           if (tablesOn) ...[
             SizedBox(
               key: const ValueKey('checkout-table'),
               height: 56,
-              width: 56,
+              width: square,
               child: Tooltip(
                 message:
                     assignedTableId != null ? 'Table assigned' : 'Assign table',
@@ -117,7 +155,7 @@ class CheckoutBar extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: gap),
           ],
           // ── Checkout CTA ───────────────────────────────────────────
           Expanded(
@@ -148,7 +186,8 @@ class CheckoutBar extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+      );
+      }),
     );
   }
 }
