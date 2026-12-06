@@ -18,6 +18,7 @@ import 'package:pos_app/core/database/tables/orders_table.dart';
 import 'package:pos_app/core/providers/database_provider.dart';
 import 'package:pos_app/features/backup/data/csv_text.dart';
 import 'package:pos_app/features/backup/data/share_files.dart';
+import 'package:pos_app/features/orders/domain/order_number.dart';
 import 'package:pos_app/features/tax/domain/tax_mix.dart';
 
 final backupRepositoryProvider = Provider((ref) {
@@ -925,6 +926,11 @@ class BackupRepository {
   }
 
   /// Same paged, flat-memory write as [writeOrdersCsv].
+  ///
+  /// "Order ID" is the internal row id. "Bill No", appended last in 1.3.0
+  /// so no older column moves, is the number printed on the receipt
+  /// ([formatBillNo]: `#17`, `2082/83-17`); it is empty for a held row,
+  /// which was never given one.
   @visibleForTesting
   Future<void> writeSalesReportCsv(File file, {int pageSize = 500}) =>
       _writeOrderLinesCsv(
@@ -938,7 +944,8 @@ class BackupRepository {
           'Line Total',
           'Payment',
           'Customer',
-          'Status'
+          'Status',
+          'Bill No',
         ],
         pageSize: pageSize,
         toCsvRow: (row) => [
@@ -951,8 +958,19 @@ class BackupRepository {
           row.read<String>('payment_method'),
           row.read<String?>('customer_name') ?? 'Walk-in',
           row.read<String>('status'),
+          _salesReportBillNo(row),
         ],
       );
+
+  static String _salesReportBillNo(QueryRow row) {
+    final invoiceNo = row.read<int?>('invoice_no');
+    if (invoiceNo == null && row.read<String>('status') == 'held') return '';
+    return formatBillNo(
+      id: row.read<int>('o_id'),
+      invoiceNo: invoiceNo,
+      invoicePrefix: row.read<String>('invoice_prefix'),
+    );
+  }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 

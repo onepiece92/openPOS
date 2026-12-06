@@ -6,6 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/core/database/app_database.dart';
 import 'package:pos_app/features/backup/data/backup_repository.dart';
+import 'package:pos_app/features/orders/domain/order_number.dart';
+import 'package:pos_app/core/utils/currency_formatter.dart';
+import 'package:pos_app/features/receipts/domain/receipt_text.dart';
+import 'package:pos_app/features/receipts/presentation/receipt_body.dart';
 
 import '../../_support/test_db.dart';
 
@@ -95,10 +99,13 @@ void main() {
     final List<List<dynamic>> rows = [
       [
         'Date', 'Order ID', 'Item', 'Qty', 'Unit Price', 'Line Total', //
-        'Payment', 'Customer', 'Status'
+        'Payment', 'Customer', 'Status',
+        // 1.3.0 appends the receipt's bill number; nothing before it moves.
+        'Bill No',
       ],
     ];
     for (final row in data) {
+      final order = (await db.ordersDao.getById(row.read<int>('o_id')))!;
       rows.add([
         row.read<DateTime>('created_at').toIso8601String().split('T')[0],
         row.read<int>('o_id'),
@@ -109,6 +116,7 @@ void main() {
         row.read<String>('payment_method'),
         row.read<String?>('customer_name') ?? 'Walk-in',
         row.read<String>('status'),
+        order.billNo,
       ]);
     }
     return const ListToCsvConverter().convert(rows);
@@ -232,6 +240,128 @@ void main() {
         reason: 'pageSize $pageSize',
       );
     }
+  });
+
+  group('sales report "Bill No"', () {
+    /// One order with one line of Tea (2 × 100), placed on 1 March 2026.
+    Future<Order> sale({
+      int? invoiceNo,
+      String prefix = '',
+      String status = 'completed',
+      int hour = 9,
+    }) async {
+      final id = await db.ordersDao.insertOrder(OrdersCompanion.insert(
+        subtotal: 200,
+        total: 200,
+        paymentMethod: 'cash',
+        status: Value(status),
+        invoiceNo: Value(invoiceNo),
+        invoicePrefix: Value(prefix),
+        createdAt: Value(DateTime(2026, 3, 1, hour)),
+      ));
+      await db.ordersDao.insertItems([
+        OrderItemsCompanion.insert(
+          orderId: id,
+          productId: 1,
+          productName: 'Tea',
+          unitPrice: 100,
+          quantity: 2,
+          lineTotal: 200,
+        ),
+      ]);
+      return (await db.ordersDao.getById(id))!;
+    }
+
+    Future<List<String>> lines() async =>
+        (await written(BackupRepository(db).writeSalesReportCsv))
+            .split('\r\n');
+
+    setUp(() => db.productsDao.upsert(
+        ProductsCompanion.insert(sku: 'TEA-01', name: 'Tea', price: 100)));
+
+    test('the header is the nine old columns, then Bill No', () async {
+      expect(
+          (await lines()).single,
+          'Date,Order ID,Item,Qty,Unit Price,Line Total,Payment,Customer,'
+          'Status,Bill No');
+    });
+
+    test('a normal sale carries the bill number its receipt prints, last',
+        () async {
+      // Order id 1, bill #17: the two numbers differ, as in a real shop.
+      final order = await sale(invoiceNo: 17);
+      expect(order.id, 1);
+      expect(order.billNo, '#17');
+
+      final out = await lines();
+      expect(out, hasLength(2));
+      expect(out[1],
+          '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,#17');
+      final header = out[0].split(',');
+      final cells = out[1].split(',');
+      expect(header.last, 'Bill No');
+      expect(cells, hasLength(header.length));
+      expect(cells.last, order.billNo);
+      expect(cells[header.indexOf('Order ID')], '${order.id}');
+      // The receipt's own line, built by the receipt code.
+      final receipt = buildReceiptText(
+        ReceiptBodyData(
+          order: order,
+          items: await db.ordersDao.getItems(order.id),
+          taxes: const [],
+          businessName: 'Shop',
+        ),
+        CurrencyFormatter(symbol: r'$', locale: 'en_US'),
+      );
+      expect(receipt.split('\n')[1], startsWith('Bill ${cells.last} · '));
+    });
+
+    test('a prefixed bill keeps its prefix; every line of an order repeats it',
+        () async {
+      final order = await sale(invoiceNo: 4, prefix: '2082/83');
+      await db.ordersDao.insertItems([
+        OrderItemsCompanion.insert(
+          orderId: order.id,
+          productId: 1,
+          productName: 'Bun',
+          unitPrice: 30,
+          quantity: 1,
+          lineTotal: 30,
+        ),
+      ]);
+      final out = await lines();
+      expect(out.sublist(1), [
+        '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,2082/83-4',
+        '2026-03-01,1,Bun,1,30.0,30.0,cash,Walk-in,completed,2082/83-4',
+      ]);
+    });
+
+    test('a prefix with a comma, quotes or a line break stays one cell',
+        () async {
+      final order = await sale(invoiceNo: 3, prefix: 'FY "25", A\nB');
+      final raw = await written(BackupRepository(db).writeSalesReportCsv);
+      expect(raw, endsWith(',completed,"FY ""25"", A\nB-3"'));
+      final parsed =
+          const CsvToListConverter(shouldParseNumbers: false).convert(raw);
+      expect(parsed, hasLength(2));
+      expect(parsed[1], hasLength(parsed[0].length));
+      expect(parsed[1].last, order.billNo);
+    });
+
+    test(
+        'a held row has no bill number: empty cell. A sale from before '
+        'invoice numbers shows its row id, as its receipt does', () async {
+      final held = await sale(status: 'held', hour: 10);
+      final legacy = await sale(hour: 9);
+      expect(held.invoiceNo, isNull);
+      expect(legacy.billNo, '#${legacy.id}');
+      final out = await lines();
+      expect(out.sublist(1), [
+        '2026-03-01,${held.id},Tea,2,100.0,200.0,cash,Walk-in,held,',
+        '2026-03-01,${legacy.id},Tea,2,100.0,200.0,cash,Walk-in,completed,'
+            '#${legacy.id}',
+      ]);
+    });
   });
 
   test('an empty history exports just the header, as before', () async {
