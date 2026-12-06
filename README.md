@@ -131,7 +131,7 @@ HOLD -->
 - Audit log of important actions
 
 ### Your data
-- CSV import and export
+- CSV import and export. In the sales report file, the Bill No cell is written as `="12-5"`: a tool that reads the file as raw text will see that wrapping, which keeps spreadsheets from turning bill numbers into dates
 <!-- HOLD: pending backup/restore fix confirmation
 - Backup and restore as a single `.zip` file
 - Automatic snapshots

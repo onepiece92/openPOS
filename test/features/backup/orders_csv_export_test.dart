@@ -248,7 +248,8 @@ void main() {
     final old = records(legacy);
     return [
       '${old.first},Bill No',
-      for (final r in old.skip(1)) '$r,#${r.split(',')[1]}',
+      // Independent of the production helper: ="#<id>", CSV-quoted.
+      for (final r in old.skip(1)) '$r,"=""#${r.split(',')[1]}"""',
     ].join('\r\n');
   }
 
@@ -328,12 +329,12 @@ void main() {
       final out = await lines();
       expect(out, hasLength(2));
       expect(out[1],
-          '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,#17');
+          '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,"=""#17"""');
       final header = out[0].split(',');
       final cells = out[1].split(',');
       expect(header.last, 'Bill No');
       expect(cells, hasLength(header.length));
-      expect(cells.last, order.billNo);
+      expect(cells.last, '"=""${order.billNo}"""');
       expect(cells[header.indexOf('Order ID')], '${order.id}');
       // The receipt's own line, built by the receipt code.
       final receipt = buildReceiptText(
@@ -345,7 +346,7 @@ void main() {
         ),
         CurrencyFormatter(symbol: r'$', locale: 'en_US'),
       );
-      expect(receipt.split('\n')[1], startsWith('Bill ${cells.last} · '));
+      expect(receipt.split('\n')[1], startsWith('Bill ${order.billNo} · '));
     });
 
     test('a prefixed bill keeps its prefix; every line of an order repeats it',
@@ -363,8 +364,10 @@ void main() {
       ]);
       final out = await lines();
       expect(out.sublist(1), [
-        '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,2082/83-4',
-        '2026-03-01,1,Bun,1,30.0,30.0,cash,Walk-in,completed,2082/83-4',
+        '2026-03-01,1,Tea,2,100.0,200.0,cash,Walk-in,completed,'
+            '"=""2082/83-4"""',
+        '2026-03-01,1,Bun,1,30.0,30.0,cash,Walk-in,completed,'
+            '"=""2082/83-4"""',
       ]);
     });
 
@@ -384,7 +387,7 @@ void main() {
           'cash,"Asha ""AG"" Gurung,\nMrs",completed';
       expect(record, startsWith('$nine,'));
       // Bill No on its own: exactly what follows the ninth column.
-      expect(record.substring(nine.length + 1), '#17');
+      expect(record.substring(nine.length + 1), '"=""#17"""');
 
       final parsed =
           const CsvToListConverter(shouldParseNumbers: false).convert(raw);
@@ -397,19 +400,19 @@ void main() {
       expect(parsed[1], hasLength(10));
       expect(parsed[1][2], 'Tea, "special"\nlarge');
       expect(parsed[1][7], 'Asha "AG" Gurung,\nMrs');
-      expect(parsed[1][9], '#17');
+      expect(parsed[1][9], '="#17"');
     });
 
     test('a prefix with a comma, quotes or a line break stays one cell',
         () async {
       final order = await sale(invoiceNo: 3, prefix: 'FY "25", A\nB');
       final raw = await written(BackupRepository(db).writeSalesReportCsv);
-      expect(raw, endsWith(',completed,"FY ""25"", A\nB-3"'));
+      expect(raw, endsWith(',completed,"=""FY """"25"""", A\nB-3"""'));
       final parsed =
           const CsvToListConverter(shouldParseNumbers: false).convert(raw);
       expect(parsed, hasLength(2));
       expect(parsed[1], hasLength(parsed[0].length));
-      expect(parsed[1].last, order.billNo);
+      expect(parsed[1].last, '="${order.billNo.replaceAll('"', '""')}"');
     });
 
     test(
@@ -423,8 +426,33 @@ void main() {
       expect(out.sublist(1), [
         '2026-03-01,${held.id},Tea,2,100.0,200.0,cash,Walk-in,held,',
         '2026-03-01,${legacy.id},Tea,2,100.0,200.0,cash,Walk-in,completed,'
-            '#${legacy.id}',
+            '"=""#${legacy.id}"""',
       ]);
+    });
+
+    test('exact CSV text of the Bill No cell for each kind of bill number',
+        () async {
+      final cases = <(String, int, String)>[
+        ('12', 5, '"=""12-5"""'), // plain prefix
+        ('0012', 7, '"=""0012-7"""'), // leading zeros kept
+        ('', 17, '"=""#17"""'), // no prefix
+        ('A"B', 2, '"=""A""""B-2"""'), // a double quote
+        ('A,B', 3, '"=""A,B-3"""'), // a comma
+        ('=SUM(1)', 1, '"=""=SUM(1)-1"""'), // formula-looking prefixes
+        ('+x', 4, '"=""+x-4"""'),
+        ('-x', 6, '"=""-x-6"""'),
+        ('@x', 8, '"=""@x-8"""'),
+        ('A\nB', 9, '"=""A\nB-9"""'), // a line break
+      ];
+      for (final c in cases) {
+        await sale(prefix: c.$1, invoiceNo: c.$2);
+      }
+      final out = await lines();
+      expect(out, hasLength(cases.length + 1));
+      final got = out.sublist(1).map((l) => l.split(',completed,').last);
+      expect(got.toSet(), cases.map((c) => c.$3).toSet());
+      // An empty bill no is an empty cell, not ="".
+      expect(BackupRepository.spreadsheetText(''), '');
     });
   });
 

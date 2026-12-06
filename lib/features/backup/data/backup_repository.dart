@@ -930,7 +930,8 @@ class BackupRepository {
   /// "Order ID" is the internal row id. "Bill No", appended last in 1.3.0
   /// so no older column moves, is the number printed on the receipt
   /// ([formatBillNo]: `#17`, `2082/83-17`); it is empty for a held row,
-  /// which was never given one.
+  /// which was never given one. Bill No is written as `="…"` text (see
+  /// [spreadsheetText]).
   @visibleForTesting
   Future<void> writeSalesReportCsv(File file, {int pageSize = 500}) =>
       _writeOrderLinesCsv(
@@ -958,9 +959,21 @@ class BackupRepository {
           row.read<String>('payment_method'),
           row.read<String?>('customer_name') ?? 'Walk-in',
           row.read<String>('status'),
-          _salesReportBillNo(row),
+          spreadsheetText(_salesReportBillNo(row)),
         ],
       );
+
+  /// The Bill No cell as a spreadsheet text literal, `="12-5"`, so Sheets,
+  /// Excel and Numbers keep it as written instead of turning 12-5 or Jan-5
+  /// into a date. A double quote inside is doubled (string-literal
+  /// escaping); the CSV writer then quotes the whole cell as usual. Empty
+  /// stays empty.
+  ///
+  /// This is the one allowed constant `="…"` form in the CSV exports: a
+  /// future formula-neutralising pass must keep it.
+  @visibleForTesting
+  static String spreadsheetText(String value) =>
+      value.isEmpty ? '' : '="${value.replaceAll('"', '""')}"';
 
   static String _salesReportBillNo(QueryRow row) {
     final invoiceNo = row.read<int?>('invoice_no');
