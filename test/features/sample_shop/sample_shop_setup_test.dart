@@ -126,6 +126,8 @@ void main() {
     final s = c.read(settingsProvider);
     expect(s.onboardingComplete, isTrue);
     expect(s.currencyCode, 'NPR');
+    // The sample shop chosen in setup: the first guide is offered once.
+    expect(box.get(kGuideOfferKey), kGuideOfferPending);
     expect(await tester.runAsync(() => db.select(db.orders).get()),
         hasLength(kSampleOrderCount));
   });

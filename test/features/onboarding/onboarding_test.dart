@@ -30,7 +30,7 @@ void main() {
   late AppDatabase db;
 
   setUp(() async {
-    box = await openTempSettingsBox();
+    box = await openTempSettingsBox(more: ['held_orders']);
     db = openInMemoryDatabase();
     addTearDown(db.close);
   });
@@ -712,6 +712,8 @@ void main() {
         expect(router.routerDelegate.currentConfiguration.uri.path, '/pos');
         expect(box.get(kOnboardingCompleteKeyForTest), isTrue);
         expect(box.get(kFeaturesKey), isA<Map>());
+        // Setup itself finished: the first guide is offered once.
+        expect(box.get(kGuideOfferKey), kGuideOfferPending);
       });
     }
   });
