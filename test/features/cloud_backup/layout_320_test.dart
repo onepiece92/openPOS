@@ -67,6 +67,7 @@ void main() {
         cloudBillingFactoryProvider.overrideWithValue(FakeBilling.new),
         cloudSnapshotProvider.overrideWithValue(fakeSnapshot()),
         cloudInspectZipProvider.overrideWithValue(inspectBackupZip),
+        cloudLinkLauncherProvider.overrideWithValue((_) async => false),
       ];
 
   Future<void> pumpSection(WidgetTester tester) async {
@@ -190,9 +191,20 @@ void main() {
     expect(find.text(kCloudReadOnly), findsOneWidget);
     expect(find.text(r'$0.99 / month'), findsOneWidget);
     expect(find.text(kCloudRestorePurchases), findsOneWidget);
+    expect(find.text(kCloudManageSubscription), findsOneWidget);
     expect(find.byKey(const ValueKey('cloud-restore-$id')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('cloud-delete-backup-$id')), findsOneWidget);
+    expectFits(tester);
+
+    // "Manage subscription" could not open: the message fits too.
+    final manage = find.byKey(const ValueKey('cloud-manage-subscription'));
+    await tester.ensureVisible(manage);
+    await tester.pump();
+    await tester.tap(manage);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(kCloudManageFailed), findsOneWidget);
     expectFits(tester);
   });
 

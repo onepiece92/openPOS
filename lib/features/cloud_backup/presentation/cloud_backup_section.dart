@@ -57,6 +57,9 @@ const kCloudDeletedNote = 'Your cloud account and cloud backups are deleted. '
     'Deleting the account does not stop the subscription: cancel it in '
     'Settings › your name › Subscriptions.';
 const kCloudTryAgain = 'Try again';
+const kCloudManageSubscription = 'Manage subscription';
+const kCloudManageFailed = "Couldn't open the App Store. Open Settings › "
+    'your name › Subscriptions.';
 
 /// The "Cloud backup" section of Backup & Restore. [restoreZip] is the
 /// app's own restore (inspect, confirm, restore and restart); a cloud
@@ -139,6 +142,7 @@ List<Widget> _body(BuildContext context, CloudController c,
           child: TextButton(
               onPressed: c.refresh, child: const Text(kCloudTryAgain)),
         ),
+        const _ManageSubscription(),
       ];
     case CloudStage.signedOut:
       return [
@@ -168,10 +172,12 @@ List<Widget> _body(BuildContext context, CloudController c,
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         const SizedBox(height: 8),
         _Plans(c: c),
+        const _ManageSubscription(),
       ];
     case CloudStage.ready:
       return [
         _AccountLine(c: c),
+        const _ManageSubscription(),
         if (!c.access.canUpload) ...[
           const SizedBox(height: 8),
           Text(kCloudReadOnly,
@@ -682,6 +688,51 @@ class _AccountLine extends StatelessWidget {
             PopupMenuItem(value: 'delete', child: Text(kCloudDeleteAccount)),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// "Manage subscription": opens Apple's subscription page in the App
+/// Store, where a subscription is changed or cancelled. Shown to every
+/// signed-in user. Nothing is opened until it is tapped.
+class _ManageSubscription extends ConsumerStatefulWidget {
+  const _ManageSubscription();
+  @override
+  ConsumerState<_ManageSubscription> createState() =>
+      _ManageSubscriptionState();
+}
+
+class _ManageSubscriptionState extends ConsumerState<_ManageSubscription> {
+  bool _failed = false;
+
+  Future<void> _open() async {
+    var ok = false;
+    try {
+      ok = await ref
+          .read(cloudLinkLauncherProvider)(kCloudManageSubscriptionUri);
+    } catch (_) {
+      // No app took the link: the message below says where to go.
+    }
+    if (mounted) setState(() => _failed = !ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextButton(
+          key: const ValueKey('cloud-manage-subscription'),
+          onPressed: _open,
+          child: const Text(kCloudManageSubscription),
+        ),
+        if (_failed)
+          Text(kCloudManageFailed,
+              key: const ValueKey('cloud-manage-failed'),
+              style: tt.bodySmall?.copyWith(color: cs.error)),
       ],
     );
   }

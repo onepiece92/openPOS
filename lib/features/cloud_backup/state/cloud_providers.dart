@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import 'package:pos_app/core/database/app_database.dart' show AppDatabase;
 import 'package:pos_app/core/providers/database_provider.dart';
@@ -158,6 +159,16 @@ final cloudPurchaseSyncProvider =
 /// Runs the app-start check once per sync (watched by the host widget).
 final cloudAppStartCheckProvider = FutureProvider.autoDispose<void>(
     (ref) => ref.watch(cloudPurchaseSyncProvider).start());
+
+/// Apple's own page for managing subscriptions (see, change, cancel).
+final kCloudManageSubscriptionUri =
+    Uri.parse('https://apps.apple.com/account/subscriptions');
+
+/// Hands a link to another app (the App Store). Used only for
+/// [kCloudManageSubscriptionUri], and only when the user taps "Manage
+/// subscription". Overridden in tests to capture the link.
+final cloudLinkLauncherProvider = Provider<Future<bool> Function(Uri)>(
+    (_) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication));
 
 /// The Cloud backup controller: made the first time the cloud UI is built
 /// (only with the feature on), dropped when no cloud UI is left.
