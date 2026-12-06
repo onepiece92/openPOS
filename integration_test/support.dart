@@ -347,7 +347,11 @@ Future<void> factoryReset(WidgetTester t) async {
   final tile = find.text('Factory Reset');
   await t.scrollUntilVisible(tile, 300,
       scrollable: find.byType(Scrollable).first);
-  await tap(t, tile);
+  // A floating SnackBar (the first-run usage disclosure shows for 12 s after
+  // a fresh setup) can sit over the bottom of a phone-sized screen. Wait,
+  // within [waitFor]'s limit, until the tile really receives the tap.
+  await waitFor(t, tile.hitTestable());
+  await tap(t, tile.hitTestable());
   await waitFor(t, find.text(kFactoryResetTitle));
   await tap(t, find.widgetWithText(FilledButton, kFactoryResetConfirmButton));
   await waitFor(t, key('setup-real'), timeout: const Duration(seconds: 90));
