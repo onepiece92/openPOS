@@ -81,7 +81,7 @@ HOLD -->
 
 ## Why Open POS
 
-- **The app keeps your sales on your device.** It sends nothing on its own: no analytics service, no tracking, no crash reporting. There is no account unless you turn on the optional Cloud backup on iPhone or iPad. An optional usage summary stays on your phone unless you choose to send it; if you do, it goes through your own WhatsApp or email app, which shows us your WhatsApp number or email address. Sales, customers and stock live in a database on your device. Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android, so make a backup file in the app and keep it somewhere safe.
+- **The app keeps your sales on your device.** It sends nothing on its own: no analytics service, no tracking, no crash reporting. There is no account unless you turn on the optional Cloud backup on iPhone or iPad. An optional usage summary stays on your phone and in your backups unless you choose to send it; if you do, it goes through your own WhatsApp or email app, which shows us your WhatsApp number or email address. Sales, customers and stock live in a database on your device. Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android, so make a backup file in the app and keep it somewhere safe.
 - **Free.** Selling, stock, reports and backup files on your device cost nothing, with no per-device fee. MIT licensed. The only paid item is the optional Cloud backup on iPhone and iPad.
 - **Works with no internet.** A dropped connection never stops a sale, because selling never needs one.
 - **Made for small shops and cafes.** Tables, held tickets and simple reports, without the setup of a big system.
@@ -195,7 +195,7 @@ codesign -d --entitlements - "/Applications/Open POS.app"
 ```
 HOLD -->
 
-**What this means in practice:** no analytics service or tracking, no crash reporting, no update checks, and no account unless you choose Cloud backup on iPhone or iPad. With Cloud backup off, nothing leaves your device unless you send it yourself. An optional usage summary stays on your phone unless you choose to send it; sending it shows us your WhatsApp number or email address. Receipts you share by SMS or email go through your device's own Messages or Mail app, which you control.
+**What this means in practice:** no analytics service or tracking, no crash reporting, no update checks, and no account unless you choose Cloud backup on iPhone or iPad. With Cloud backup off, nothing leaves your device unless you send it yourself. An optional usage summary stays on your phone and in your backups unless you choose to send it; sending it shows us your WhatsApp number or email address. Receipts you share by SMS or email go through your device's own Messages or Mail app, which you control.
 
 ---
 
