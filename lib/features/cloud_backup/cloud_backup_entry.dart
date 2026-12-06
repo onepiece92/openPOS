@@ -34,7 +34,7 @@ import 'package:pos_app/features/cloud_backup/state/cloud_restore_keys.dart';
 /// Added to the factory reset's confirm text while Cloud backup is on.
 const kCloudResetNote = 'Cloud backup: this signs you out on this device. '
     'Your cloud backups are not deleted; to delete them, use Delete account '
-    'in Backup & Restore first.';
+    'in Cloud backup first.';
 
 /// The pinned "Cloud backup" item at the bottom of the side nav: only
 /// where Cloud backup exists ([cloudBackupAvailable]: a cloud build on

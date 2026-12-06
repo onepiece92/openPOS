@@ -112,7 +112,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   value: 'orders',
                   child: ListTile(
                     leading: Icon(Icons.receipt_long_outlined),
-                    title: Text('Order History'),
+                    title: Text('Orders'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),

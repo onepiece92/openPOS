@@ -871,7 +871,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(_isEdit ? 'Save Changes' : 'Add Product'),
+                    : Text(_isEdit ? 'Save Changes' : 'Add product'),
               ),
             ),
           ),

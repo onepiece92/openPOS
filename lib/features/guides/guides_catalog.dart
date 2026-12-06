@@ -22,7 +22,7 @@ const kTargetConfirmCharge = 'payment-confirm';
 /// "Add product" on the Products screen (its button, or the empty state's).
 const kTargetAddProduct = 'products-add';
 
-/// "Add Product" at the bottom of the new-product form.
+/// "Add product" at the bottom of the new-product form.
 const kTargetSaveProduct = 'product-save';
 
 /// "Save" (hold as a ticket) in the sales screen's bottom bar.
@@ -113,7 +113,7 @@ final kFirstSaleGuide = Guide(
 const kAddProductTitle = 'Add a product';
 const kAddProductDescription = 'Add a product of your own, ready to sell.';
 const kAddProductStepOpen = 'Tap Add product.';
-const kAddProductStepSave = 'Type a name and a price, then tap Add Product.';
+const kAddProductStepSave = 'Type a name and a price, then tap Add product.';
 const kAddProductDone = 'Done. Your product is saved and ready to sell.';
 
 bool _productAdded(GuideWorld w, GuideWorld start) =>

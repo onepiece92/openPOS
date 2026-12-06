@@ -103,7 +103,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     return Scaffold(
       drawer: const PosDrawer(),
       appBar: AppBar(
-        title: const Text('Order History'),
+        title: const Text('Orders'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
           child: Padding(

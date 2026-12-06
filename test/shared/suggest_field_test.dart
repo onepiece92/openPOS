@@ -277,7 +277,7 @@ void main() {
           find.widgetWithText(TextFormField, 'Product name *'), 'Tea');
       await tester.enterText(
           find.widgetWithText(TextFormField, 'Selling price *'), '5');
-      await tapSave(tester, 'Add Product');
+      await tapSave(tester, 'Add product');
       final rows = await tester.runAsync(() => db.productsDao.watchAll().first);
       expect(rows!.single.name, 'Tea');
       expect(rows.single.unit, 'pcs');

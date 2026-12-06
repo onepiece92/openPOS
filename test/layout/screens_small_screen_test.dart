@@ -102,7 +102,7 @@ void main() {
     });
   });
 
-  testWidgets('product form: Category and Add Product fit', (tester) async {
+  testWidgets('product form: Category and Add product fit', (tester) async {
     await tester.runAsync(() => db.into(db.categories).insert(
         CategoriesCompanion.insert(
             name: 'Seasonal specials and limited time offers')));
@@ -111,7 +111,7 @@ void main() {
       expect(find.text('Category'), findsWidgets);
       expect(errors, isEmpty);
       expect(clippedText(tester), isEmpty);
-      expect(find.text('Add Product'), findsOneWidget);
+      expect(find.text('Add product'), findsOneWidget);
 
       // The long category can be picked and shows (cut with an ellipsis).
       await tester.ensureVisible(find.byType(DropdownButtonFormField<int?>));

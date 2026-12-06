@@ -116,7 +116,7 @@ final _articles = <_Article>[
       ArticleSection(
         heading: 'The Features Screen',
         steps: [
-          'Open the sidebar and tap "Features" (under System).',
+          'Open the sidebar and tap "Features" (under SHOP).',
           'Each feature has its own switch. A switched-off feature hides its buttons, fields and sidebar items.',
           'Switching a feature off never deletes data. Switch it back on and your data is still there.',
           'Some features need another one. While the parent is off, the feature shows "Needs <parent>" (for example, Tables needs Held tickets).',
@@ -142,7 +142,7 @@ final _articles = <_Article>[
           'Enter the product name and selling price.',
           'Optionally add a SKU / Barcode. One is generated for you if you leave it blank.',
           'Choose a category to organise your catalog (e.g. Beverages, Food, Retail). Create categories from Categories in the sidebar.',
-          'Tap "Add Product" at the bottom to save.',
+          'Tap "Add product" at the bottom to save.',
         ],
       ),
       ArticleSection(
@@ -234,8 +234,9 @@ final _articles = <_Article>[
       ArticleSection(
         heading: 'Resume a Ticket',
         steps: [
-          'Tap the banner above the bottom bar ("N held tickets — Tap to resume").',
+          'Tap the banner above the bottom bar ("N held tickets", "Tap to resume →").',
           'A list of active tickets appears with their names, item counts and totals.',
+          'To give a ticket your own name, tap the pencil icon on it ("Rename ticket").',
           'Tap a ticket to load it back into the cart. If the cart already has items, you can save them as a ticket first or discard them.',
         ],
       ),
@@ -409,7 +410,7 @@ final _articles = <_Article>[
           'Or back up everything into one .zip file.',
         ],
         tip:
-            'All reports are generated from your local data — no internet required. Data never leaves your device.',
+            'All reports are worked out on your device from your own data — no internet required.',
       ),
     ],
   ),
