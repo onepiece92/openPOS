@@ -298,7 +298,8 @@ void main() {
 
     test(
         "today's order count and today's revenue describe the same orders: "
-        'voided, fully refunded and held ones are in neither', () async {
+        'voided, fully refunded and held ones are in neither; a '
+        "'refunded' row that kept part of its sale is in both", () async {
       final now = DateTime.now();
       final at = DateTime(now.year, now.month, now.day, 0, 0, 30);
       await order(invoiceNo: 1, total: 100, at: at); // completed
@@ -315,6 +316,12 @@ void main() {
         createdAt: Value(at),
       ));
       await order(invoiceNo: 9000, total: 3200, daysAgo: 30); // not today
+      // From before partial refunds existed: every refund flipped the status
+      // to 'refunded', so this row is marked refunded yet kept 6000 of 6400.
+      final legacyPartly = await order(
+          invoiceNo: 5, total: 6400, at: at, status: 'refunded');
+      await db.ordersDao.insertReturn(
+          ReturnsCompanion.insert(orderId: legacyPartly, amount: 400));
 
       await voidOrder(db, audit,
           trackStock: false, orderId: voided, reason: 'test');
@@ -328,15 +335,17 @@ void main() {
 
       await open();
       // Totals are powers of two × 100, so the sum names its orders:
-      // 100 (completed) + 500 (800 less the 300 refunded) and nothing else.
-      expect(state().todayRevenue, 600);
-      expect(state().todayOrders, 2);
+      // 100 (completed) + 500 (800 less the 300 refunded) + 6000 (the
+      // 'refunded' row, 6400 less the 400 refunded) and nothing else.
+      expect(state().todayRevenue, 6600);
+      expect(state().todayOrders, 3,
+          reason: "counting status = 'completed' alone would say 2");
 
       // The same set, read back order by order.
       const today = ReportPeriod.today;
       final counted =
           await db.ordersDao.completedOrdersInPeriod(today.from, today.to);
-      expect(counted.map((o) => o.total).toList()..sort(), [100, 500]);
+      expect(counted.map((o) => o.total).toList()..sort(), [100, 500, 6000]);
       expect(state().todayOrders, counted.length);
       expect(state().todayRevenue,
           counted.fold<double>(0, (sum, o) => sum + o.total));

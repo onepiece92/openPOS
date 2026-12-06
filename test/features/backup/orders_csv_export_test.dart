@@ -99,13 +99,10 @@ void main() {
     final List<List<dynamic>> rows = [
       [
         'Date', 'Order ID', 'Item', 'Qty', 'Unit Price', 'Line Total', //
-        'Payment', 'Customer', 'Status',
-        // 1.3.0 appends the receipt's bill number; nothing before it moves.
-        'Bill No',
+        'Payment', 'Customer', 'Status'
       ],
     ];
     for (final row in data) {
-      final order = (await db.ordersDao.getById(row.read<int>('o_id')))!;
       rows.add([
         row.read<DateTime>('created_at').toIso8601String().split('T')[0],
         row.read<int>('o_id'),
@@ -116,7 +113,6 @@ void main() {
         row.read<String>('payment_method'),
         row.read<String?>('customer_name') ?? 'Walk-in',
         row.read<String>('status'),
-        order.billNo,
       ]);
     }
     return const ListToCsvConverter().convert(rows);
@@ -228,10 +224,43 @@ void main() {
     expect(await written(repo.writeOrdersCsv), bytesOf(expected));
   });
 
-  test('sales report CSV is byte-identical to the previous implementation',
-      () async {
+  /// [csv] cut into records: at each row separator outside a quoted cell.
+  List<String> records(String csv) {
+    final out = <String>[];
+    var start = 0;
+    var quoted = false;
+    for (var i = 0; i < csv.length; i++) {
+      if (csv[i] == '"') quoted = !quoted;
+      if (!quoted && csv.startsWith('\r\n', i)) {
+        out.add(csv.substring(start, i));
+        start = i + 2;
+      }
+    }
+    return out..add(csv.substring(start));
+  }
+
+  /// What the sales report must be now: every record of the previous
+  /// implementation's nine-column file, untouched, with one cell after it.
+  /// The fixture's orders have no invoice number, so their receipts print
+  /// `#<order id>`; the id is read from the old file's own second cell
+  /// (the first, a date, holds no comma).
+  String withBillNo(String legacy) {
+    final old = records(legacy);
+    return [
+      '${old.first},Bill No',
+      for (final r in old.skip(1)) '$r,#${r.split(',')[1]}',
+    ].join('\r\n');
+  }
+
+  test(
+      'sales report CSV: the nine old columns are byte-identical to the '
+      'previous implementation, and Bill No follows them', () async {
     await seed();
-    final expected = await legacySalesReportCsv();
+    final legacy = await legacySalesReportCsv();
+    expect(legacy, contains('"Tea, ""special"""'),
+        reason: 'the reference holds a quoted cell');
+    expect(records(legacy), hasLength(8), reason: 'header + 7 rows');
+    final expected = withBillNo(legacy);
     final repo = BackupRepository(db);
     for (final pageSize in [1, 2, 500]) {
       expect(
@@ -249,6 +278,8 @@ void main() {
       String prefix = '',
       String status = 'completed',
       int hour = 9,
+      String item = 'Tea',
+      int? customerId,
     }) async {
       final id = await db.ordersDao.insertOrder(OrdersCompanion.insert(
         subtotal: 200,
@@ -257,13 +288,14 @@ void main() {
         status: Value(status),
         invoiceNo: Value(invoiceNo),
         invoicePrefix: Value(prefix),
+        customerId: Value(customerId),
         createdAt: Value(DateTime(2026, 3, 1, hour)),
       ));
       await db.ordersDao.insertItems([
         OrderItemsCompanion.insert(
           orderId: id,
           productId: 1,
-          productName: 'Tea',
+          productName: item,
           unitPrice: 100,
           quantity: 2,
           lineTotal: 200,
@@ -336,6 +368,38 @@ void main() {
       ]);
     });
 
+    test(
+        'an item and a customer with a comma, quotes and a line break: the '
+        'nine old columns are written as they always were, Bill No after',
+        () async {
+      final customer = await db.customersDao.upsert(
+          CustomersCompanion.insert(name: 'Asha "AG" Gurung,\nMrs'));
+      await sale(
+          invoiceNo: 17, item: 'Tea, "special"\nlarge', customerId: customer);
+      final raw = await written(BackupRepository(db).writeSalesReportCsv);
+      final record = records(raw)[1];
+
+      // The nine columns, as 1.2.0 wrote this row: a literal, not derived.
+      const nine = '2026-03-01,1,"Tea, ""special""\nlarge",2,100.0,200.0,'
+          'cash,"Asha ""AG"" Gurung,\nMrs",completed';
+      expect(record, startsWith('$nine,'));
+      // Bill No on its own: exactly what follows the ninth column.
+      expect(record.substring(nine.length + 1), '#17');
+
+      final parsed =
+          const CsvToListConverter(shouldParseNumbers: false).convert(raw);
+      expect(parsed, hasLength(2), reason: 'one header, one row');
+      expect(parsed[0].sublist(0, 9), [
+        'Date', 'Order ID', 'Item', 'Qty', 'Unit Price', 'Line Total', //
+        'Payment', 'Customer', 'Status'
+      ]);
+      expect(parsed[0].sublist(9), ['Bill No']);
+      expect(parsed[1], hasLength(10));
+      expect(parsed[1][2], 'Tea, "special"\nlarge');
+      expect(parsed[1][7], 'Asha "AG" Gurung,\nMrs');
+      expect(parsed[1][9], '#17');
+    });
+
     test('a prefix with a comma, quotes or a line break stays one cell',
         () async {
       final order = await sale(invoiceNo: 3, prefix: 'FY "25", A\nB');
@@ -367,8 +431,10 @@ void main() {
   test('an empty history exports just the header, as before', () async {
     final repo = BackupRepository(db);
     expect(await written(repo.writeOrdersCsv), await legacyOrdersCsv());
-    expect(
-        await written(repo.writeSalesReportCsv), await legacySalesReportCsv());
+    final legacy = await legacySalesReportCsv();
+    expect(legacy,
+        'Date,Order ID,Item,Qty,Unit Price,Line Total,Payment,Customer,Status');
+    expect(await written(repo.writeSalesReportCsv), '$legacy,Bill No');
   });
 
   test('the export still round-trips through importOrders', () async {

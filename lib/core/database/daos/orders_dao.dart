@@ -312,9 +312,11 @@ class OrdersDao extends DatabaseAccessor<AppDatabase> with _$OrdersDaoMixin {
   }
 
   /// How many orders [totalRevenueForPeriod] is the sum of — the history
-  /// screen's "Today's orders", and the Reports order count. Completed
-  /// orders, partly refunded ones included (each counts once, whatever was
-  /// handed back); voided, fully refunded and held orders are not counted.
+  /// screen's "Today's orders". It counts the rows of [_netOrders], the set
+  /// Reports reads too (Reports takes its own order count from the length
+  /// of [completedOrdersInPeriod], not from this method). Completed orders,
+  /// partly refunded ones included (each counts once, whatever was handed
+  /// back); voided, fully refunded and held orders are not counted.
   Future<int> revenueOrderCountForPeriod(DateTime from, DateTime to) async {
     final row = await customSelect(
       'SELECT COUNT(*) AS c FROM $_netOrders '
