@@ -10,6 +10,7 @@ import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/core/theme/app_theme.dart';
 import 'package:pos_app/features/audit/presentation/audit_log_screen.dart';
 import 'package:pos_app/features/guides/presentation/guide_host.dart';
+import 'package:pos_app/features/guides/presentation/guide_route_observer.dart';
 import 'package:pos_app/features/help/presentation/learn_screen.dart';
 import 'package:pos_app/features/help/presentation/shortcuts_screen.dart';
 import 'package:pos_app/features/help/presentation/support_screen.dart';
@@ -175,6 +176,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/pos',
     refreshListenable: refresh,
+    // The guides read the top route from it (a page, or a dialog over it).
+    observers: [ref.read(guideRouteObserverProvider)],
     redirect: (context, state) => appRedirect(
         onboarded: ref.read(onboardingCompleteProvider),
         flags: ref.read(featureFlagsProvider),

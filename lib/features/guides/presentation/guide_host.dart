@@ -12,6 +12,7 @@ import 'package:pos_app/features/guides/guide.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
 import 'package:pos_app/features/cart/presentation/providers/held_orders_notifier.dart'
     show activeHeldOrdersProvider;
+import 'package:pos_app/features/guides/presentation/guide_route_observer.dart';
 import 'package:pos_app/features/guides/presentation/guide_signals.dart';
 import 'package:pos_app/features/guides/presentation/guide_target.dart';
 
@@ -209,18 +210,9 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
   }
 
   /// Whether the router's top route is a page: no dialog or sheet over
-  /// the screen.
-  bool _pageOnTop() {
-    final nav = widget.router.routerDelegate.navigatorKey.currentState;
-    if (nav == null) return false;
-    Route<dynamic>? top;
-    // Only reads the top route (the predicate is true at once).
-    nav.popUntil((r) {
-      top = r;
-      return true;
-    });
-    return top is PageRoute;
-  }
+  /// the screen. From the route observer (kept by route events), not read
+  /// from the navigator every frame.
+  bool _pageOnTop() => ref.read(guideRouteObserverProvider).pageOnTop;
 
   bool _motionAllowed(BuildContext context) {
     final mq = MediaQuery.of(context);
