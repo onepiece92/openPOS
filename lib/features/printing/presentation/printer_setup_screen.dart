@@ -102,8 +102,8 @@ class _PrinterSetupScreenState extends ConsumerState<PrinterSetupScreen> {
           title: const Text('Location access'),
           content: const Text(
             'Android 11 and older require location access to find Bluetooth '
-            'printers. Open POS uses it only to find printers; your location '
-            'never leaves this device.',
+            'printers. Open POS uses it only to find printers. It does not '
+            'read or store your location.',
           ),
           actions: [
             TextButton(

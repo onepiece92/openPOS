@@ -69,7 +69,7 @@ const kCloudDeleteNotConfirmed =
 /// Delete account: the Apple sheet answered for a different Apple ID.
 /// Nothing was sent.
 const kCloudOtherAppleId =
-    'Use the Apple ID you signed in with to delete this account.';
+    'Use the Apple Account you signed in with to delete this account.';
 
 /// How long the plan buttons stay off after the store's purchase sheet
 /// has closed without the store saying how it ended. A purchase, a

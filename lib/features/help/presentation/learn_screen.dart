@@ -283,7 +283,7 @@ final _articles = <_Article>[
         steps: [
           'Tap "History" on the Close day screen to see past days, newest first, with net sales and over or short.',
           'If the till was closed for a long time and sales were made, you can save them as their own day with "Keep them separate". That day is marked "Not counted".',
-          'Closes are stored on your device, like everything else.',
+          'Closes are stored on your device, like your sales.',
         ],
       ),
     ],

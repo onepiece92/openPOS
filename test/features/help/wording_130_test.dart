@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/core/providers/feature_flags.dart';
 import 'package:pos_app/core/whats_new/release_notes.dart';
 import 'package:pos_app/features/cloud_backup/cloud_backup_entry.dart';
+import 'package:pos_app/features/cloud_backup/state/cloud_controller.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
 import 'package:pos_app/features/side_nav/presentation/side_nav.dart';
 import 'package:pos_app/features/usage/usage_constants.dart';
@@ -80,6 +81,43 @@ void main() {
         contains("title: Text('Orders')"));
     expect(read('lib/features/orders/presentation/orders_screen.dart'),
         contains("title: const Text('Orders')"));
+  });
+
+  test('Learn, close day: stored on the device, like the sales', () {
+    expect(learn,
+        contains("'Closes are stored on your device, like your sales.'"));
+    expect(learn, isNot(contains('like everything else')));
+  });
+
+  test('printer setup: the location is not read or stored', () {
+    final src =
+        read('lib/features/printing/presentation/printer_setup_screen.dart')
+            .replaceAll(RegExp(r"'\s*\n\s*'"), '');
+    expect(
+        src,
+        contains('Android 11 and older require location access to find '
+            'Bluetooth printers. Open POS uses it only to find printers. '
+            'It does not read or store your location.'));
+  });
+
+  test('user-facing text says Apple Account, not Apple ID', () {
+    expect(kCloudOtherAppleId,
+        'Use the Apple Account you signed in with to delete this account.');
+    final hits = <String>[];
+    for (final f in Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))) {
+      for (final line in f.readAsLinesSync()) {
+        final t = line.trimLeft();
+        if (t.startsWith('//')) continue;
+        final code = t.contains(' // ') ? t.substring(0, t.indexOf(' // ')) : t;
+        if (RegExp(r"'[^']*Apple ID").hasMatch(code)) {
+          hits.add('${f.path}: $t');
+        }
+      }
+    }
+    expect(hits, isEmpty);
   });
 
   test('factory reset: Delete account is in Cloud backup', () {
