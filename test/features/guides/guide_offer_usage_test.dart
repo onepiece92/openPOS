@@ -98,6 +98,36 @@ void main() {
   });
 
   testWidgets(
+      'the app torn down while the disclosure shows (an offer waiting on '
+      'it): no flag is left set, and the next app offers the guide',
+      (tester) async {
+    final c =
+        await app.pump(tester, size: const Size(480, 900), before: addTea);
+    expect(disclosure(), findsOneWidget);
+    expect(guideOfferDeferred.value, isTrue);
+    c.read(cartProvider.notifier).clear();
+    await revisitPos(tester, c);
+    expect(guideOfferShowing.value, isTrue, reason: 'the offer is waiting');
+
+    // The whole app goes (a restore or reset swaps it) with the snackbar
+    // still up.
+    await tester.pumpWidget(const SizedBox());
+    await app.settle(tester);
+    expect(usageDisclosureShowing.value, isFalse);
+    expect(guideOfferShowing.value, isFalse, reason: 'the wait ended');
+    expect(guideOfferDeferred.value, isFalse);
+
+    // A new app: the offer comes, not held up by a stale flag.
+    await app.pump(tester, size: const Size(480, 900));
+    expect(offer(), findsOneWidget);
+    expect(disclosure(), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('guide-offer-no')));
+    await app.settle(tester);
+    expect(app.settings.get(kGuideOfferKey), kGuideOfferAnswered);
+    await drain(tester);
+  });
+
+  testWidgets(
       'a dialog over the sales screen: the offer is left for later and the '
       'disclosure still shows', (tester) async {
     // Guides and Usage counting both off at launch: nothing to offer or

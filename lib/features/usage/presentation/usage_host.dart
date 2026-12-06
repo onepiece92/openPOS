@@ -80,6 +80,9 @@ class _UsageHostState extends ConsumerState<UsageHost> {
   AppLifecycleListener? _lifecycle;
   bool _disclosing = false;
 
+  /// Whether this host set [usageDisclosureShowing] and has not cleared it.
+  bool _flagSet = false;
+
   @override
   void initState() {
     super.initState();
@@ -103,7 +106,20 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     restartNoticeShowing.removeListener(_onRestartNotice);
     whatsNewShowing.removeListener(_onRestartNotice);
     guideOfferShowing.removeListener(_onRestartNotice);
+    // The snackbar's `closed` never completes when the app is torn down
+    // under it (a restore or reset), so the flag is also cleared here: a
+    // flag left set would hold the guide offer (and with it this) for the
+    // rest of the session. Listeners only complete a wait.
+    _clearFlag();
+    // So is a deferral by the sales screen of the app that is going.
+    guideOfferDeferred.value = false;
     super.dispose();
+  }
+
+  void _clearFlag() {
+    if (!_flagSet) return;
+    _flagSet = false;
+    usageDisclosureShowing.value = false;
   }
 
   Future<void> _removeOldSummaryFile() async {
@@ -141,6 +157,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     _disclosing = true;
+    _flagSet = true;
     usageDisclosureShowing.value = true;
     final shown = messenger.showSnackBar(_usageSnackBar(
       key: const ValueKey('usage-disclosure'),
@@ -150,7 +167,7 @@ class _UsageHostState extends ConsumerState<UsageHost> {
       onAction: widget.openUsage,
     ));
     shown.closed.then((reason) {
-      usageDisclosureShowing.value = false;
+      _clearFlag();
       // `remove`: torn down with the app (a restore restart), never seen
       // through — show it again next time.
       if (reason == SnackBarClosedReason.remove) {
