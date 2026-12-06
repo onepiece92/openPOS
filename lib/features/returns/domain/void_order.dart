@@ -13,8 +13,8 @@ import 'package:pos_app/features/returns/domain/reverse_sale.dart';
 /// actually put back, read inside it (it may differ from what the screen
 /// showed when it opened).
 ///
-/// No manager PIN gate yet — the UI uses a typed-VOID confirmation
-/// for now. PIN enforcement is a Phase 7 security pass.
+/// No manager PIN gate and no typed confirmation: the order screen asks
+/// "Void transaction?" with an optional reason.
 ///
 /// Throws if the order doesn't exist or is not `completed` (already voided,
 /// fully refunded, or still held).
