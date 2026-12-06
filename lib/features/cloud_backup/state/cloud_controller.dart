@@ -205,7 +205,13 @@ class CloudController extends ChangeNotifier {
   })  : isSampleShop = isSampleShop ?? _never,
         uploadState = uploadState ?? CloudUploadState() {
     _syncSub = sync.results.listen(_onVerified);
-    _notBoughtSub = sync.notBought.listen((_) => _purchaseEnded());
+    _notBoughtSub = sync.notBought.listen((pending) {
+      if (pending && !purchasePending) {
+        purchasePending = true;
+        _notify();
+      }
+      _purchaseEnded();
+    });
   }
 
   final SupabaseLite api;
@@ -305,6 +311,12 @@ class CloudController extends ChangeNotifier {
   bool purchasing = false;
   Timer? _settle;
 
+  /// A purchase waits for someone's approval (Ask to Buy): the screen
+  /// says so under the plans. Cleared by a verified purchase, a purchase
+  /// that fails, and sign-out or account deletion. In memory only: gone
+  /// when the app is closed.
+  bool purchasePending = false;
+
   /// Sign in with Apple is under way (the sheet, then the server).
   bool signingIn = false;
 
@@ -312,7 +324,7 @@ class CloudController extends ChangeNotifier {
   bool accountDeleted = false;
 
   late final StreamSubscription<VerifyResult> _syncSub;
-  late final StreamSubscription<void> _notBoughtSub;
+  late final StreamSubscription<bool> _notBoughtSub;
   bool _disposed = false;
 
   String? get email => api.email;
@@ -480,10 +492,15 @@ class CloudController extends ChangeNotifier {
     // The sheet has closed. How it ended comes from the store (a purchase
     // to verify, an error, a cancel, a pending one); if the store says
     // nothing, the buttons come back after [kCloudPurchaseSettle].
-    if (purchasing && !_disposed) {
-      _settle?.cancel();
-      _settle = Timer(kCloudPurchaseSettle, _purchaseEnded);
-    }
+    _startSettle();
+  }
+
+  /// The store's sheet has closed: the lock ends with what it reports,
+  /// or after [kCloudPurchaseSettle] if nothing is reported.
+  void _startSettle() {
+    if (!purchasing || _disposed) return;
+    _settle?.cancel();
+    _settle = Timer(kCloudPurchaseSettle, _purchaseEnded);
   }
 
   void _purchaseEnded() {
@@ -494,11 +511,26 @@ class CloudController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> restorePurchases() => _guard(sync.restore);
+  /// Restore purchases, under the same lock as a purchase: the plan
+  /// buttons and Restore purchases are off and progress shows until it
+  /// ends, whatever the outcome (verified, nothing found, an error).
+  Future<void> restorePurchases() async {
+    if (busy) return;
+    purchasing = true;
+    _notify();
+    await _guard(() => sync.restore(storeAnswered: _startSettle));
+    _purchaseEnded();
+  }
 
   /// A verify-purchase outcome (a purchase, a renewal, a restore or the
   /// app-start check).
   Future<void> _onVerified(VerifyResult r) async {
+    // A verified purchase or a failed one ends the wait for approval; a
+    // restore that found nothing does not (the purchase still waits).
+    if (purchasePending && r.message != kCloudNoSubscriptionFound) {
+      purchasePending = false;
+      _notify();
+    }
     _purchaseEnded();
     if (r.ok) {
       if (stage != CloudStage.signedOut) {
@@ -914,6 +946,7 @@ class CloudController extends ChangeNotifier {
   Future<void> _eraseLocal() async {
     await status?.clear();
     access = CloudAccess.none;
+    purchasePending = false;
     _forgetList();
     _history = false;
     await eraseCloudLocalState(store: store, workDir: workDir);

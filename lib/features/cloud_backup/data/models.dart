@@ -204,7 +204,7 @@ class Plan {
 /// signed transaction (JWS) the server verifies.
 class PurchaseEvent {
   PurchaseEvent(this.productId, this.receipt,
-      {this.error, this.renewal, this.notBought = false});
+      {this.error, this.renewal, this.notBought = false, this.pending = false});
   final String productId;
   final String receipt;
   final String? error;
@@ -213,6 +213,10 @@ class PurchaseEvent {
   /// user cancelled, or it waits for someone's approval (Ask to Buy).
   /// Nothing to verify and nothing to say; the plan buttons come back.
   final bool notBought;
+
+  /// With [notBought]: the purchase waits for someone's approval (Ask to
+  /// Buy). It may still come through later, as a store update.
+  final bool pending;
 
   /// The subscription's signed renewal info (JWS), when the store gives
   /// it; sent as the optional `renewal` field.

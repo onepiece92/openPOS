@@ -49,11 +49,12 @@ class CloudPurchaseSync {
   /// Every verify-purchase outcome (the controller refreshes on success).
   Stream<VerifyResult> get results => _results.stream;
 
-  final _notBought = StreamController<void>.broadcast();
+  final _notBought = StreamController<bool>.broadcast();
 
-  /// The store ended a purchase without one and without an error (the
-  /// user cancelled, or it waits for approval): nothing was verified.
-  Stream<void> get notBought => _notBought.stream;
+  /// The store ended a purchase without one and without an error:
+  /// nothing was verified. True when it waits for approval (Ask to Buy),
+  /// false when the user cancelled.
+  Stream<bool> get notBought => _notBought.stream;
 
   /// The store, made on first use.
   BillingService get billing {
@@ -94,8 +95,12 @@ class CloudPurchaseSync {
   /// Restore purchases: asks the store again and sends what it has. When
   /// the store has no Cloud backup subscription for this Apple Account,
   /// says so ([kCloudNoSubscriptionFound]) on [results].
-  Future<void> restore() async {
+  /// [storeAnswered]: called once the store's own part is over (its
+  /// restore, and any sign-in it asked for); the entitlement lookup and
+  /// the server check follow.
+  Future<void> restore({void Function()? storeAnswered}) async {
     await billing.restorePurchases();
+    storeAnswered?.call();
     final PurchaseEvent? e;
     try {
       e = await billing.latestEntitlement();
@@ -110,7 +115,7 @@ class CloudPurchaseSync {
   }
 
   Future<void> _onUpdate(PurchaseEvent e) async {
-    if (e.notBought) return _notBought.add(null);
+    if (e.notBought) return _notBought.add(e.pending);
     if (e.error != null) {
       return _results.add((ok: false, message: e.error));
     }

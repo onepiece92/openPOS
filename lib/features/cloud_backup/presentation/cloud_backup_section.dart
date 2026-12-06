@@ -43,6 +43,10 @@ const kCloudSubscribeBody = 'A subscription is needed to back up to the '
     'cloud. You can cancel at any time in the App Store.';
 const kCloudNoPlans = 'Subscriptions are not available right now.';
 const kCloudRestorePurchases = 'Restore purchases';
+
+/// Under the plans while a purchase waits for approval (Ask to Buy).
+const kCloudPurchasePending = 'Waiting for approval. Your subscription '
+    'starts when the purchase is approved.';
 const kCloudBackUpNow = 'Back up now';
 const kCloudReadOnly = 'Your subscription has ended. You can still restore '
     'your cloud backups for a while, but not add new ones.';
@@ -867,6 +871,13 @@ class _PlansState extends State<_Plans> {
                 child: Text('${p.price} / ${p.yearly ? 'year' : 'month'}'),
               ),
             ),
+        if (widget.c.purchasePending)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(kCloudPurchasePending,
+                key: const ValueKey('cloud-purchase-pending'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
         TextButton(
           key: const ValueKey('cloud-restore-purchases'),
           onPressed: widget.c.busy ? null : widget.c.restorePurchases,

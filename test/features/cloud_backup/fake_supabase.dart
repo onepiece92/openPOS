@@ -580,9 +580,14 @@ class FakeBilling implements BillingService {
   /// A store event, as Transaction.updates would deliver it (a renewal).
   void emit(PurchaseEvent e) => _out.add(e);
 
+  /// The entitlement lookup stays open until this completes (null: it
+  /// answers [entitlement] at once).
+  Completer<PurchaseEvent?>? entitlementSheet;
+
   @override
   Future<PurchaseEvent?> latestEntitlement() async {
     entitlementReads++;
+    if (entitlementSheet case final open?) return open.future;
     return entitlement;
   }
 
@@ -625,9 +630,14 @@ class FakeBilling implements BillingService {
   /// reports nothing.
   bool restoresNothing = false;
 
+  /// The store's restore (and any sign-in it asks for) stays open until
+  /// this completes (null: it answers at once).
+  Completer<void>? restoreSheet;
+
   @override
   Future<void> restorePurchases() async {
     restores++;
+    await restoreSheet?.future;
     if (restoresNothing) return;
     _out.add(PurchaseEvent(
         CloudConfig.monthlyProductId, 'header.payload.signature'));
