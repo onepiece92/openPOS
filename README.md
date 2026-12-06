@@ -2,11 +2,11 @@
 
 **Free Offline POS: a point-of-sale app for small shops, cafes and market stands.**
 
-No subscription. No account. No internet connection needed. Ring up sales, manage tables and track your takings on an Android or iOS phone or tablet, with your data kept in the app on that device.
+Free to use, with no account and no internet connection needed. Ring up sales, manage tables and track your takings on an Android or iOS phone or tablet, with your data kept in the app on that device. On iPhone and iPad there is one optional paid extra, Cloud backup; it is off until you turn it on.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platforms: Android | iOS](https://img.shields.io/badge/platforms-Android%20%7C%20iOS-informational.svg)](#get-open-pos)
-[![100% offline](https://img.shields.io/badge/network-100%25%20offline-success.svg)](#privacy-you-can-check-yourself)
+[![Works offline](https://img.shields.io/badge/works-offline-success.svg)](#privacy-you-can-check-yourself)
 [![Built with Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B.svg)](#build-from-source)
 
 ---
@@ -81,9 +81,9 @@ HOLD -->
 
 ## Why Open POS
 
-- **The app keeps your sales on your device.** Its own code makes no network calls: no accounts, no cloud, no analytics service or tracking. An optional usage summary stays on your phone unless you choose to send it; if you do, it goes through your own WhatsApp or email app, which shows us your WhatsApp number or email address. Sales, customers and stock live in a database on your device. Your phone's own backup (Google or iCloud), if you have it turned on, may include app data.
-- **Free, for good.** No subscription, no per-device fee, no premium tier. MIT licensed.
-- **Works with no internet.** A dropped connection never stops a sale, because the app never needed one.
+- **The app keeps your sales on your device.** It sends nothing on its own: no analytics service, no tracking, no crash reporting. There is no account unless you turn on the optional Cloud backup on iPhone or iPad. An optional usage summary stays on your phone unless you choose to send it; if you do, it goes through your own WhatsApp or email app, which shows us your WhatsApp number or email address. Sales, customers and stock live in a database on your device. Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android, so make a backup file in the app and keep it somewhere safe.
+- **Free.** Selling, stock, reports and backup files on your device cost nothing, with no per-device fee. MIT licensed. The only paid item is the optional Cloud backup on iPhone and iPad.
+- **Works with no internet.** A dropped connection never stops a sale, because selling never needs one.
 - **Made for small shops and cafes.** Tables, held tickets and simple reports, without the setup of a big system.
 
 ---
@@ -157,16 +157,24 @@ HOLD -->
 
 Paper widths: **58 mm** and **80 mm**. Auto-print can be turned on so each completed sale prints without an extra tap.
 
-Network (Wi-Fi/LAN) printers are not supported, because the app has no network access.
+Network (Wi-Fi/LAN) printers are not supported; Open POS prints to Bluetooth printers. A receipt can also be shared as a PDF.
 HOLD -->
+
+## Cloud backup (optional, iPhone and iPad)
+
+Cloud backup keeps a copy of your shop's data online so you can restore it by signing in with Apple. It is a paid subscription through the App Store, and it is off until you turn it on in Features and sign in. Until then the app makes no network connection.
+
+What to know before you turn it on: the backup is sent over an encrypted connection and stored on our server under your account. It is not encrypted by the app, so Open POS, as the operator, and our hosting provider can technically access it. The [privacy policy](https://onepiece92.github.io/openPOS/privacy.html) says what is stored, who can access it and how to delete it. You can delete your backups and your account in the app.
+
+Cloud backup is backup and restore only: no sync between devices and no web dashboard. It is not offered in the Android app. Backup files you make on your own device stay free on every platform.
 
 ---
 
 ## Privacy you can check yourself
 
-Open POS does not ask you to trust a privacy policy. The app's own code makes no network calls and has never included an analytics service or cloud services. Starting with the next release, the Android build also goes a step further: the operating system itself blocks it from the network, so you don't have to take our word for it.
+You can check what Open POS does instead of taking our word for it. The app has no analytics service, no tracking, no crash reporting, no ads and no update checks. The only code that uses the network is the optional Cloud backup. It sits in its own module (`lib/features/cloud_backup/`), is offered only on iPhone and iPad, and does nothing until you turn it on and sign in.
 
-**Android (next release onwards).** The offline release build removes the `INTERNET` and `ACCESS_NETWORK_STATE` permissions (see [`android/app/src/offlineRelease/AndroidManifest.xml`](android/app/src/offlineRelease/AndroidManifest.xml)). Without `INTERNET`, Android does not let an app open network connections. You can check a release build yourself:
+**Android.** There are two builds, and both work offline. The **offline** build (the GitHub APK and F-Droid) has no `INTERNET` permission and the cloud code is compiled out, so Android itself blocks it from the network. Check it:
 
 ```sh
 # Android SDK build-tools
@@ -175,7 +183,9 @@ aapt dump permissions open-pos.apk
 apkanalyzer manifest permissions open-pos.apk
 ```
 
-`android.permission.INTERNET` will not be in the list. The current Google Play version predates this change. Debug builds made with `flutter run` keep `INTERNET` because Flutter's hot reload needs it; the release build does not.
+`android.permission.INTERNET` will not be in the list for the offline APK. The **Google Play** build declares `INTERNET` from version 1.3.0, because it shares code with the iPhone app. Cloud backup is not offered on Android: there is no switch and no screen for it, nothing is started, and the app sends nothing. Debug builds made with `flutter run` keep `INTERNET` because Flutter's hot reload needs it; the offline release build does not.
+
+**iPhone and iPad.** iOS has no setting that blocks an app's network access. Open POS makes no connection unless you turn on Cloud backup and sign in; the source is here for anyone to check.
 
 <!-- HOLD: pending notarisation decision
 **macOS.** The app runs in Apple's App Sandbox with no network entitlement (`com.apple.security.network.client` is absent; see [`macos/Runner/Release.entitlements`](macos/Runner/Release.entitlements)). Check the installed app:
@@ -185,7 +195,7 @@ codesign -d --entitlements - "/Applications/Open POS.app"
 ```
 HOLD -->
 
-**What this means in practice:** no analytics service or tracking, no crash reporting, no cloud backup built into the app, no update checks, no account. An optional usage summary stays on your phone unless you choose to send it; sending it shows us your WhatsApp number or email address. Receipts you share by SMS or email go through your device's own Messages or Mail app, which you control.
+**What this means in practice:** no analytics service or tracking, no crash reporting, no update checks, and no account unless you choose Cloud backup on iPhone or iPad. With Cloud backup off, nothing leaves your device unless you send it yourself. An optional usage summary stays on your phone unless you choose to send it; sending it shows us your WhatsApp number or email address. Receipts you share by SMS or email go through your device's own Messages or Mail app, which you control.
 
 ---
 
@@ -208,13 +218,13 @@ flutter build apk --flavor cloud --release --dart-define=OPENPOS_CLOUD=true   # 
 flutter build ios --release --dart-define=OPENPOS_CLOUD=true   # iOS App Store (needs a Mac with Xcode and your own signing)
 ```
 
-Android has two flavors with the same application ID. **offline** has no `INTERNET` permission and no cloud code; it is the build for GitHub and F-Droid. **cloud** adds `INTERNET` for the optional Cloud backup and is the Google Play build; always pass `--flavor cloud` together with `--dart-define=OPENPOS_CLOUD=true`. `flutter run` and debug builds need `--flavor offline` (or `cloud`) on Android. macOS is offline. `tool/check_offline_manifest.sh` checks both merged manifests.
+Android has two flavors with the same application ID. **offline** has no `INTERNET` permission and no cloud code; it is the build for GitHub and F-Droid. **cloud** adds `INTERNET` for the optional Cloud backup and is the Google Play build; always pass `--flavor cloud` together with `--dart-define=OPENPOS_CLOUD=true`. `flutter run` and debug builds need `--flavor offline` (or `cloud`) on Android. macOS is offline. `tool/check_offline_manifest.sh` checks both merged manifests. Cloud backup is shown only in the iOS build.
 
 ---
 
 ## Need cloud sync and multi-device?
 
-Open POS is deliberately single-device and offline, and it will stay that way. It will also stay free. If your business needs sync across several devices, the same team makes [RebuzzPOS](https://rebuzzpos.com), a separate online POS. The Support screen in Open POS links to it. Open POS exchanges no data with it, and you never need it to use Open POS.
+Open POS is single-device and works offline, and that will not change. The optional Cloud backup on iPhone and iPad is a backup, not sync. If your business needs sync across several devices, the same team makes [RebuzzPOS](https://rebuzzpos.com), a separate online POS. The Support screen in Open POS links to it. Open POS exchanges no data with it, and you never need it to use Open POS.
 
 ---
 
@@ -222,7 +232,7 @@ Open POS is deliberately single-device and offline, and it will stay that way. I
 
 Bug reports, feature ideas and pull requests are welcome. Please [open an issue](https://github.com/onepiece92/openPOS/issues) first for larger changes.
 
-One firm rule: Open POS is offline by design. Pull requests that add network calls, analytics, cloud SDKs or the `INTERNET` permission will not be merged.
+One firm rule: Open POS is offline by design. The single exception is the optional Cloud backup module, which stays behind its switch. Pull requests that add other network calls, analytics, cloud SDKs or network use outside that module will not be merged, and the offline build must keep building without `INTERNET`.
 
 ## License
 
