@@ -214,6 +214,18 @@ void main() {
       expect(Feature.guides.defaultOn, isTrue);
       expect(FeatureFlags.defaults().isOn(Feature.guides), isTrue);
     });
+
+    test('its line in Features names the orange dot', () {
+      expect(
+          Feature.guides.description,
+          'Learn a task by following the orange dot through the real '
+          'screens. In Help > Learn.');
+    });
+  });
+
+  test('Add a product: its line in Learn', () {
+    expect(kAddProductGuide.description,
+        'Add a product of your own, ready to sell.');
   });
 
   group('missing target', () {

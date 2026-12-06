@@ -50,7 +50,8 @@ enum Feature {
   themeToggle('Day/night button',
       'A sun/moon button at the top of the sales screen to switch light and dark.'),
   guides('Guides',
-      'Learn a task by following a dot through the real screens. In Help > Learn.'),
+      'Learn a task by following the orange dot through the real screens. '
+          'In Help > Learn.'),
   // Exists only in a cloud build on a device with store purchases (see
   // [available]); never in a preset or kAlwaysSuggested.
   cloudBackup('Cloud backup',

@@ -95,7 +95,7 @@ final kFirstSaleGuide = Guide(
 // ── Add a product ────────────────────────────────────────────────────────────
 
 const kAddProductTitle = 'Add a product';
-const kAddProductDescription = 'Put a product of your own on sale.';
+const kAddProductDescription = 'Add a product of your own, ready to sell.';
 const kAddProductStepOpen = 'Tap Add product.';
 const kAddProductStepSave = 'Type a name and a price, then tap Add Product.';
 const kAddProductDone = 'Done. Your product is saved and ready to sell.';
