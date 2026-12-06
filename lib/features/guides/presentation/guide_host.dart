@@ -79,8 +79,9 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
   Rect? _target;
 
   /// Which way the step's control is while it waits off screen (or under
-  /// the keyboard): the line shows an arrow. Null: on screen, or gone.
-  AxisDirection? _hint;
+  /// the keyboard, or not built by a lazy list): the line shows an arrow.
+  /// Null: on screen, or gone.
+  _ScrollHint? _hint;
   bool _worldQueued = false;
 
   /// Created only when motion is allowed and the dot is shown, and
@@ -139,7 +140,7 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     final state = ref.read(guideControllerProvider);
     final step = state.currentStep;
     Rect? rect;
-    AxisDirection? hint;
+    _ScrollHint? hint;
     var waiting = false;
     final root = widget.appKey.currentContext?.findRenderObject();
     final self = context.findRenderObject();
@@ -164,10 +165,19 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
         waiting = true;
         final r = waitingLook.rect!;
         if (r.center.dy > visibleBottom) {
-          hint = AxisDirection.down;
+          hint = _ScrollHint.down;
         } else if (r.center.dy < origin.dy) {
-          hint = AxisDirection.up;
+          hint = _ScrollHint.up;
         }
+      } else if (rect == null &&
+          !step.targets.any(GuideTargets.isMounted) &&
+          _location() == step.route &&
+          _pageOnTop()) {
+        // Not built at all, yet the step's own screen is on top with
+        // nothing over it: a lazy list dropped it (far off screen, often
+        // with the keyboard up). Waited for; which way is not known.
+        waiting = true;
+        hint = _ScrollHint.unknown;
       }
     }
     if (step != null) _ctrl.targetVisible(rect != null, waiting: waiting);
@@ -178,6 +188,20 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
       });
     }
     SchedulerBinding.instance.addPostFrameCallback(_onFrame);
+  }
+
+  /// Whether the router's top route is a page: no dialog or sheet over
+  /// the screen.
+  bool _pageOnTop() {
+    final nav = widget.router.routerDelegate.navigatorKey.currentState;
+    if (nav == null) return false;
+    Route<dynamic>? top;
+    // Only reads the top route (the predicate is true at once).
+    nav.popUntil((r) {
+      top = r;
+      return true;
+    });
+    return top is PageRoute;
   }
 
   bool _motionAllowed(BuildContext context) {
@@ -280,6 +304,9 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     );
   }
 }
+
+/// Which way to scroll to a waiting control.
+enum _ScrollHint { up, down, unknown }
 
 /// The dot sits on the control's top-right corner: over its border, clear
 /// of its label (labels are inset from the corner). Nudged in just enough
@@ -447,7 +474,7 @@ class _GuideBubble extends StatelessWidget {
   final VoidCallback onSkip;
 
   /// The step's control is that way, off screen: an arrow before the line.
-  final AxisDirection? hint;
+  final _ScrollHint? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -478,9 +505,11 @@ class _GuideBubble extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
-                          hint == AxisDirection.up
-                              ? Icons.arrow_upward_rounded
-                              : Icons.arrow_downward_rounded,
+                          switch (hint!) {
+                            _ScrollHint.up => Icons.arrow_upward_rounded,
+                            _ScrollHint.down => Icons.arrow_downward_rounded,
+                            _ScrollHint.unknown => Icons.swap_vert_rounded,
+                          },
                           key: const ValueKey('guide-scroll-hint'),
                           size: 20,
                           color: AppTheme.brandOrange,

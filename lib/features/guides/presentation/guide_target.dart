@@ -68,6 +68,10 @@ abstract final class GuideTargets {
     if (list.isEmpty) _byId.remove(id);
   }
 
+  /// Whether any [GuideTarget] with [id] is mounted (built), on screen or
+  /// not.
+  static bool isMounted(String id) => _byId[id]?.any((s) => s.mounted) ?? false;
+
   /// How many targets are mounted (for tests).
   static int get mountedCount =>
       _byId.values.fold(0, (n, list) => n + list.length);

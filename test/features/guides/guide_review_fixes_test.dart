@@ -17,6 +17,7 @@ import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart'
     show kOpenSampleShop;
 
 import '../../layout/layout_support.dart';
+import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'guide_app.dart';
 
 /// Fixes from the review of the guides: one pulse ticker at a time, a
@@ -91,10 +92,11 @@ void main() {
   });
 
   group('a control off screen or under the keyboard is waited for', () {
-    Future<ProviderContainer> closeDayAt(WidgetTester tester, Size size) async {
+    Future<ProviderContainer> closeDayAt(WidgetTester tester, Size size,
+        {double textScale = 1.0}) async {
       await app.loadSample(tester);
       await setFeatures({Feature.endOfDay: true});
-      final c = await app.pump(tester, size: size);
+      final c = await app.pump(tester, size: size, textScale: textScale);
       c.read(routerProvider).go(kCloseDayGuide.startRoute);
       c.read(guideControllerProvider.notifier).start(kCloseDayGuide);
       await app.settle(tester);
@@ -166,6 +168,93 @@ void main() {
         (tester) async {
       final c = await closeDayAt(tester, kNormalScreen);
       c.read(routerProvider).go('/reports');
+      await app.settle(tester);
+      await tester.pump(kGuideTargetGrace + const Duration(seconds: 1));
+      await app.settle(tester);
+      expect(c.read(guideControllerProvider).running, isFalse);
+      expect(find.text(kGuideStoppedMissing), findsOneWidget);
+      await tester.pump(kGuideOutcomeDuration);
+      await app.settle(tester);
+    });
+
+    /// Step 2 of Close the day with the keyboard up from "Counted cash":
+    /// the lazy list may drop the Close day button (and its GuideTarget).
+    Future<ProviderContainer> step2WithKeyboard(
+        WidgetTester tester, Size size, double kb,
+        {double textScale = 1.0, bool dropped = true}) async {
+      final c = await closeDayAt(tester, size, textScale: textScale);
+      await tester.tap(guideTarget(kTargetOpenTill).last);
+      await app.settle(tester, 20);
+      expect(c.read(guideControllerProvider).step, 1);
+      // Scrolled just until the field shows, as a user would.
+      await tester.dragUntilVisible(
+          find.widgetWithText(TextField, 'Counted cash'),
+          find.byType(Scrollable).first,
+          const Offset(0, -60));
+      await app.settle(tester);
+      await tester.tap(find.widgetWithText(TextField, 'Counted cash'));
+      keyboard(tester, kb);
+      await app.settle(tester);
+      // A look back up at the day's figures, keyboard still up: the Close
+      // day button is now past the list's cache, so it is not built.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 350));
+      await app.settle(tester);
+      if (dropped) {
+        expect(
+            find.byType(GuideTarget, skipOffstage: false).evaluate().where(
+                (e) => (e.widget as GuideTarget).id == kTargetCloseDay),
+            isEmpty,
+            reason: 'the button left the lazy list');
+      }
+      return c;
+    }
+
+    Future<void> expectStillWaiting(
+        WidgetTester tester, ProviderContainer c) async {
+      await tester.pump(kGuideTargetGrace + const Duration(seconds: 1));
+      await app.settle(tester);
+      expect(c.read(guideControllerProvider).running, isTrue);
+      expect(find.text(kGuideStoppedMissing), findsNothing);
+      expect(find.text(kCloseDayStepClose), findsOneWidget);
+      c.read(guideControllerProvider.notifier).skip();
+      await app.settle(tester);
+    }
+
+    testWidgets(
+        '360x640, 280 px keyboard, looking back up: still waiting',
+        (tester) async {
+      // With this test's sample day the button stays inside the list's
+      // cache here (the reviewer's day was longer): a regression check.
+      final c = await step2WithKeyboard(tester, const Size(360, 640), 280,
+          dropped: false);
+      await expectStillWaiting(tester, c);
+    });
+
+    testWidgets(
+        'the button dropped by the lazy list: 412x915 at 1.3x text, 320 px '
+        'keyboard, still waiting', (tester) async {
+      final c = await step2WithKeyboard(tester, const Size(412, 915), 320,
+          textScale: 1.3);
+      await expectStillWaiting(tester, c);
+    });
+
+    testWidgets(
+        '390x844, 300 px keyboard, scrolled back to the top: still waiting',
+        (tester) async {
+      final c = await step2WithKeyboard(tester, kNormalScreen, 300);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+      await app.settle(tester);
+      await expectStillWaiting(tester, c);
+    });
+
+    testWidgets(
+        "a dialog over the step's screen still stops it after the grace "
+        'time', (tester) async {
+      final c = await closeDayAt(tester, kNormalScreen);
+      final nav = c.read(routerProvider).routerDelegate.navigatorKey;
+      unawaited(showDialog<void>(
+          context: nav.currentContext!,
+          builder: (_) => const AlertDialog(content: Text('Something else'))));
       await app.settle(tester);
       await tester.pump(kGuideTargetGrace + const Duration(seconds: 1));
       await app.settle(tester);

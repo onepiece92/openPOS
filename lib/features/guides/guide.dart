@@ -78,15 +78,23 @@ class GuideWorld {
 /// more than at the start).
 typedef GuideCheck = bool Function(GuideWorld now, GuideWorld start);
 
-/// One step: the control to tap, one short line, and when it is done (a
-/// check of the app's state).
+/// One step: the screen it is on, the control to tap, one short line, and
+/// when it is done (a check of the app's state).
 @immutable
 class GuideStep {
   const GuideStep({
+    required this.route,
     required this.targets,
     required this.text,
     required this.isDone,
   });
+
+  /// The path of the screen the step's controls are on (`/pos`,
+  /// `/products/add`). While that screen is on top, the step's control is
+  /// waited for even when it is not built (a lazy list drops what is far
+  /// off screen); on any other screen, or under a dialog or sheet, a
+  /// missing control stops the guide after the grace time.
+  final String route;
 
   /// [GuideTarget] ids, in the order the user meets them: the dot goes on
   /// the LAST one on screen (e.g. the held-tickets bar, then the ticket in

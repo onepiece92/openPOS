@@ -69,22 +69,26 @@ final kFirstSaleGuide = Guide(
   isFinished: _onReceipt,
   steps: [
     GuideStep(
+      route: '/pos',
       targets: const [kTargetFirstProduct],
       text: kFirstSaleStepProduct,
       // Payment only opens on a full cart; once paid, the cart is empty.
       isDone: (w, _) => w.cartItems > 0 || w.at('/payment'),
     ),
     GuideStep(
+      route: '/pos',
       targets: const [kTargetOpenCart],
       text: kFirstSaleStepCart,
       isDone: (w, _) => w.at('/cart') || w.at('/payment'),
     ),
     GuideStep(
+      route: '/cart',
       targets: const [kTargetCheckout],
       text: kFirstSaleStepCheckout,
       isDone: (w, _) => w.at('/payment'),
     ),
     const GuideStep(
+      route: '/payment',
       targets: [kTargetConfirmCharge],
       text: kFirstSaleStepConfirm,
       isDone: _onReceipt,
@@ -116,11 +120,13 @@ final kAddProductGuide = Guide(
   isFinished: _productAdded,
   steps: [
     GuideStep(
+      route: '/products',
       targets: const [kTargetAddProduct],
       text: kAddProductStepOpen,
       isDone: (w, _) => w.at('/products/add'),
     ),
     const GuideStep(
+      route: '/products/add',
       targets: [kTargetSaveProduct],
       text: kAddProductStepSave,
       isDone: _productAdded,
@@ -167,16 +173,19 @@ final kHoldTicketGuide = Guide(
   isFinished: _ticketResumed,
   steps: [
     GuideStep(
+      route: '/pos',
       targets: const [kTargetFirstProduct],
       text: kHoldTicketStepProduct,
       isDone: (w, s) => w.cartItems > 0 || _ticketHeld(w, s),
     ),
     const GuideStep(
+      route: '/pos',
       targets: [kTargetHoldTicket],
       text: kHoldTicketStepSave,
       isDone: _ticketHeld,
     ),
     const GuideStep(
+      route: '/pos',
       targets: [kTargetHeldBar, kTargetHeldTicket],
       text: kHoldTicketStepResume,
       isDone: _ticketResumed,
@@ -211,11 +220,13 @@ final kCloseDayGuide = Guide(
   isFinished: _dayClosed,
   steps: [
     GuideStep(
+      route: _closeDayRoute,
       targets: const [kTargetOpenTill],
       text: kCloseDayStepOpen,
       isDone: (w, s) => w.dayOpen || _dayClosed(w, s),
     ),
     const GuideStep(
+      route: _closeDayRoute,
       targets: [kTargetCloseDay, kTargetConfirmClose],
       text: kCloseDayStepClose,
       isDone: _dayClosed,
