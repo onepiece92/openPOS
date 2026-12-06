@@ -198,7 +198,11 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
             width: kGuideRingRadius * 2,
             height: kGuideRingRadius * 2,
             child: IgnorePointer(
-              child: GuideDot(semanticsLabel: label, pulse: _pulse),
+              child: GuideDot(
+                key: const ValueKey('guide-dot'),
+                semanticsLabel: label,
+                pulse: _pulse,
+              ),
             ),
           ))
           ..add(Positioned.fill(

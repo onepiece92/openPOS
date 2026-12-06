@@ -13,6 +13,8 @@ import 'package:pos_app/features/cart/data/ticket_sequence.dart'
 import 'package:pos_app/features/cart/domain/cart_item.dart';
 import 'package:pos_app/features/cart/presentation/payment_screen.dart';
 import 'package:pos_app/features/cart/presentation/providers/cart_notifier.dart';
+import 'package:pos_app/features/guides/guides_catalog.dart'
+    show kFirstSaleTitle;
 import 'package:pos_app/features/help/presentation/learn_screen.dart';
 import 'package:pos_app/features/products/presentation/product_form_screen.dart';
 import 'package:pos_app/features/settings/presentation/store_profile_edit_screen.dart';
@@ -134,6 +136,11 @@ void main() {
   testWidgets('learn: "N min read" fits', (tester) async {
     await withLayoutErrors((errors) async {
       await pump(tester, const LearnScreen());
+      // The guides come first (every feature is on here) and fit too.
+      expect(find.text(kFirstSaleTitle), findsOneWidget);
+      expect(clippedText(tester), isEmpty);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
       expect(find.textContaining('min read'), findsWidgets);
       expect(errors, isEmpty);
       expect(clippedText(tester), isEmpty);

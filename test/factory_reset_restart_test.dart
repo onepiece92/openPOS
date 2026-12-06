@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:pos_app/features/guides/presentation/guide_launcher.dart'
+    show guideOfferShowing;
 import 'package:pos_app/features/sample_shop/presentation/setup_choice.dart';
 import 'package:pos_app/app_root.dart';
 import 'package:pos_app/core/app_version.dart';
@@ -116,11 +118,22 @@ void main() {
     expect(state.autoBackupScheduledForTest, isFalse,
         reason: 'no backup of the empty data right after a reset');
 
-    // Not over onboarding; once it is done, the usage notice shows once.
+    // Not over onboarding, nor before the first-guide offer (shown on the
+    // sales screen); once that is answered, the usage notice shows once.
     final disclosure = find.byKey(const ValueKey('usage-disclosure'));
     expect(disclosure, findsNothing);
     await tester.runAsync(
         () => c.read(settingsProvider.notifier).setOnboardingComplete(true));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(Hive.box<dynamic>('settings').get(kGuideOfferKey),
+        kGuideOfferPending);
+    expect(disclosure, findsNothing);
+    guideOfferShowing.value = true;
+    await tester.runAsync(() => Hive.box<dynamic>('settings')
+        .put(kGuideOfferKey, kGuideOfferAnswered));
+    guideOfferShowing.value = false;
     await pumpUntil(tester, () => disclosure.evaluate().isNotEmpty);
     await tester.pump(const Duration(seconds: 1));
     expect(disclosure, findsOneWidget);

@@ -20,6 +20,8 @@ import 'package:pos_app/core/whats_new/whats_new_dialog.dart'
 import 'package:pos_app/features/backup/data/snapshot_providers.dart'
     show restartNoticeDuration;
 import 'package:pos_app/features/help/presentation/support_screen.dart';
+import 'package:pos_app/features/guides/presentation/guide_launcher.dart'
+    show guideOfferShowing;
 import 'package:pos_app/features/usage/data/usage_counter.dart';
 import 'package:pos_app/features/usage/presentation/usage_host.dart';
 import 'package:pos_app/features/usage/presentation/usage_screen.dart';
@@ -269,11 +271,23 @@ void main() {
       expect(find.text(kUsageDisclosureText), findsNothing);
     });
 
-    testWidgets('not over onboarding; shown once it is done', (tester) async {
+    testWidgets(
+        'not over onboarding, nor before the first guide offer; shown once '
+        'the offer is answered', (tester) async {
       final c = await pump(tester, onboarded: false);
       expect(find.text(kUsageDisclosureText), findsNothing);
       expect(usageBox.get(kUsageDisclosureShownKey), isNull);
       await c.read(settingsProvider.notifier).setOnboardingComplete(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      // Setup just finished: the guide offer (on the sales screen) is due
+      // and goes first.
+      expect(settings.get(kGuideOfferKey), kGuideOfferPending);
+      expect(find.text(kUsageDisclosureText), findsNothing);
+      // The offer opens and is answered.
+      guideOfferShowing.value = true;
+      await settings.put(kGuideOfferKey, kGuideOfferAnswered);
+      guideOfferShowing.value = false;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 800));
       expect(find.text(kUsageDisclosureText), findsOneWidget);

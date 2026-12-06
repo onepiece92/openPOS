@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:pos_app/core/providers/hive_provider.dart';
 import 'package:pos_app/features/help/presentation/learn_screen.dart';
 
 void main() {
@@ -9,7 +11,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(900, 3000);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: LearnScreen()));
+    // Guides off: the articles alone.
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        featureFlagsProvider.overrideWithValue(FeatureFlags.only(const {})),
+      ],
+      child: const MaterialApp(home: LearnScreen()),
+    ));
     await tester.tap(find.text('Stock tracking'));
     await tester.pumpAndSettle();
     expect(
