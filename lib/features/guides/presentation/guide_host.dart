@@ -82,6 +82,9 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
   /// the keyboard, or not built by a lazy list): the line shows an arrow.
   /// Null: on screen, or gone.
   _ScrollHint? _hint;
+
+  /// The line of the detour the dot is on (see [GuideDetour]), else null.
+  String? _detourText;
   bool _worldQueued = false;
 
   /// Created only when motion is allowed and the dot is shown, and
@@ -141,6 +144,7 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
     final step = state.currentStep;
     Rect? rect;
     _ScrollHint? hint;
+    String? detourText;
     var waiting = false;
     final root = widget.appKey.currentContext?.findRenderObject();
     final self = context.findRenderObject();
@@ -160,6 +164,19 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
           break;
         }
         if (look.seen == GuideTargetSeen.waiting) waitingLook ??= look;
+      }
+      // None of the step's controls on screen, but a way round is (a
+      // search that hides every product: Clear).
+      if (rect == null) {
+        for (final d in step.detours) {
+          final look = GuideTargets.look(d.target,
+              root: root, visibleBottom: visibleBottom);
+          if (look.seen == GuideTargetSeen.shown) {
+            rect = look.rect!.shift(-origin);
+            detourText = d.text;
+            break;
+          }
+        }
       }
       if (rect == null && waitingLook != null) {
         waiting = true;
@@ -181,10 +198,11 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
       }
     }
     if (step != null) _ctrl.targetVisible(rect != null, waiting: waiting);
-    if (rect != _target || hint != _hint) {
+    if (rect != _target || hint != _hint || detourText != _detourText) {
       setState(() {
         _target = rect;
         _hint = hint;
+        _detourText = detourText;
       });
     }
     SchedulerBinding.instance.addPostFrameCallback(_onFrame);
@@ -253,10 +271,11 @@ class _GuideLayerState extends ConsumerState<_GuideLayer>
         ),
       ));
     } else if (step != null && guide != null) {
+      final text = (showDot ? _detourText : null) ?? step.text;
       final label = 'Guide, step ${state.step + 1} of ${guide.steps.length}: '
-          '${step.text}';
+          '$text';
       final bubble = _GuideBubble(
-        text: step.text,
+        text: text,
         // The dot carries the words for screen readers; without it, the
         // line does.
         readText: !showDot,

@@ -43,6 +43,17 @@ const kTargetCloseDay = 'close-day-close';
 /// "Close day" in the confirm dialog.
 const kTargetConfirmClose = 'close-day-confirm';
 
+/// "Clear search" / "Clear filters" on the sales screen when the search or
+/// a filter shows no product.
+const kTargetClearFilter = 'pos-clear-filter';
+
+/// The line while a search or filter hides every product the step needs.
+const kGuideClearFilterLine = 'No products match. Tap Clear to show them all.';
+
+/// A search or filter on the sales screen that shows no product.
+const _clearFilter =
+    GuideDetour(target: kTargetClearFilter, text: kGuideClearFilterLine);
+
 // ── Make your first sale ─────────────────────────────────────────────────────
 
 const kFirstSaleTitle = 'Make your first sale';
@@ -72,6 +83,7 @@ final kFirstSaleGuide = Guide(
       route: '/pos',
       targets: const [kTargetFirstProduct],
       text: kFirstSaleStepProduct,
+      detours: const [_clearFilter],
       // Payment only opens on a full cart; once paid, the cart is empty.
       isDone: (w, _) => w.cartItems > 0 || w.at('/payment'),
     ),
@@ -176,6 +188,7 @@ final kHoldTicketGuide = Guide(
       route: '/pos',
       targets: const [kTargetFirstProduct],
       text: kHoldTicketStepProduct,
+      detours: const [_clearFilter],
       isDone: (w, s) => w.cartItems > 0 || _ticketHeld(w, s),
     ),
     const GuideStep(

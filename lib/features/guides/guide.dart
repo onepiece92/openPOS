@@ -78,6 +78,15 @@ class GuideWorld {
 /// more than at the start).
 typedef GuideCheck = bool Function(GuideWorld now, GuideWorld start);
 
+/// A way round when a step's control is hidden on purpose by the user
+/// (a search that shows no product): the dot goes on [target] with [text].
+@immutable
+class GuideDetour {
+  const GuideDetour({required this.target, required this.text});
+  final String target;
+  final String text;
+}
+
 /// One step: the screen it is on, the control to tap, one short line, and
 /// when it is done (a check of the app's state).
 @immutable
@@ -87,7 +96,12 @@ class GuideStep {
     required this.targets,
     required this.text,
     required this.isDone,
+    this.detours = const [],
   });
+
+  /// Shown instead when none of [targets] is on screen but a detour's
+  /// target is.
+  final List<GuideDetour> detours;
 
   /// The path of the screen the step's controls are on (`/pos`,
   /// `/products/add`). While that screen is on top, the step's control is

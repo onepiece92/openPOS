@@ -430,10 +430,13 @@ class _NoMatchState extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            AppEmptyState.quietButton(
-              key: const ValueKey('pos-clear-filter'),
-              label: label,
-              onPressed: ref.read(posFilterProvider.notifier).clearFilters,
+            GuideTarget(
+              id: kTargetClearFilter,
+              child: AppEmptyState.quietButton(
+                key: const ValueKey('pos-clear-filter'),
+                label: label,
+                onPressed: ref.read(posFilterProvider.notifier).clearFilters,
+              ),
             ),
           ],
         ),
