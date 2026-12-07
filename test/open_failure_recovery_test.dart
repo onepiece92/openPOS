@@ -678,7 +678,15 @@ void main() {
       final walBytes = wal.readAsBytesSync()
         ..setRange(0, 32, List.filled(32, 0));
       wal.writeAsBytesSync(walBytes, flush: true);
-      final broken = AppDatabase(NativeDatabase(dbFile()));
+      // Probe a COPY: closing a connection may checkpoint and delete the
+      // -wal and -shm files (upstream SQLite does; Apple's build keeps
+      // them), and Start fresh below must find the set untouched.
+      final probe = Directory(p.join(docs.path, 'probe'))..createSync();
+      final probeFile = File(p.join(probe.path, kDatabaseFileName));
+      for (final s in copied) {
+        File('${dbFile().path}$s').copySync('${probeFile.path}$s');
+      }
+      final broken = AppDatabase(NativeDatabase(probeFile));
       Object? error;
       try {
         await broken.customSelect('SELECT 1').get();
