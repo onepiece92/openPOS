@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_app/app.dart' show routerProvider;
 import 'package:pos_app/core/providers/hive_provider.dart';
-import 'package:pos_app/features/guides/presentation/guide_target.dart';
 import 'package:pos_app/features/guides/guide_controller.dart';
 import 'package:pos_app/features/guides/guides_catalog.dart';
 

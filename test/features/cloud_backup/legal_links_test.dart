@@ -24,6 +24,13 @@ import 'fake_supabase.dart';
 /// plan can be bought, opened only on a tap, and giving the address when
 /// nothing opens them.
 void main() {
+  test('signed-out intro: restore by signing in with Apple', () {
+    expect(
+        kCloudIntro,
+        'Keep a copy of your backups off this device, and restore them by '
+        'signing in with Apple.');
+  });
+
   late Box<dynamic> settings;
   late FakeSupabase server;
   late MemorySecureStore store;
