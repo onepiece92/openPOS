@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Hold a Ticket and Come Back to It | Open POS</title>
+<meta name="description" content="Hold a ticket in Open POS to serve the next customer, then resume the saved order from the held-tickets bar. Covers archive, restore and delete.">
+<link rel="canonical" href="https://onepiece92.github.io/openPOS/help/hold-a-ticket/">
+<meta name="theme-color" content="#0B1220">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Open POS">
+<meta property="og:title" content="How to Hold a Ticket and Come Back to It | Open POS">
+<meta property="og:description" content="Hold a ticket in Open POS to serve the next customer, then resume the saved order from the held-tickets bar. Covers archive, restore and delete.">
+<meta property="og:url" content="https://onepiece92.github.io/openPOS/help/hold-a-ticket/">
+<meta property="og:image" content="https://onepiece92.github.io/openPOS/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Open POS: Free Offline POS for shops, cafes and markets.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How to Hold a Ticket and Come Back to It | Open POS">
+<meta name="twitter:description" content="Hold a ticket in Open POS to serve the next customer, then resume the saved order from the held-tickets bar. Covers archive, restore and delete.">
+<meta name="twitter:image" content="https://onepiece92.github.io/openPOS/og.png">
+<meta name="twitter:image:alt" content="Open POS: Free Offline POS for shops, cafes and markets.">
+
+<link rel="icon" href="../../assets/logo-82.png" type="image/png" sizes="82x82">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png" sizes="180x180">
+<link rel="preload" href="../../assets/JetBrainsMono-Regular.latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/JetBrainsMono-Bold.latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/site.css">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://onepiece92.github.io/openPOS/#org",
+      "name": "Brand Builder",
+      "url": "https://brandbuilder.com.np",
+      "sameAs": [
+        "https://brandbuilder.com.np"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://onepiece92.github.io/openPOS/#website",
+      "url": "https://onepiece92.github.io/openPOS/",
+      "name": "Open POS",
+      "alternateName": [
+        "Open POS : Offline",
+        "openPOS"
+      ],
+      "publisher": {
+        "@id": "https://onepiece92.github.io/openPOS/#org"
+      },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "MobileApplication",
+      "@id": "https://onepiece92.github.io/openPOS/#app",
+      "name": "Open POS",
+      "alternateName": [
+        "Open POS : Offline",
+        "openPOS"
+      ],
+      "description": "Free Offline POS and cash register app that works without internet, for small shops, cafes, restaurants, food trucks and farmers markets, on Android and iPhone/iPad. No account needed and no ads. From version 1.3.0, an optional paid Cloud backup is available on iPhone and iPad only.",
+      "url": "https://onepiece92.github.io/openPOS/",
+      "downloadUrl": "https://play.google.com/store/apps/details?id=com.brandbuilder.openpos",
+      "installUrl": "https://play.google.com/store/apps/details?id=com.brandbuilder.openpos",
+      "image": "https://onepiece92.github.io/openPOS/og.png",
+      "operatingSystem": "Android, iOS",
+      "applicationCategory": "BusinessApplication",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "publisher": {
+        "@id": "https://onepiece92.github.io/openPOS/#org"
+      },
+      "sameAs": [
+        "https://play.google.com/store/apps/details?id=com.brandbuilder.openpos",
+        "https://apps.apple.com/app/open-pos-offline/id6761003751",
+        "https://github.com/onepiece92/openPOS"
+      ]
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/#howto",
+      "name": "How to hold a ticket and come back to it",
+      "description": "Hold a ticket in Open POS to serve the next customer, then resume the saved order from the held-tickets bar. Covers archive, restore and delete.",
+      "url": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/",
+      "inLanguage": "en",
+      "image": "https://onepiece92.github.io/openPOS/og.png",
+      "step": [
+        {
+          "@type": "HowToSection",
+          "name": "Steps to hold a ticket",
+          "itemListElement": [
+            {
+              "@type": "HowToStep",
+              "name": "On the sales screen (POS in the side menu), add the items for the first customer",
+              "text": "On the sales screen (POS in the side menu), add the items for the first customer.",
+              "position": 1
+            },
+            {
+              "@type": "HowToStep",
+              "name": "Optional",
+              "text": "Optional: tap the person icon in the bottom bar (Assign customer) and pick a customer from the Customers list, so the ticket is listed under their name. You can also tap the table icon (Assign table) and pick a table; the table name then shows on the ticket's line in the held list. Each icon shows only while its feature, Customers or Tables, is on.",
+              "position": 2
+            },
+            {
+              "@type": "HowToStep",
+              "name": "Tap Save at the left of the bottom bar (it appears once the cart has items; on a narrow screen it is an icon with no text)",
+              "text": "Tap Save at the left of the bottom bar (it appears once the cart has items; on a narrow screen it is an icon with no text). The cart is cleared and a message says \"Saved as\" followed by the ticket's name.",
+              "position": 3
+            }
+          ]
+        },
+        {
+          "@type": "HowToSection",
+          "name": "Steps to come back to it",
+          "itemListElement": [
+            {
+              "@type": "HowToStep",
+              "name": "On the sales screen, find the bar above the bottom bar that says \"1 held ticket\" (or \"2 held tickets\" and so on) with \"Tap to resume →\" at the right",
+              "text": "On the sales screen, find the bar above the bottom bar that says \"1 held ticket\" (or \"2 held tickets\" and so on) with \"Tap to resume →\" at the right. Tap it.",
+              "position": 4
+            },
+            {
+              "@type": "HowToStep",
+              "name": "The Held Tickets sheet opens on the Active tab (it shows a count, such as \"Active (2)\")",
+              "text": "The Held Tickets sheet opens on the Active tab (it shows a count, such as \"Active (2)\"). Each line shows the ticket name, and under it the item count, total and date and time.",
+              "position": 5
+            },
+            {
+              "@type": "HowToStep",
+              "name": "Tap the ticket you want",
+              "text": "Tap the ticket you want.",
+              "position": 6
+            },
+            {
+              "@type": "HowToStep",
+              "name": "If you already have items in the cart, a box asks Save current cart?",
+              "text": "If you already have items in the cart, a box asks Save current cart?. Choose Save & Resume to hold the current cart too, Discard to throw it away, or Cancel.",
+              "position": 7
+            },
+            {
+              "@type": "HowToStep",
+              "name": "The ticket opens on the Cart screen",
+              "text": "The ticket opens on the Cart screen. Change it if needed, then tap Checkout to finish the sale.",
+              "position": 8
+            }
+          ]
+        }
+      ],
+      "isPartOf": {
+        "@id": "https://onepiece92.github.io/openPOS/#website"
+      },
+      "about": {
+        "@id": "https://onepiece92.github.io/openPOS/#app"
+      },
+      "publisher": {
+        "@id": "https://onepiece92.github.io/openPOS/#org"
+      },
+      "author": {
+        "@id": "https://onepiece92.github.io/openPOS/#org"
+      },
+      "dateModified": "2026-12-07"
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/#webpage",
+      "url": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/",
+      "name": "How to Hold a Ticket and Come Back to It | Open POS",
+      "isPartOf": {
+        "@id": "https://onepiece92.github.io/openPOS/#website"
+      },
+      "about": {
+        "@id": "https://onepiece92.github.io/openPOS/#app"
+      },
+      "publisher": {
+        "@id": "https://onepiece92.github.io/openPOS/#org"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-07",
+      "breadcrumb": {
+        "@id": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/#breadcrumb"
+      },
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What if a product on a held ticket was deleted?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The ticket still opens, without the items that no longer exist, and a message tells you. If none of its items are left, the app says \"None of the items on this ticket exist any more.\" and offers Delete ticket; the ticket is kept unless you tap it."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "I resumed a ticket but changed my mind. Is it lost?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The ticket stays in the held list until you take payment for it or delete it, so you can open it again. If you changed it and tapped Save, the ticket holds your changes; changes you did not save are not in the list."
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Open POS",
+          "item": "https://onepiece92.github.io/openPOS/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Help",
+          "item": "https://onepiece92.github.io/openPOS/help/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Hold a ticket and come back to it",
+          "item": "https://onepiece92.github.io/openPOS/help/hold-a-ticket/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../../" aria-label="Open POS home">
+      <span class="brand-mark"><img src="../../assets/logo-82.webp" srcset="../../assets/logo-164.webp 2x" alt="" width="82" height="82"></span>
+      <span><span class="o">Open</span> <span class="p">POS</span></span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="../../#features">Features</a>
+      <a href="../../#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero sub-hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div>
+        <p class="crumbs"><a href="../../">Open POS</a> / <a href="../">Help</a> / Hold a ticket and come back to it</p>
+        <p class="eyebrow">Help for Open POS</p>
+        <h1 id="hero-title">How to hold a ticket and come back to it</h1>
+        <p class="fine">Written for Open POS 1.3.0, which is not in the stores yet.</p>
+        <p class="sub">Holding a ticket saves the current cart so you can serve someone else, then pick the first order up again.</p>
+        <div class="play-row">
+          <a class="play" href="https://play.google.com/store/apps/details?id=com.brandbuilder.openpos&amp;referrer=utm_source%3Dgithub_pages%26utm_medium%3Dsite%26utm_campaign%3Dhelp-hold-a-ticket">
+            <img src="../../assets/google-play-badge.png" alt="Get Open POS on Google Play" width="216" height="84">
+          </a>
+          <a class="appstore" href="https://apps.apple.com/app/open-pos-offline/id6761003751?ct=site_help-hold-a-ticket">
+            <img src="../../assets/app-store-badge.svg" alt="Download Open POS on the App Store" width="168" height="56">
+          </a>
+          <p class="play-note">Free Offline POS.<br>No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.</p>
+        </div>
+        <p class="tm">Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</p>
+      </div>
+
+      <div class="receipt-wrap" aria-hidden="true">
+        <div class="receipt">
+          <p class="head">OPEN POS</p>
+          <p class="small">works with no internet</p>
+          <hr>
+          <dl>
+            <div class="row"><dt>Order</dt><span class="dots"></span><dd>$12.50</dd></div>
+            <div class="row"><dt>Cash given</dt><span class="dots"></span><dd>$20.00</dd></div>
+            <div class="row"><dt>Change</dt><span class="dots"></span><dd>$7.50</dd></div>
+          </dl>
+          <hr>
+          <dl>
+            <div class="row total"><dt>TOTAL</dt><span class="dots"></span><dd>FREE</dd></div>
+          </dl>
+          <p class="thanks">works with no signal<br>thank you, come again</p>
+        </div>
+        <p class="receipt-caption">Illustration</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="steps-to-hold-a-ticket" aria-labelledby="steps-to-hold-a-ticket-title">
+    <div class="wrap">
+      <h2 id="steps-to-hold-a-ticket-title">Steps to hold a ticket</h2>
+      <div class="prose">
+        <ol>
+          <li>On the sales screen (<strong>POS</strong> in the side menu), add the items for the first customer.</li>
+          <li>Optional: tap the person icon in the bottom bar (<strong>Assign customer</strong>) and pick a customer from the <strong>Customers</strong> list, so the ticket is listed under their name. You can also tap the table icon (<strong>Assign table</strong>) and pick a table; the table name then shows on the ticket's line in the held list. Each icon shows only while its feature, <strong>Customers</strong> or <strong>Tables</strong>, is on.</li>
+          <li>Tap <strong>Save</strong> at the left of the bottom bar (it appears once the cart has items; on a narrow screen it is an icon with no text). The cart is cleared and a message says "Saved as" followed by the ticket's name.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="steps-to-come-back-to-it" aria-labelledby="steps-to-come-back-to-it-title">
+    <div class="wrap">
+      <h2 id="steps-to-come-back-to-it-title">Steps to come back to it</h2>
+      <div class="prose">
+        <ol>
+          <li>On the sales screen, find the bar above the bottom bar that says "1 held ticket" (or "2 held tickets" and so on) with "Tap to resume →" at the right. Tap it.</li>
+          <li>The <strong>Held Tickets</strong> sheet opens on the <strong>Active</strong> tab (it shows a count, such as "Active (2)"). Each line shows the ticket name, and under it the item count, total and date and time.</li>
+          <li>Tap the ticket you want.</li>
+          <li>If you already have items in the cart, a box asks <strong>Save current cart?</strong>. Choose <strong>Save &amp; Resume</strong> to hold the current cart too, <strong>Discard</strong> to throw it away, or <strong>Cancel</strong>.</li>
+          <li>The ticket opens on the <strong>Cart</strong> screen. Change it if needed, then tap <strong>Checkout</strong> to finish the sale.</li>
+        </ol>
+        <p>When you open a ticket, its items go into the cart and the ticket stays in the held list until you take payment for it or delete it. Going back to the sales screen changes nothing. If you tap <strong>Save</strong> again, that ticket is updated instead of a new one being added. If you clear the cart while the ticket is open, a box asks <strong>Clear cart?</strong>: choose <strong>Delete</strong> followed by the ticket's name to remove the ticket, or <strong>Close, keep ticket</strong> to keep it as it was last saved.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="name-a-ticket" aria-labelledby="name-a-ticket-title">
+    <div class="wrap">
+      <h2 id="name-a-ticket-title">Name a ticket</h2>
+      <div class="prose">
+        <p>A ticket gets a name by itself: the customer's name, or <strong>Ticket</strong> and its number. You can give it your own name (up to 30 characters) in three ways.</p>
+        <ul>
+          <li>Right after holding: tap <strong>Name</strong> on the "Saved as" message. It stays for about 5 seconds. The <strong>Name ticket</strong> box opens; type a name and tap <strong>Save</strong>.</li>
+          <li>Before holding: press and hold <strong>Save</strong>. The <strong>Hold ticket</strong> box opens; type a name and tap <strong>Hold</strong>.</li>
+          <li>Later: in the <strong>Held Tickets</strong> sheet, tap the pencil icon on the ticket (<strong>Rename ticket</strong>), type a name and tap <strong>Save</strong>.</li>
+        </ul>
+        <p>Leave the field empty to keep the automatic name. A ticket cannot be renamed while it is being paid.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="good-to-know" aria-labelledby="good-to-know-title">
+    <div class="wrap">
+      <h2 id="good-to-know-title">Good to know</h2>
+      <div class="prose">
+        <ul>
+          <li>Held tickets need the <strong>Held tickets</strong> feature. It is on unless you switched it off in side menu &gt; <strong>SHOP</strong> &gt; <strong>Features</strong>.</li>
+          <li>The held-tickets bar only shows when you have at least one held ticket.</li>
+          <li>A ticket is named after its customer. A ticket with no customer is named <strong>Ticket</strong> and its number, unless you name it yourself.</li>
+          <li>Tap the archive icon on a ticket to move it to the <strong>Archived</strong> tab. <strong>Archive all tickets</strong> (at the bottom of the <strong>Active</strong> list) moves them all. On the <strong>Archived</strong> tab, tap the <strong>Restore</strong> icon to bring a ticket back.</li>
+          <li>The bin icon on an archived ticket deletes it permanently. The app asks "Delete this ticket?" first. <strong>Delete all archived</strong> also asks you to confirm.</li>
+          <li>Held tickets are saved on your device and are kept when you close the app.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title">Questions about this task</h2>
+      <div class="faq">
+        <details>
+          <summary>What if a product on a held ticket was deleted?</summary>
+          <div class="a"><p>The ticket still opens, without the items that no longer exist, and a message tells you. If none of its items are left, the app says "None of the items on this ticket exist any more." and offers <strong>Delete ticket</strong>; the ticket is kept unless you tap it.</p></div>
+        </details>
+        <details>
+          <summary>I resumed a ticket but changed my mind. Is it lost?</summary>
+          <div class="a"><p>No. The ticket stays in the held list until you take payment for it or delete it, so you can open it again. If you changed it and tapped <strong>Save</strong>, the ticket holds your changes; changes you did not save are not in the list.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="block guides" id="guides" aria-labelledby="guides-title">
+    <div class="wrap">
+      <h2 id="guides-title">More help</h2>
+      <ul class="guide-links">
+        <li><a href="../cash-sale-and-change/">Ring up a cash sale and give change</a></li>
+        <li><a href="../card-sale-own-reader/">Record a card sale from your own reader</a></li>
+        <li><a href="../add-products/">Add products by hand or CSV</a></li>
+        <li><a href="../see-sales-today-week-month/">See sales for today, week or month</a></li>
+        <li><a href="../export-sales-csv/">Export your sales to CSV</a></li>
+        <li><a href="../cloud-backup/">Turn on Cloud backup, back up and restore</a></li>
+        <li><a href="../delete-cloud-backup-account/">Delete a cloud backup or your account</a></li>
+        <li><a href="../cloud-backup-cost-and-cancel/">Cloud backup cost and how to cancel</a></li>
+        <li><a href="../">All help articles</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block closing" aria-labelledby="closing-title">
+    <div class="wrap">
+      <h2 id="closing-title">Ring up sales with no internet.</h2>
+      <p>Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.</p>
+      <div class="play-row">
+          <a class="play" href="https://play.google.com/store/apps/details?id=com.brandbuilder.openpos&amp;referrer=utm_source%3Dgithub_pages%26utm_medium%3Dsite%26utm_campaign%3Dhelp-hold-a-ticket">
+            <img src="../../assets/google-play-badge.png" alt="Get Open POS on Google Play" width="216" height="84">
+          </a>
+          <a class="appstore" href="https://apps.apple.com/app/open-pos-offline/id6761003751?ct=site_help-hold-a-ticket">
+            <img src="../../assets/app-store-badge.svg" alt="Download Open POS on the App Store" width="168" height="56">
+          </a>
+          <p class="play-note">Questions first? <a href="https://wa.me/9779802850777">Message us on WhatsApp</a> or email <a href="mailto:mail@brandbuilder.com.np">mail@brandbuilder.com.np</a>. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.</p>
+        </div>
+      <p class="tm">Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="../../" aria-label="Open POS home">
+        <span class="brand-mark"><img src="../../assets/logo-82.webp" srcset="../../assets/logo-164.webp 2x" alt="" width="82" height="82" loading="lazy"></span>
+        <span><span class="o">Open</span> <span class="p">POS</span></span>
+      </a>
+      <p class="fine">Free, offline point of sale. MIT licensed. This site has no cookies, no analytics and no trackers.</p>
+      <p class="fine updated">Updated <time datetime="2026-12-07">December 2026</time></p>
+    </div>
+    <div class="foot-links">
+    <span class="label" id="guides-label">Guides</span>
+    <ul aria-labelledby="guides-label">
+      <li><a href="../../cash-register-no-subscription/">Cash register app with no subscription</a></li>
+      <li><a href="../../food-trucks-farmers-markets/">POS for food trucks and farmers markets</a></li>
+      <li><a href="../../loyverse-alternative/">Loyverse alternative, free and offline</a></li>
+      <li><a href="../../pos-for-craft-fairs-pop-ups/">POS for craft fairs and pop-up shops</a></li>
+      <li><a href="../../square-alternative-free-offline/">Free Square alternative, offline</a></li>
+      <li><a href="../../card-reader-loses-signal/">How to keep selling when the card reader loses signal</a></li>
+      <li><a href="../../cash-register-vs-pos-app/">Cash register vs POS app for a small shop</a></li>
+      <li><a href="../../end-of-day-close-market-vendors/">End-of-day close checklist for market vendors</a></li>
+    </ul>
+    <ul>
+      <li><a href="../../">Home</a></li>
+      <li><a href="../../help/">Help</a></li>
+      <li><a href="https://github.com/onepiece92/openPOS">GitHub</a></li>
+      <li><a href="../../privacy.html">Privacy policy</a></li>
+      <li><a href="../../terms.html">Terms of Use</a></li>
+      <li><a href="https://github.com/onepiece92/openPOS/blob/main/LICENSE">MIT license</a></li>
+      <li><a href="../../assets/OFL.txt">Font license</a></li>
+      <li><a href="https://wa.me/9779802850777">WhatsApp support</a></li>
+      <li><a href="mailto:mail@brandbuilder.com.np">Email</a></li>
+    </ul>
+    </div>
+  </div>
+</footer>
+<a class="wa-fab" href="https://wa.me/9779802850777?text=Hi%2C%20I%20have%20a%20question%20about%20Open%20POS." aria-label="Chat with us on WhatsApp">
+  <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16.04 3C9 3 3.3 8.7 3.3 15.73c0 2.25.6 4.45 1.72 6.38L3.2 28.8l6.86-1.8a12.7 12.7 0 0 0 5.98 1.52h.01c7.03 0 12.74-5.7 12.74-12.74 0-3.4-1.33-6.6-3.73-9A12.66 12.66 0 0 0 16.04 3Zm0 23.37h-.01c-1.9 0-3.77-.51-5.4-1.48l-.39-.23-4.07 1.07 1.09-3.97-.25-.41a10.56 10.56 0 0 1-1.62-5.62c0-5.84 4.76-10.6 10.61-10.6 2.83 0 5.49 1.1 7.5 3.11a10.53 10.53 0 0 1 3.1 7.5c0 5.85-4.76 10.63-10.56 10.63Zm5.82-7.95c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1 1.24-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.56-1.58-.95-.85-1.59-1.9-1.77-2.21-.19-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.71-1.71-.98-2.34-.26-.62-.52-.53-.71-.54h-.61c-.21 0-.56.08-.85.4-.29.32-1.11 1.09-1.11 2.65 0 1.56 1.14 3.07 1.3 3.28.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .13.61-.09 1.88-.77 2.14-1.51.27-.74.27-1.38.19-1.51-.08-.13-.29-.21-.61-.37Z"/></svg>
+  <span>Chat on WhatsApp</span>
+</a>
+</body>
+</html>

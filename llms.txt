@@ -1,33 +1,47 @@
 # Open POS
 
-> Open POS is a free, open-source (MIT) point-of-sale and cash register app for Android phones and tablets, iPhone and iPad, made by Brand Builder. It works without internet, needs no account and has no subscription, ads or in-app purchases. The app never sends your data anywhere.
+> Free Offline POS: Open POS is a free, open-source (MIT) point-of-sale and cash register app for Android phones and tablets, iPhone and iPad, made by Brand Builder. It works without internet and needs no account to sell. Everything in the app is free; the only paid part is the optional Cloud backup on iPhone and iPad.
 
 Disambiguation: Open POS (Google Play id com.brandbuilder.openpos, App Store "Open POS : Offline", id6761003751) is not affiliated with OSPOS (Open Source Point of Sale), the WooCommerce "OpenPOS" plugin or other apps and projects named "OpenPOS".
 
 Key facts, as stated on this site:
 
-- Price: free. No subscription, no trial, no ads and no in-app purchases.
-- No internet needed to sell: no login and no server. Your card reader needs its own connection.
-- No account: no email, no phone number, no password.
+- Price: the app is free: selling, stock, reports and backup files on the device. No trial and no ads. In-app purchases: one, the optional Cloud backup on iPhone and iPad, from version 1.3.0.
+- No internet needed to sell: selling needs no login and no server. Your card reader needs its own connection.
+- No account needed. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional Cloud backup.
 - One device, one register. Each phone or tablet keeps its own sales; nothing syncs between devices, and there are no staff logins.
 - Open POS does not process card payments. Take the payment on your own card terminal, then record the sale as paid by card.
 - PDF receipts you can save or share, or copy the receipt as text.
 - Reports for today, this week or this month: sales total, expenses, average order value. CSV import and export.
-- Your phone's own backup (Google or iCloud), if you have it turned on, may include app data.
-- The current store versions date from May 2026. The site describes the upcoming release, which also fixes known issues.
+- Cloud backup: iPhone and iPad only, optional, paid through the App Store (the App Store shows the price). It is off until you turn it on and sign in with Apple. A copy of the shop's data is sent over an encrypted connection and stored on our server under the account, in readable form; the app does not encrypt it, and Open POS, as the operator, and its hosting provider can technically access it. Restore by signing in with Apple. Delete the account and the cloud copy in the app. It is a backup, not sync between devices. Not offered on Android. Details: https://onepiece92.github.io/openPOS/privacy.html and https://onepiece92.github.io/openPOS/terms.html
+- From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android. Make a backup file in the app and keep it somewhere safe.
+- Selling, tickets and closing the day can be learned in the app: Help > Learn has four guides (make your first sale, add a product, hold and reopen a ticket, close the day), each shown by an orange dot. The first sale, ticket and close-the-day guides run in the sample shop; Add a product runs in the user's own shop.
+- Android: the Google Play build declares the internet permission because it shares code with the iPhone app, but it does not offer Cloud backup and sends nothing. The F-Droid and GitHub APK builds have no internet permission.
+- This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Pages
 
-- [Home and FAQ](https://onepiece92.github.io/openPOS/): what Open POS does, features, privacy and common questions
+- [Home and FAQ](https://onepiece92.github.io/openPOS/): what Open POS does, features, privacy, Cloud backup and common questions
 - [Cash register app with no subscription](https://onepiece92.github.io/openPOS/cash-register-no-subscription/): what is free and what the app does not do
 - [Offline POS for food trucks, farmers markets and pop-ups](https://onepiece92.github.io/openPOS/food-trucks-farmers-markets/): selling with no signal, cash with change, sales tax
-- [Loyverse alternative with no account](https://onepiece92.github.io/openPOS/loyverse-alternative/): side-by-side comparison with Loyverse POS
+- [Loyverse alternative, free and offline](https://onepiece92.github.io/openPOS/loyverse-alternative/): side-by-side comparison with Loyverse POS
 - [POS for craft fairs, pop-up shops and market stalls](https://onepiece92.github.io/openPOS/pos-for-craft-fairs-pop-ups/): selling at a booth with weak signal, cash with change, after-show totals
 - [Free Square alternative that works offline](https://onepiece92.github.io/openPOS/square-alternative-free-offline/): when Open POS is a fit instead of Square, when Square is better, and the limits
 - [How to keep selling when the card reader loses signal](https://onepiece92.github.io/openPOS/card-reader-loses-signal/): what to do when a card reader loses signal: cash float, offline modes, logging card sales, end-of-day reconciliation
 - [Cash register vs POS app for a small shop](https://onepiece92.github.io/openPOS/cash-register-vs-pos-app/): cash register or POS app for a small shop: the questions that decide it, cost, records and tax
 - [End-of-day sales close for market vendors](https://onepiece92.github.io/openPOS/end-of-day-close-market-vendors/): a 10 to 15 minute end-of-day close for market vendors: count cash, match totals, expenses, export
-- [Privacy policy](https://onepiece92.github.io/openPOS/privacy.html): what the app stores, where, and the permissions it uses
+- [Help: how-to guides for sellers](https://onepiece92.github.io/openPOS/help/): step-by-step help for the everyday jobs, using the button names you see on screen
+- [Ring up a cash sale and give change](https://onepiece92.github.io/openPOS/help/cash-sale-and-change/): add items, enter the cash received, see the change, discounts and voids
+- [Record a card sale from your own reader](https://onepiece92.github.io/openPOS/help/card-sale-own-reader/): Open POS does not take cards; record the sale as paid by card
+- [Hold a ticket and come back to it](https://onepiece92.github.io/openPOS/help/hold-a-ticket/): hold, resume, archive, restore and delete tickets
+- [Add products by hand or CSV](https://onepiece92.github.io/openPOS/help/add-products/): required columns and SKU matching
+- [See sales for today, week or month](https://onepiece92.github.io/openPOS/help/see-sales-today-week-month/): the Reports screen, with a custom date range
+- [Export your sales to CSV](https://onepiece92.github.io/openPOS/help/export-sales-csv/): where the file ends up and how to open it
+- [Turn on Cloud backup, back up and restore](https://onepiece92.github.io/openPOS/help/cloud-backup/): iPhone and iPad only; turn it on, sign in with Apple, back up, restore; stored in readable form, not encrypted by the app
+- [Delete a cloud backup or your account](https://onepiece92.github.io/openPOS/help/delete-cloud-backup-account/): delete one cloud backup, or the account and every cloud backup, in the app
+- [Cloud backup cost and how to cancel](https://onepiece92.github.io/openPOS/help/cloud-backup-cost-and-cancel/): the App Store shows the price; cancel on Apple's subscriptions page (Manage subscription in the app, or the device's Settings)
+- [Privacy policy](https://onepiece92.github.io/openPOS/privacy.html): what the app stores, where, the optional Cloud backup, and the permissions it uses
+- [Terms of Use](https://onepiece92.github.io/openPOS/terms.html): the optional Cloud backup subscription, how to cancel, and the rules of use
 
 ## Get the app
 

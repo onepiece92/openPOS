@@ -1,6 +1,6 @@
 # Open POS: full site text
 
-> The plain text of every page on https://onepiece92.github.io/openPOS/, one page after another. Updated November 2026.
+> The plain text of every page on https://onepiece92.github.io/openPOS/, one page after another. Updated 7 December 2026. Written for Open POS 1.3.0, which is not in the stores yet.
 
 
 Disambiguation: Open POS (Google Play id com.brandbuilder.openpos, App Store "Open POS : Offline", id6761003751) is not affiliated with OSPOS (Open Source Point of Sale), the WooCommerce "OpenPOS" plugin or other apps and projects named "OpenPOS".
@@ -12,37 +12,37 @@ URL: https://onepiece92.github.io/openPOS/
 
 Free POS app that works without internet
 
-# A POS app that never sends your data anywhere.
+# Free Offline POS.
 
-A free POS app and cash register that works without internet, for shops, cafes, food trucks and farmers markets. No account. No subscription. Install it on your Android phone, iPhone or iPad and start selling.
+A free POS app and cash register that works without internet, for shops, cafes, food trucks and farmers markets. No account needed. Install it on your Android phone, iPhone or iPad and start selling. Your sales stay on your phone unless you turn on Cloud backup, an optional paid extra on iPhone and iPad that needs an account.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 - No internet needed to sell, ever
-- No account install and start
-- $0 no subscription, ever
+- No account needed install and start (Cloud backup on iPhone and iPad has its own sign-in)
+- $0 to sell: no subscription needed
 - MIT licensed open source code
 
 ## Why a point of sale without internet?
 
-Most "free" POS apps are a front door to a cloud account. Open POS is a cash register app that lives entirely on your phone.
+Most "free" POS apps are a front door to a cloud account. Open POS is a cash register app that lives on your phone, with one optional cloud feature on iPhone and iPad.
 
 ### Sell when the signal drops
 
 A basement shop, a farmers market, a food truck parked out of range, a power outage that takes the router down. The register keeps ringing up cash sales, because the app never needed a connection. A card reader needs its own.
 
-### No subscription, no monthly bill
+### No subscription to sell, no monthly bill
 
-No subscription, no per-device fee, no trial that runs out. There is no account to sign up for, and none to lose access to. Why it costs nothing.
+No subscription, no per-device fee, no trial that runs out. You need no account to sell, and none to lose access to. The only paid part is the optional Cloud backup on iPhone and iPad. Why it costs nothing.
 
 ### Your numbers stay yours
 
-Sales, customers and expenses are kept on your device, and the app never sends them anywhere. We never see them.
+Sales, customers and expenses are kept on your device. The app sends them nowhere unless you turn on the optional Cloud backup on iPhone or iPad; with it on, a copy is stored on our server in readable form (see the privacy policy).
 
 ## Everything a small shop's cash register needs
 
@@ -85,6 +85,8 @@ Built for a phone or tablet beside the cash drawer. Set your country and currenc
 
 - CSV export, any time
 - Guided setup: pick your country and currency
+            Learn by doing: follow the orange dot to make a sale, add a product, hold a ticket and close the day (Help > Learn). The sale, ticket and close-the-day guides run in the sample shop; Add a product runs in your own shop.
+            Optional paid Cloud backup on iPhone and iPad from version 1.3.0: backup and restore only, not sync. Backup files you make on your device stay free.
 - Light and dark theme
 
 Free POS for Android, iPhone and iPad.
@@ -97,23 +99,23 @@ Anyone can write "we respect your privacy". Open POS is a private POS app with n
 
 Today
 
-### The app makes no network calls
+### Your sales stay on your phone, unless you turn on Cloud backup
 
-The app's own code makes no network calls. It never included analytics or cloud services, and it has no ads and no crash reporting. The full source code is public on GitHub, so you or a friend who codes can read it for yourself.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback, or turn on the optional Cloud backup on iPhone and iPad. An optional usage summary stays on your phone unless you choose to send it; sending it shows us your WhatsApp number or email address. The full source code is public on GitHub, so you or a friend who codes can read it for yourself.
 
-The app never sends your data anywhere. Your phone's own backup (Google or iCloud), if you have it turned on, may include app data.
+Cloud backup is off until you turn it on and sign in with Apple. When it is on, a copy of your shop's data is sent over an encrypted connection and stored on our server under your account, in readable form. The app does not encrypt it, and Open POS, as the operator, and our hosting provider can technically access it; the privacy policy says who and when. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android. Make a backup file in the app and keep it somewhere safe.
 
-Next release
+F-Droid and GitHub APK
 
-### Android itself blocks the network
+### The offline APK has no internet permission
 
-From the next release onwards, the Android build has no internet permission. Without it, the operating system does not let the app open any connection, even by mistake. You can verify it on the release file with one command.
+The F-Droid and GitHub APK builds have no internet permission. Without it, the operating system does not let that app open any connection, even by mistake. You can verify it on the release file with one command. The Google Play version declares the internet permission because it shares code with the iPhone app, but it does not offer Cloud backup and sends nothing.
 
-from the next Android release: check the APK yourself
+F-Droid and GitHub APK: check it yourself
 
 $ aapt dump permissions \ open-pos.apk | grep INTERNET # no output = no internet permission ✓ nothing to send it with
 
-Applies to release APKs from the next release onwards. Read the full privacy policy.
+Applies to the F-Droid and GitHub APK only, not to the Google Play or iPhone builds. Read the full privacy policy.
 
 ## Made for small shops, cafes, food trucks and market stands
 
@@ -132,7 +134,7 @@ If you sell over a counter or from a stand and want a simple cash register app t
 
 - Cash register app with no subscription
 - POS for food trucks and farmers markets
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - POS for craft fairs and pop-up shops
 - Free Square alternative, offline
 - How to keep selling when the card reader loses signal
@@ -143,27 +145,47 @@ If you sell over a counter or from a stand and want a simple cash register app t
 
 ### Is it really free?
 
-Yes. Open POS itself has no paid tier, no trial, no ads and no in-app purchases. Open POS is open source under the MIT license, and it will stay free.
+Yes. Everything in the app is free: selling, stock, reports and the backup files you make on your device. There is no trial, no premium tier and no ads. The only paid part is the optional Cloud backup on iPhone and iPad. Open POS is open source under the MIT license, and the app itself stays free.
 
 ### How do you make money?
 
-Not from Open POS. The same team makes RebuzzPOS, a separate online POS with 40+ additional features for businesses that need sync across devices.
+The app is free. The only paid part is the optional Cloud backup on iPhone and iPad, sold through the App Store. The same team also makes RebuzzPOS, a separate online POS with 40+ additional features for businesses that need sync across devices.
 
 The Support screen in Open POS links to it. Open POS exchanges no data with it, and you never need it to use Open POS.
 
 ### Does it work without internet?
 
-Yes, always. There is no login and no server, so a dropped connection, airplane mode or a market with no signal never stops the app. Card sales are different: your card reader needs its own connection.
+Yes, always. Selling needs no login and no server, so a dropped connection, airplane mode or a market with no signal never stops the app. Cloud backup, which is optional and only on iPhone and iPad, is the one feature that uses the internet. Card sales are different: your card reader needs its own connection.
 
 ### Do I need to create an account?
 
-No. Install the app, pick your country and currency, add your products and you are ready. No email, no phone number, no password.
+No. Install the app, pick your country and currency, add your products and you are ready. An account (an email) is needed only if you turn on the optional Cloud backup on iPhone or iPad.
 
 ### What if my phone breaks or gets lost?
 
-The app never sends your data anywhere, so there is no Open POS cloud copy. Your phone's own backup (Google or iCloud), if you have it turned on, may include app data, but keep your own copy too. Export your products and records to CSV files and save them somewhere safe: a USB drive, your own email or a cloud folder you choose. On a new phone, install Open POS and import the CSV files.
+Your sales stay on your phone or tablet, and there is no Open POS cloud copy unless you turn on the optional Cloud backup on iPhone or iPad. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android. Make a backup file in the app and keep it somewhere safe, or turn on Cloud backup on iPhone and iPad and restore by signing in with Apple. You can also export your products and records to CSV files and save them somewhere safe: a USB drive, your own email or a cloud folder you choose. On a new phone, install Open POS and import the CSV files.
 
-A one-file backup and restore is coming in an update.
+From version 1.1.0, Open POS can also back up and restore your data as a single .zip file; manual backups include receipt photos.
+
+### Is my data sent anywhere?
+
+Your sales stay on your phone or tablet unless you choose to send them. Open POS sends nothing on its own. Two things can send data, and only when you choose: the optional feedback and usage summary (it opens your own WhatsApp or email app so you can read it first, then press send), and Cloud backup on iPhone or iPad. Cloud backup is off until you turn it on and sign in with Apple. When it is on, a copy of your shop's data is sent over an encrypted connection and stored on our server under your account. It is stored in readable form and the app does not encrypt it, so Open POS, as the operator, and our hosting provider can technically access it. The privacy policy says who and when.
+
+### What is Cloud backup, and what does it cost?
+
+From version 1.3.0, Cloud backup is optional, paid through the App Store, and available on iPhone and iPad only. It is off until you turn it on and sign in with Apple. You restore by signing in with Apple. It is backup and restore only, not sync: it does not run two devices at once. The app itself stays free, and backup files you make on your device stay free. It renews automatically until you cancel in your App Store settings. See the terms of use for the price and how to cancel.
+
+### Is there a cloud copy on Android?
+
+No. The Android app does not offer Cloud backup. Make a backup file in the app and keep it somewhere safe.
+
+### How do I delete my cloud copy?
+
+In the app, open the side menu and tap Cloud backup. Tap the three-dot Account menu next to "Signed in as" and choose Delete account. You confirm with Sign in with Apple, and it removes your account, the cloud copy, and the app's Apple sign-in access. Deleting your account does not cancel your Apple subscription; cancel that in your device's Settings › your name › Subscriptions. There is no web deletion page; deletion is in the app. Step by step.
+
+### How do I learn the app?
+
+Open Help > Learn and pick a guide: make your first sale, add a product, hold and reopen a ticket, or close the day. An orange dot shows you each tap. The sale, ticket and close-the-day guides run in the sample shop, so they stay out of your real sales; Add a product runs in your own shop.
 
 ### Which printers does it work with?
 
@@ -179,11 +201,11 @@ Yes. Table management lets you open an order for each table, hold it while guest
 
 ### Can several phones share the same sales?
 
-No. Each phone or tablet is its own register, with its own data, and there are no staff logins. That is what keeps everything offline. If you need several devices in sync, RebuzzPOS is built for that.
+No. Each phone or tablet is its own register, with its own data, and there are no staff logins. That is what keeps everything offline. Cloud backup is a backup, not sync: it does not run two devices at once. If you need several devices in sync, RebuzzPOS is built for that.
 
 ### Is there a cash register app with no subscription?
 
-Yes, this one. Open POS has no subscription, no trial and no in-app purchases, on Android and on iPhone and iPad. See what is included for free.
+Yes, this one. Selling in Open POS needs no subscription and has no trial, on Android and on iPhone and iPad. The only paid part is the optional Cloud backup on iPhone and iPad. See what is included for free.
 
 ### Is Open POS open source?
 
@@ -191,7 +213,7 @@ Yes. The full source code is public on GitHub under the MIT license, so anyone c
 
 ### Does it work for a food truck or farmers market?
 
-Yes. The app itself never needs a signal. It gives change on cash sales and lets you record card sales you took on your own reader (the reader needs its own connection). See how it works at the market.
+Yes. Selling in the app never needs a signal. It gives change on cash sales and lets you record card sales you took on your own reader (the reader needs its own connection). See how it works at the market.
 
 ### Is there an iPhone version?
 
@@ -199,23 +221,23 @@ Yes. Open POS is on the App Store for iPhone and iPad, and on Google Play for An
 
 ### Will I lose sales if I have no signal?
 
-Open POS never needs a connection, so the register, cash sales and your sales record keep working at a market, a festival or a food truck with no bars. Nothing waits to upload. If you take cards, your card reader needs its own connection, and Open POS cannot change that.
+Selling in Open POS never needs a connection, so the register, cash sales and your sales record keep working at a market, a festival or a food truck with no bars. Nothing waits to upload. If you take cards, your card reader needs its own connection, and Open POS cannot change that.
 
 ### Can the price go up later?
 
-Open POS is free and open source under the MIT license. There is no subscription, no per-location fee and no paid plan to be moved onto, so there is no monthly bill that can be raised. You can read the source code on GitHub.
+The app is free and open source under the MIT license. It has no subscription, no per-location fee and no paid plan to be moved onto, so the app has no monthly bill that can be raised. The only paid part is the optional Cloud backup on iPhone and iPad, a subscription sold through the App Store. You can read the source code on GitHub.
 
 ### Can my account be locked or frozen?
 
-Open POS has no account to lock. There is no sign-up, login or password, so nobody can lock you out of your register, your products or your sales history. Open POS does not handle payouts of any kind.
+Open POS has no account to lock unless you turn on the optional Cloud backup on iPhone or iPad. For selling there is no sign-up, login or password, so nobody can lock you out of your register, your products or your sales history. Open POS does not handle payouts of any kind.
 
 ### Are there paid add-ons or features locked behind a higher plan?
 
-No. Everything in Open POS is included for free: discounts, held tickets, tables, customers, expenses, reports for today, this week or this month, and CSV export. There are no tiers and nothing to unlock. Open POS does not do everything, though. For example, it has no staff logins. If you outgrow it, the same team makes RebuzzPOS, a separate online POS with 40+ additional features; you never need it to use Open POS.
+No. Everything in Open POS is included for free: discounts, held tickets, tables, customers, expenses, reports for today, this week or this month, and CSV export. There are no tiers and nothing in the app to unlock. The only paid part is the optional Cloud backup on iPhone and iPad. Open POS does not do everything, though. For example, it has no staff logins. If you outgrow it, the same team makes RebuzzPOS, a separate online POS with 40+ additional features; you never need it to use Open POS.
 
 ### How long does setup take?
 
-Install the app, pick your country and currency, and add your products and categories. There is no sign-up, no email and no verification step to wait for, so you can ring up a first sale in minutes. A card reader, if you use one, has its own setup.
+Install the app, pick your country and currency, and add your products and categories. There is no sign-up, no email and no verification step to wait for (an account is only for the optional Cloud backup on iPhone and iPad), so you can ring up a first sale in minutes. A card reader, if you use one, has its own setup.
 
 ### Am I tied to one card reader company?
 
@@ -223,7 +245,7 @@ No. Open POS does not take card payments, so it is not tied to any reader. You t
 
 ## Open the register in two minutes.
 
-Free point of sale for Android and iPhone. No account, no subscription, no internet needed.
+Free Offline POS for Android and iPhone. No account needed, no internet needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -241,14 +263,14 @@ Free cash register app for Android and iPhone
 
 # A cash register app with no subscription
 
-Open POS is a free cash register app for small shops, cafes, food trucks and market stalls. No subscription, no trial that runs out, no in-app purchases and no account. It works without internet.
+Open POS is a Free Offline POS and cash register app for small shops, cafes, food trucks and market stalls. No subscription needed, no trial that runs out, and no account needed to sell. The only paid part is the optional Cloud backup on iPhone and iPad. It works without internet.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Where "free" cash register apps usually charge
 
@@ -259,11 +281,11 @@ Many POS apps are free to download and then charge somewhere else. The common pa
 - caps on items or sales per day on the free plan;
 - card-processing lock-in, where the app is free because you have to take cards through the vendor.
 
-None of these apply to Open POS. Open POS itself has no paid tier; a separate product, RebuzzPOS, exists for businesses that need sync across devices. Nothing in Open POS is locked behind a payment.
+None of these apply to selling with Open POS. The app has no paid tier and nothing in it is locked behind a payment; the one paid extra is the optional Cloud backup on iPhone and iPad (see below). A separate product, RebuzzPOS, exists for businesses that need sync across devices.
 
 ## What you get for free
 
-Everything in the app, on every device you install it on. Free, for good, under the MIT license.
+Everything in the app, on every device you install it on, is free under the MIT license. The only paid part is the optional Cloud backup on iPhone and iPad.
 
 ### Selling
 
@@ -290,35 +312,36 @@ Everything in the app, on every device you install it on. Free, for good, under 
 
 Being free and fully offline comes with trade-offs. It is better to know them before you start.
 
-- One device, one register. Each phone or tablet keeps its own sales. Nothing syncs between devices, and there are no staff logins.
+- One device, one register. Each phone or tablet keeps its own sales. Nothing syncs between devices, and there are no staff logins. Cloud backup is a backup, not sync: it does not run two devices at once.
 - No card processing. Open POS does not take card payments. Take the payment on your own card terminal, then record the sale as paid by card.
-- You keep your own copy. The app never sends your data anywhere, and there is no Open POS cloud copy. Export it to CSV now and then and save it somewhere safe.
+- You keep your own copy. Your sales stay on your phone or tablet, and there is no Open POS cloud copy unless you turn on the optional Cloud backup on iPhone or iPad. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android. Make a backup file in the app, or export to CSV now and then, and save it somewhere safe.
 
-If you need several registers in sync, the same team makes RebuzzPOS, a separate online POS. The Support screen in Open POS links to it. Open POS exchanges no data with it, and you never need it to use Open POS.
+One paid extra. On iPhone and iPad, Cloud backup is an optional subscription sold through the App Store. It is off until you turn it on and sign in with Apple, it is backup and restore only, and backup files you make on your device stay free. Your backup is sent over an encrypted connection and stored on our server under your account, in readable form, so Open POS and our hosting provider can technically access it. See the privacy policy and terms of use. Cloud backup is not offered on Android.
+        If you need several registers in sync, the same team makes RebuzzPOS, a separate online POS. The Support screen in Open POS links to it. Open POS exchanges no data with it, and you never need it to use Open POS.
 
 ### Privacy you can check
 
-The app's own code makes no network calls: no analytics, no ads, no crash reporting and no cloud services. The source code is public on GitHub. From the next release onwards, the Android build also has no internet permission, so the operating system itself blocks any connection. How to check it.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback or an optional usage summary, or turn on the optional Cloud backup on iPhone and iPad. A usage summary stays on your phone unless you send it; sending it shows us your WhatsApp number or email address. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the privacy policy says who can access it. The source code is public on GitHub. The F-Droid and GitHub APK builds have no internet permission. How to check it.
 
 ## More guides
 
 - POS for food trucks and farmers markets
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - Open POS home
 
 ## Questions about the price
 
 ### Is Open POS really free, with no subscription?
 
-Yes. There is no subscription, no trial, no premium tier, no ads and no in-app purchases. Open POS is open source under the MIT license, and it will stay free.
+Yes. Everything in the app is free: no subscription needed to sell, no trial, no premium tier and no ads. The only paid part is the optional Cloud backup on iPhone and iPad. Open POS is open source under the MIT license, and the app itself stays free.
 
 ### How do you make money, then?
 
-Not from Open POS. The same team makes RebuzzPOS, a separate online POS with 40+ additional features for businesses that need sync across devices. Open POS exchanges no data with it, and you never need it to use Open POS.
+The app is free. The only paid part is the optional Cloud backup on iPhone and iPad, sold through the App Store. The same team also makes RebuzzPOS, a separate online POS with 40+ additional features for businesses that need sync across devices. Open POS exchanges no data with it, and you never need it to use Open POS.
 
 ### Is there a limit on products or sales?
 
-There is no paid plan, so there is no free-plan cap. The practical limit is the storage on your own phone or tablet.
+The app has no paid plan, so there is no free-plan cap. The practical limit is the storage on your own phone or tablet.
 
 ### Can I export my data without paying?
 
@@ -330,11 +353,11 @@ Yes. Open POS is on Google Play for Android phones and tablets, and on the App S
 
 ### Do I need internet or an account?
 
-No. There is no login and no server. Install it, pick your country and currency, add products and start selling, with or without a signal.
+No internet is needed to sell, and no account is needed either. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional Cloud backup. Install it, pick your country and currency, add products and start selling, with or without a signal.
 
 ## Open the register in two minutes.
 
-A free cash register app for Android and iPhone. No subscription, no account, no internet needed.
+Free Offline POS for Android and iPhone. No subscription, account or internet needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -352,18 +375,18 @@ Free POS app for food trucks and market stands
 
 # Offline POS for food trucks, farmers markets and pop-ups
 
-No signal at the market? Open POS keeps ringing up cash sales, because the app itself never needs the internet. A free cash register app for Android and iPhone, with no account and no monthly fee.
+No signal at the market? Open POS keeps ringing up cash sales, because selling in the app never needs the internet. A Free Offline POS and cash register app for Android and iPhone, with no account needed and no monthly fee to sell.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## No signal? Keep ringing up cash sales.
 
-A field full of stands, a parking lot behind a brewery, a fairground with one bar of signal shared by a thousand phones. Cloud POS apps can stall right when the line is longest. Open POS has no server to reach and no login to time out, so the register works the same out at the market as it does at home.
+A field full of stands, a parking lot behind a brewery, a fairground with one bar of signal shared by a thousand phones. Cloud POS apps can stall right when the line is longest. Selling in Open POS has no server to reach and no login to time out, so the register works the same out at the market as it does at home.
 
 Your card reader needs its own connection. With no signal, Open POS still records cash sales; it cannot take or approve a card payment.
 
@@ -417,16 +440,16 @@ Your card reader needs its own connection. With no signal, Open POS still record
 
 - One device, one register. Each phone or tablet keeps its own sales. If you run two stands, each one has its own records.
 - Printing. Save or share a PDF receipt; you can print the PDF from another app. Receipts are full-page PDFs, not receipt-paper size. Direct printing to Bluetooth receipt printers is coming.
-- Keep a copy. The app never sends your data anywhere, and there is no Open POS cloud copy. Export to CSV after a busy weekend and save it somewhere safe.
+- Keep a copy. Your sales stay on your phone or tablet, and there is no Open POS cloud copy unless you turn on the optional Cloud backup on iPhone or iPad. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android, so make a backup file in the app. You can also export to CSV after a busy weekend and save it somewhere safe.
 
 ### Privacy you can check
 
-The app's own code makes no network calls: no analytics, no ads, no crash reporting and no cloud services. The source code is public on GitHub. From the next release onwards, the Android build also has no internet permission, so the operating system itself blocks any connection. How to check it.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback or an optional usage summary, or turn on the optional Cloud backup on iPhone and iPad. A usage summary stays on your phone unless you send it; sending it shows us your WhatsApp number or email address. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the privacy policy says who can access it. The source code is public on GitHub. The F-Droid and GitHub APK builds have no internet permission. How to check it.
 
 ## More guides
 
 - Cash register app with no subscription
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - Open POS home
 
 ## Questions from food trucks and market sellers
@@ -453,11 +476,11 @@ Open Reports. Reports for today, this week or this month: sales total, expenses,
 
 ### Is it really free? Do I need an account?
 
-It is free, with no subscription, no ads and no in-app purchases. There is no account, no email and no password. Install it on Android or iPhone and start selling.
+Selling is free, with no subscription needed and no ads. You do not need an account to sell. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional paid Cloud backup. Install it on Android or iPhone and start selling.
 
 ## Open the register in two minutes.
 
-A free, offline POS for food trucks, farmers markets and pop-ups. No signal, no account and no monthly fee needed.
+Free Offline POS for food trucks, farmers markets and pop-ups. No signal, no account and no monthly fee needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -466,37 +489,37 @@ Google Play and the Google Play logo are trademarks of Google LLC. Apple and the
 
 ---
 
-Page: Loyverse Alternative With No Account or Cloud | Open POS
+Page: Loyverse Alternative: Free Offline POS, No Account to Sell | Open POS
 URL: https://onepiece92.github.io/openPOS/loyverse-alternative/
 
 Open POS / Loyverse alternative
 
 Loyverse alternative for Android and iPhone
 
-# A Loyverse alternative that needs no account
+# A Loyverse alternative that needs no account to sell
 
-Open POS is a free, offline POS app with no sign-up, no cloud and no paid add-ons. It is open source, and the app never sends your sales anywhere.
+Open POS is a Free Offline POS app with no sign-up to sell and no paid add-ons. It is open source, and your sales stay on your phone unless you turn on the optional Cloud backup on iPhone and iPad.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Loyverse and Open POS, side by side
 
 Loyverse POS is a popular point of sale with a free core app. It is a cloud system: you sign up for an account, and your sales go to an online Back Office that you open in a web browser. In Loyverse's own words, you can "keep recording sales even when offline", and "offline sales sync to the Back Office when you're back online". It supports more than one store and a customer rewards program, and "optional paid add-ons are available". Employee management is one of them: Loyverse's pricing page lists it at $5 per employee per month.
 
-Open POS takes a different approach. There is no account and no server at all. Sales are stored on the device, and the app never sends them anywhere. The whole app is free and open source under the MIT license.
+Open POS takes a different approach. Open POS needs no account; its optional Cloud backup does. Sales are stored on the device. On iPhone and iPad only, you can turn on the optional paid Cloud backup, which keeps a copy on our server under your account, in readable form; it is a backup, not sync. The whole app is free and open source under the MIT license.
 
 Loyverse details are from loyverse.com, checked on 26 November 2026. Check their site for current details.
 
 | Open POS | Loyverse POS
 
-Account | None. Install and start. | Sign-up for a Loyverse account
+Account | None needed to sell. Optional on iPhone and iPad for Cloud backup. | Sign-up for a Loyverse account
 
-Where sales are stored | On your device. The app never sends them anywhere. | Synced to the cloud Back Office
+Where sales are stored | On your device. A copy goes to our server only if you turn on the optional Cloud backup (iPhone and iPad). | Synced to the cloud Back Office
 
 With no internet | Works the same, always | Records sales; syncs when back online
 
@@ -504,7 +527,7 @@ Several stores or devices | No. One device, one register. | Yes
 
 Staff logins | No | Paid add-on ($5 per employee per month)
 
-Paid options | None | Optional paid add-ons (employee management, unlimited sales history, advanced inventory)
+Paid options | None in the app. Optional paid Cloud backup on iPhone and iPad from version 1.3.0. | Optional paid add-ons (employee management, unlimited sales history, advanced inventory)
 
 Source code | Open source (MIT) | No public source code that we could find
 
@@ -512,7 +535,7 @@ Source code | Open source (MIT) | No public source code that we could find
 
 ### Open POS fits if
 
-you run one counter or one stall, you don't want an account or a cloud service, and you want an app that never sends your sales anywhere. It works the same with or without a signal.
+you run one counter or one stall, you don't want to sign up for an account or a cloud service to sell, and you want your sales to stay on your phone unless you choose otherwise. It works the same with or without a signal.
 
 ### Loyverse fits if
 
@@ -524,7 +547,7 @@ Install Open POS, pick your country and currency, and import your products from 
 
 ### Privacy you can check
 
-The app's own code makes no network calls: no analytics, no ads, no crash reporting and no cloud services. The source code is public on GitHub. From the next release onwards, the Android build also has no internet permission, so the operating system itself blocks any connection. How to check it.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback or an optional usage summary, or turn on the optional Cloud backup on iPhone and iPad. A usage summary stays on your phone unless you send it; sending it shows us your WhatsApp number or email address. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the privacy policy says who can access it. The source code is public on GitHub. The F-Droid and GitHub APK builds have no internet permission. How to check it.
 
 ## More guides
 
@@ -540,7 +563,7 @@ No. Loyverse is a trademark of its owner. Open POS is an independent, open-sourc
 
 ### Do I need an account to use Open POS?
 
-No. There is no sign-up, no email and no password. Install the app and start selling.
+No. You can use every part of Open POS without one. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional Cloud backup. Install the app and start selling.
 
 ### Can I move my products over from Loyverse?
 
@@ -556,7 +579,7 @@ Yes. It is on Google Play for Android and on the App Store for iPhone and iPad.
 
 ## Open the register in two minutes.
 
-A free, offline POS for Android and iPhone. No account, no cloud, no paid add-ons.
+Free Offline POS for Android and iPhone. No account needed to sell, no paid add-ons. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -574,18 +597,18 @@ Free POS app for craft fairs, pop-ups and market stalls
 
 # A free POS for craft fairs, flea markets, pop-up shops and market stalls
 
-Weak signal in the hall? Open POS keeps ringing up cash sales, because the app itself never needs the internet. A free cash register app for Android and iPhone, with no account and no monthly fee.
+Weak signal in the hall? Open POS keeps ringing up cash sales, because selling in the app never needs the internet. A Free Offline POS and cash register app for Android and iPhone, with no account needed and no monthly fee to sell.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## One bar of signal in the exhibit hall? Keep selling.
 
-Craft fairs fill church halls, school gyms and convention centers, and pop-ups land in empty storefronts and parking lots. Signal is weakest exactly when a few hundred shoppers walk in. Open POS has no server to reach and no login to time out, so the register at your booth works the same as it does at home.
+Craft fairs fill church halls, school gyms and convention centers, and pop-ups land in empty storefronts and parking lots. Signal is weakest exactly when a few hundred shoppers walk in. Selling in Open POS has no server to reach and no login to time out, so the register at your booth works the same as it does at home.
 
 Your card reader needs its own connection. With no signal, Open POS still records cash sales; it cannot take or approve a card payment.
 
@@ -639,19 +662,19 @@ Your card reader needs its own connection. With no signal, Open POS still record
 
 ## Good to know before the show
 
-- One device, one register. Each phone or tablet keeps its own sales. Nothing syncs between devices, and there are no staff logins. If you and a helper each ring up sales on your own phones, you have two separate sets of records.
+- One device, one register. Each phone or tablet keeps its own sales. Nothing syncs between devices, and there are no staff logins. Cloud backup is a backup, not sync: it does not run two devices at once. If you and a helper each ring up sales on your own phones, you have two separate sets of records.
 - Printing. Save or share a PDF receipt; you can print the PDF from another app. Receipts are full-page PDFs, not receipt-paper size. Direct printing to Bluetooth receipt printers is coming.
-- Keep a copy. The app never sends your data anywhere, and there is no Open POS cloud copy. Export to CSV after each show and save it somewhere safe.
+- Keep a copy. Your sales stay on your phone or tablet, and there is no Open POS cloud copy unless you turn on the optional Cloud backup on iPhone or iPad. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android, so make a backup file in the app. You can also export to CSV after each show and save it somewhere safe.
 
 ### Privacy you can check
 
-The app's own code makes no network calls: no analytics, no ads, no crash reporting and no cloud services. The source code is public on GitHub. From the next release onwards, the Android build also has no internet permission, so the operating system itself blocks any connection. How to check it.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback or an optional usage summary, or turn on the optional Cloud backup on iPhone and iPad. A usage summary stays on your phone unless you send it; sending it shows us your WhatsApp number or email address. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the privacy policy says who can access it. The source code is public on GitHub. The F-Droid and GitHub APK builds have no internet permission. How to check it.
 
 ## More guides
 
 - Cash register app with no subscription
 - POS for food trucks and farmers markets
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - Open POS home
 
 ## Questions from craft fair and pop-up sellers
@@ -682,11 +705,11 @@ Only as separate registers. Each phone or tablet keeps its own sales; nothing sy
 
 ### Is it really free? Do I need an account?
 
-It is free, with no subscription, no ads and no in-app purchases. There is no account, no email and no password. Install it on Android or iPhone and start selling.
+Selling is free, with no subscription needed and no ads. You do not need an account to sell. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional paid Cloud backup. Install it on Android or iPhone and start selling.
 
 ## Open the register in two minutes.
 
-A free, offline POS for craft fairs, pop-up shops and market stalls. No signal, no account and no monthly fee needed.
+Free Offline POS for craft fairs, pop-up shops and market stalls. No signal, no account and no monthly fee needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -694,35 +717,35 @@ Google Play and the Google Play logo are trademarks of Google LLC. Apple and the
 
 ---
 
-Page: Free Square Alternative That Works Offline, No Account | Open POS
+Page: Free Square Alternative That Works Offline, No Account Needed to Sell | Open POS
 URL: https://onepiece92.github.io/openPOS/square-alternative-free-offline/
 
 Open POS / Square alternative
 
 Free Square alternative for Android and iPhone
 
-# A free Square alternative that works offline, with no account
+# A free Square alternative that works offline, with no account needed to sell
 
-Open POS is a free, offline POS app with no sign-up, no subscription and no ads. It is open source. It is not a card processor, so it suits you best if you take mostly cash or use your own reader.
+Open POS is a Free Offline POS app with no sign-up to sell, no subscription needed and no ads. The only paid part is the optional Cloud backup on iPhone and iPad. It is open source. It is not a card processor, so it suits you best if you take mostly cash or use your own reader.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Square and Open POS, side by side
 
 Square is a POS with its own card processing and card readers. You sign up for a Square account. It also offers online store tools. For many shops that is exactly right.
 
-Open POS is a different kind of tool. There is no account and no server at all. Sales are stored on the device, and the app never sends them anywhere. The whole app is free and open source under the MIT license. It does not process cards.
+Open POS is a different kind of tool. Open POS needs no account to sell; its optional Cloud backup does. Sales are stored on the device. On iPhone and iPad only, you can turn on the optional paid Cloud backup, which keeps a copy on our server under your account, in readable form; it is a backup, not sync. The whole app is free and open source under the MIT license. It does not process cards.
 
 | Open POS | Square
 
-Account | None. Install and start. | Sign-up for a Square account
+Account | None needed to sell. Optional on iPhone and iPad for Cloud backup. | Sign-up for a Square account
 
-Cost | Free, for good. No subscription, no ads. | A free plan ($0/mo per location) and paid plans from $49/mo per location (Plus; Premium is $149/mo). Card processing fees apply.
+Cost | The app is free, with no subscription needed and no ads. The only paid part is the optional Cloud backup on iPhone and iPad. | US pricing: a free plan ($0/mo per location) and paid plans from $49/mo per location (Plus; Premium is $149/mo). Card processing fees apply.
 
 Card payments | Not processed. You record card sales taken on your own reader, which needs its own connection. | Square's own processing, with fees (2.6% + 15¢ per in-person payment on the free plan), and Square's own card readers
 
@@ -732,13 +755,13 @@ Online store | No | Square offers online store tools
 
 Source code | Open source (MIT) | Square's terms say Square owns all rights in its services and prohibit reverse engineering
 
-Square details checked November 26, 2026 on squareup.com.
+Square details are US pricing and US offline-payment rules, as checked November 26, 2026 on squareup.com/us. They can change; see squareup.com for current terms.
 
 ## Which one fits your shop
 
 ### Open POS fits if
 
-you run one counter or one stall, mostly take cash or already have a card reader, and want no account, no subscription and no ads. It works the same with or without a signal.
+you run one counter or one stall, mostly take cash or already have a card reader, and want no account needed to sell, no subscription and no ads. It works the same with or without a signal.
 
 ### Square fits if
 
@@ -754,17 +777,17 @@ A product grid with categories and favorites, cash sales with change, whole-orde
 
 ### Limits to know first
 
-One device is one register. There are no staff logins, and devices do not sync with each other. Card sales are recorded, not processed.
+One device is one register. There are no staff logins, and devices do not sync with each other. Cloud backup is a backup, not sync: it does not run two devices at once. Card sales are recorded, not processed.
 
 ### Privacy you can check
 
-The app's own code makes no network calls: no analytics, no ads, no crash reporting and no cloud services. The source code is public on GitHub. From the next release onwards, the Android build also has no internet permission, so the operating system itself blocks any connection. How to check it.
+No ads, no tracking and no crash reporting. Nothing is sent unless you choose to send feedback or an optional usage summary, or turn on the optional Cloud backup on iPhone and iPad. A usage summary stays on your phone unless you send it; sending it shows us your WhatsApp number or email address. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the privacy policy says who can access it. The source code is public on GitHub. The F-Droid and GitHub APK builds have no internet permission. How to check it.
 
 ## More guides
 
 - Cash register app with no subscription
 - POS for food trucks and farmers markets
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - POS for craft fairs and pop-up shops
 - Open POS home
 
@@ -780,7 +803,7 @@ No. Open POS does not process cards. You can record card sales taken on your own
 
 ### Do I need an account to use Open POS?
 
-No. There is no sign-up, no email and no password. Install the app and start selling.
+No. You can use every part of Open POS without one. On iPhone and iPad, an account (Sign in with Apple) is needed only if you turn on the optional Cloud backup. Install the app and start selling.
 
 ### Does Open POS work with no internet?
 
@@ -800,7 +823,7 @@ Yes. It is on Google Play for Android and on the App Store for iPhone and iPad.
 
 ## Open the register in two minutes.
 
-A free, offline POS for Android and iPhone. No account, no subscription, no ads.
+Free Offline POS for Android and iPhone. No account needed to sell, no subscription, no ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -823,12 +846,12 @@ Every market seller has had the moment. The line is six people deep, the reader 
 
 This guide covers the practical steps: a cash float, what offline card modes generally do, how to write card sales down, and how to reconcile at the end of the day.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Why card readers lose signal at events
 
@@ -876,7 +899,7 @@ Write down declines and cancelled attempts too. They explain gaps later.
 
 Your sales record should not depend on the same signal as your reader. A register that needs no internet keeps ringing up cash sales, calculating change and tracking the day's total even when the reader is down.
 
-One way to do this is an app that works fully offline. Open POS is a free app that works without internet. You pick items, enter the amount the customer hands over, and it shows the change. For card sales, you take the payment on your own reader and then record the sale as paid by card. Open POS does not process cards, and your reader needs its own connection. There is no account, subscription or ads, and it is MIT licensed. Devices do not sync with each other, so if two people sell on two phones, you will add the totals at the end.
+One way to do this is an app that works fully offline. Open POS is a free app that works without internet. You pick items, enter the amount the customer hands over, and it shows the change. For card sales, you take the payment on your own reader and then record the sale as paid by card. Open POS does not process cards, and your reader needs its own connection. No account is needed to sell, the app has no subscription and no ads, and it is MIT licensed. Cloud backup is an optional paid extra on iPhone and iPad. Devices do not sync with each other, so if two people sell on two phones, you will add the totals at the end.
 
 Whatever tool you choose, the principle is the same: the record of your sales should survive a dead signal.
 
@@ -935,7 +958,7 @@ A small sign saying "Cash only right now" saves awkward conversations and shorte
 
 ## Keep a record that works with no signal.
 
-A free, offline POS that keeps recording cash sales when your reader is down. No account and no monthly fee needed.
+Free Offline POS that keeps recording cash sales when your reader is down. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -955,12 +978,12 @@ Guide for small shops, stalls and cafes
 
 When you open a small shop, stall or cafe, someone will tell you to get "a proper POS system". Someone else will tell you a plain cash register is all you need. Both are right for some sellers and wrong for others. The useful question is not which is better. It is what you need to know at the end of each day.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## What a cash register does
 
@@ -1029,7 +1052,7 @@ You can use a card reader with either option. The reader is its own purchase and
 
 ## A middle path: a free offline app
 
-If you want item-level records without a subscription or connection, a free offline app sits between the two. Open POS is one example. It works without internet, with no account, subscription or ads, and it is MIT licensed. In it you can:
+If you want item-level records without a subscription or connection, a free offline app sits between the two. Open POS is one example. It works without internet, needs no account or subscription to sell, has no ads, and is MIT licensed. The only paid part is the optional Cloud backup on iPhone and iPad. In it you can:
 
 - take cash payments with change calculated from the amount handed over,
 - record card sales taken on your own reader (the reader needs its own connection, and Open POS does not process cards),
@@ -1071,7 +1094,7 @@ For more on running without a monthly fee, see our guide on a cash register app 
 
 - Cash register app with no subscription
 - End-of-day close checklist for market vendors
-- Loyverse alternative with no account
+- Loyverse alternative, free and offline
 - Free Square alternative, offline
 - Open POS home
 
@@ -1091,7 +1114,7 @@ Yes. Take the card payment on the reader, then record the sale in the app. Each 
 
 ### Are free POS apps really free?
 
-It depends on the app. Some charge for card processing, exports or extra features. Read what is included. Open POS is free, with no subscription, account or ads.
+It depends on the app. Some charge for card processing, exports or extra features. Read what is included. The Open POS app is free, with no subscription needed, no account needed to sell and no ads. The only paid part is the optional Cloud backup on iPhone and iPad.
 
 ### Can I switch later?
 
@@ -1099,7 +1122,7 @@ Yes. Keep your records exportable. A CSV export lets you move your sales history
 
 ## Try it for a trial week.
 
-A free, offline POS to ring up the same sales as your register. No account and no monthly fee needed.
+Free Offline POS to ring up the same sales as your register. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -1121,12 +1144,12 @@ The market is over, your feet hurt and the truck needs loading. It is tempting t
 
 Here is a simple routine that works for farmers markets, craft fairs, flea markets and pop-ups.
 
-Free, for good.
-No ads, no in-app purchases.
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
 
-The current store versions date from May 2026. The features on this page describe the upcoming release, which also fixes known issues.
+This page describes Open POS version 1.3.0, which is not in the App Store or Google Play yet. Cloud backup and the other new features arrive with it.
 
 ## Before you start: set up the close
 
@@ -1198,7 +1221,7 @@ A record you cannot get out is risky. Before you pack up:
 - Save the card reader's day report, either as a screenshot or a download from the provider.
 - Put copies somewhere other than the device you sold on. Save a copy somewhere safe, such as a USB drive or your computer.
 
-Open POS works without internet, and so does its export, so you can do it at the stall or once you are home. The app does not send anything on its own. Because devices do not sync with each other, if two phones took sales, export from both and combine them.
+Open POS works without internet, and so does its export, so you can do it at the stall or once you are home. The app does not send anything on its own unless you turn on the optional Cloud backup (iPhone and iPad). Because devices do not sync with each other, if two phones took sales, export from both and combine them.
 
 ## Step 5: Secure the money
 
@@ -1265,7 +1288,846 @@ Devices do not sync. Export from each phone at close and combine the totals in a
 
 ## End the day with a sales report.
 
-A free, offline POS with reports for today, expenses and CSV export. No account and no monthly fee needed.
+Free Offline POS with reports for today, expenses and CSV export. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: Open POS Help: How-To Guides for Sellers
+URL: https://onepiece92.github.io/openPOS/help/
+
+Open POS / Help
+
+Help for Open POS
+
+# Open POS Help
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+Short, step-by-step guides for the everyday jobs in Open POS. Each one uses the button names you see on screen. Everything except the optional Cloud backup works with no internet.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Help articles
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Ring Up a Cash Sale and Give Change | Open POS
+URL: https://onepiece92.github.io/openPOS/help/cash-sale-and-change/
+
+Open POS / Help / Ring up a cash sale and give change
+
+Help for Open POS
+
+# How to ring up a cash sale and give change in Open POS
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+Open POS works out the change for you. You add items, enter the amount the customer hands over, and the app shows what to give back.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Steps
+
+1. Open the sales screen. From anywhere else, open the side menu and tap POS at the top.
+2. Tap each product to add it to the cart. Use the Search products... box or the category chips to find items. Tap a product again to add one more.
+3. Tap the orange cart button in the bottom bar (the cart icon with the item count). This opens the Cart screen.
+4. Check the lines. To take money off the whole order, tap + Add Discount under Subtotal. This row shows only while the Discounts feature is on. The Order Discount sheet opens; choose Flat amount or Percentage (%), type the value, then tap Apply.
+5. Tap Checkout (it shows the total).
+6. On the Payment screen, make sure Cash is selected under Payment method.
+7. In Amount received from customer, type the amount the customer handed over. The field starts filled with the exact total, so if the customer hands over more, type over it.
+8. The Change box under the field shows what to give back. It reads 0.00 when the screen opens, because the field starts at the exact total, and it follows what you type.
+9. Tap Confirm & Charge. The Receipt screen opens and the cart is cleared. The receipt shows "Payment Mode: Cash", "Cash Tendered" and "Change".
+
+## Good to know
+
+- You cannot confirm a cash sale if the amount received is less than the total. The app shows "Tendered amount is less than the total" (with a tip, "Tendered amount is less than the total with tip").
+- If the Tips feature is on, a Tip block sits above Payment method, and the cash field follows the total with tip.
+- Money fields accept up to two decimal places. If you type a third, that digit does not appear.
+- Discounts apply to the whole order, not to single items. A discount larger than the subtotal is cut down to the subtotal.
+- Open POS does not round the total to a whole coin or note. Sales tax is worked out once per tax rate on the order's taxable amount, to two decimal places, using the rounding mode set on the tax rate.
+- Right after a sale, the Receipt screen has a share icon at the top right. Its menu has three rows: Send by SMS, Send by Email and Copy text. The first two ask for a phone number or an email address, then open your phone's own messages or email app with the receipt as text. Copy text copies the receipt.
+- For a PDF, open the sale in Orders (you can search by bill no., customer or amount) and tap it. The sale's screen is titled Order followed by its bill number. Tap the three-dot menu at the top right and choose Download PDF. Your phone's share sheet then lets you save or send it; the app does not save the file anywhere itself. Print is in the same menu. The Receipt screen itself has no PDF or print option.
+- Press and hold a product that has a second unit (such as a box or a dozen) to choose which unit to add.
+- A product that shows Out of stock cannot be added. A product with tracked stock cannot go above what is in stock, and the app says "Only N in stock for" followed by the product name. These limits apply only while the Stock tracking feature is on; with it off, stock never stops a sale.
+
+## Questions about this task
+
+### Can I fix a cash sale after I confirm it?
+
+Open Orders from the sales screen's three-dot menu (or under SALES in the side menu) and tap the sale. At the bottom, Void sits next to Refund; both show only for a completed order. Tap Void. A box asks Void transaction? and has a Reason (optional) field; tap Void to confirm. The sale stays in the list, marked Voided. It is left out of your Reports totals, and any stock the sale took is put back.
+
+### Does the customer have to pay the exact amount?
+
+No. Type what they gave you. The Change box shows the difference; for the exact amount it reads 0.00.
+
+## More help
+
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Record a Card Sale Taken on Your Own Reader | Open POS
+URL: https://onepiece92.github.io/openPOS/help/card-sale-own-reader/
+
+Open POS / Help / Record a card sale from your own reader
+
+Help for Open POS
+
+# How to record a card sale taken on your own card reader
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+Open POS does not take or approve card payments. If you use a separate card reader or terminal, take the payment on that device first, then record the sale in Open POS so your sales totals stay complete.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Before you start
+
+Your card reader needs its own connection (mobile data, Wi-Fi or its own SIM). Open POS works without internet and cannot help it connect.
+
+## Steps
+
+1. On the sales screen (POS in the side menu), tap products to build the sale.
+2. Tap the orange cart button in the bottom bar, check the Cart screen, and tap Checkout.
+3. Take the card payment on your own reader for the same total shown in Open POS.
+4. Wait until the reader says the payment was approved.
+5. On the Payment screen, tap Card under Payment method.
+6. Tap Confirm & Charge. Open POS records the sale as a card payment and opens the receipt, which shows "Payment Mode: Card".
+
+## Good to know
+
+- If the Tips feature is on, a Tip block sits above Payment method. Choose No tip if there is none.
+- Tapping Card only labels the sale. No money moves through Open POS.
+- Record the sale only after the reader approves it. If the card is declined, go back and take cash instead, or clear the cart.
+- Open POS does not know the reader's fees, card numbers or approval codes.
+- Your card totals in Open POS are your own record. Match them to your card provider's statement.
+- If you have no signal and your reader cannot connect, take cash instead. Open POS works fully offline for cash.
+
+## Questions about this task
+
+### Can Open POS take cards?
+
+No. It records a card payment you took on your own reader.
+
+### How do I see how much I took by card?
+
+Open the side menu, tap SALES, then Orders. Each order shows how it was paid (Cash or Card). While the Dashboard extras feature is on, the Reports screen also lists Cash and Card under SUMMARY, each with its number of orders and total for the period you pick.
+
+## More help
+
+- Ring up a cash sale and give change
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Hold a Ticket and Come Back to It | Open POS
+URL: https://onepiece92.github.io/openPOS/help/hold-a-ticket/
+
+Open POS / Help / Hold a ticket and come back to it
+
+Help for Open POS
+
+# How to hold a ticket and come back to it
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+Holding a ticket saves the current cart so you can serve someone else, then pick the first order up again.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Steps to hold a ticket
+
+1. On the sales screen (POS in the side menu), add the items for the first customer.
+2. Optional: tap the person icon in the bottom bar (Assign customer) and pick a customer from the Customers list, so the ticket is listed under their name. You can also tap the table icon (Assign table) and pick a table; the table name then shows on the ticket's line in the held list. Each icon shows only while its feature, Customers or Tables, is on.
+3. Tap Save at the left of the bottom bar (it appears once the cart has items; on a narrow screen it is an icon with no text). The cart is cleared and a message says "Saved as" followed by the ticket's name.
+
+## Steps to come back to it
+
+1. On the sales screen, find the bar above the bottom bar that says "1 held ticket" (or "2 held tickets" and so on) with "Tap to resume →" at the right. Tap it.
+2. The Held Tickets sheet opens on the Active tab (it shows a count, such as "Active (2)"). Each line shows the ticket name, and under it the item count, total and date and time.
+3. Tap the ticket you want.
+4. If you already have items in the cart, a box asks Save current cart?. Choose Save & Resume to hold the current cart too, Discard to throw it away, or Cancel.
+5. The ticket opens on the Cart screen. Change it if needed, then tap Checkout to finish the sale.
+
+When you open a ticket, its items go into the cart and the ticket stays in the held list until you take payment for it or delete it. Going back to the sales screen changes nothing. If you tap Save again, that ticket is updated instead of a new one being added. If you clear the cart while the ticket is open, a box asks Clear cart?: choose Delete followed by the ticket's name to remove the ticket, or Close, keep ticket to keep it as it was last saved.
+
+## Name a ticket
+
+A ticket gets a name by itself: the customer's name, or Ticket and its number. You can give it your own name (up to 30 characters) in three ways.
+
+- Right after holding: tap Name on the "Saved as" message. It stays for about 5 seconds. The Name ticket box opens; type a name and tap Save.
+- Before holding: press and hold Save. The Hold ticket box opens; type a name and tap Hold.
+- Later: in the Held Tickets sheet, tap the pencil icon on the ticket (Rename ticket), type a name and tap Save.
+
+Leave the field empty to keep the automatic name. A ticket cannot be renamed while it is being paid.
+
+## Good to know
+
+- Held tickets need the Held tickets feature. It is on unless you switched it off in side menu > SHOP > Features.
+- The held-tickets bar only shows when you have at least one held ticket.
+- A ticket is named after its customer. A ticket with no customer is named Ticket and its number, unless you name it yourself.
+- Tap the archive icon on a ticket to move it to the Archived tab. Archive all tickets (at the bottom of the Active list) moves them all. On the Archived tab, tap the Restore icon to bring a ticket back.
+- The bin icon on an archived ticket deletes it permanently. The app asks "Delete this ticket?" first. Delete all archived also asks you to confirm.
+- Held tickets are saved on your device and are kept when you close the app.
+
+## Questions about this task
+
+### What if a product on a held ticket was deleted?
+
+The ticket still opens, without the items that no longer exist, and a message tells you. If none of its items are left, the app says "None of the items on this ticket exist any more." and offers Delete ticket; the ticket is kept unless you tap it.
+
+### I resumed a ticket but changed my mind. Is it lost?
+
+No. The ticket stays in the held list until you take payment for it or delete it, so you can open it again. If you changed it and tapped Save, the ticket holds your changes; changes you did not save are not in the list.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Add Products to Open POS, by Hand or CSV Import | Open POS
+URL: https://onepiece92.github.io/openPOS/help/add-products/
+
+Open POS / Help / Add products by hand or CSV
+
+Help for Open POS
+
+# How to add products to Open POS (by hand or CSV import)
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+You can add products one at a time, or load many at once from a CSV file.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Add one product by hand
+
+1. Open the side menu, tap CATALOGUE, then tap Products. (You can also use the three-dot menu on the sales screen and choose Products.)
+2. Tap the Add product button at the bottom right. The New Product screen opens.
+3. Fill in Product name and Selling price. Both are required. SKU / Barcode is optional, and the app creates one if you leave it blank. Purchase price (what the item costs you) is optional, and shows only while the Cost and profit feature is on.
+4. Pick a Category, or leave No category.
+5. Set Apply tax on or off. Turn it off for items that are not taxed. With it on, and tax rates set up in your shop, you can pick this product's own rates under Tax rates for this product; with none picked, the default taxes of each sale apply. These fields show only while the Taxes feature is on.
+6. Under UNITS, Main unit shows "pcs" as a grey suggestion. Leave the field empty and the product is saved with "pcs", or type your own unit if you sell by the kilo, litre or another unit.
+7. Tap Add product at the bottom.
+
+The product now appears on the sales screen. To change it later, open it from Products to see Edit Product and Save Changes.
+
+To also sell in bulk, fill in Secondary unit (for example box) and Conversion (how many main units it holds) under UNITS. These two fields show only while the Units feature is on.
+
+Tax rates are made at side menu > MONEY > Tax. Features are switched on and off at side menu > SHOP > Features.
+
+## Import many products from CSV
+
+1. Open the side menu, tap SHOP, then Settings, scroll to DATA MANAGEMENT and tap Backup & Restore.
+2. Under PRODUCTS, tap Import Products. A box titled Import Products? explains that each row is matched to a product by SKU (or by exact name when the row has no SKU), that matching products are updated and that other rows are added. Tap Proceed, or Cancel to stop.
+3. Your phone's file chooser opens, showing only .csv files. Choose your file; nothing changes until you do. When it finishes, the app shows a line such as "Products: 3 added, 5 updated, 1 skipped". If some rows were rejected, for example for a price below 0, up to five of them are named after "Not imported:" and the rest are counted.
+
+Columns. The first row must be headers. Required: SKU, Name, Price. Optional: Category, Stock, Is Taxable, Tax Rates, Is Hidden, Is Composite. In the three "Is" columns, 1, true or yes means yes and anything else means no. Stock must be a whole number. Tax Rates holds the names of your tax rates, separated by a semicolon. Header case does not matter. The three required columns must be in the file, but a SKU cell can be blank. A blank cell leaves an existing product's value as it is. If a required column is missing, the app shows "Import failed, nothing was changed" and says which. A file made by Export Products has these nine columns in this order: SKU, Name, Price, Category, Stock, Is Taxable, Tax Rates, Is Hidden, Is Composite.
+
+Easy way: tap Export Products first, edit that file in a spreadsheet, and import it back.
+
+## Good to know
+
+- Each row is matched to an existing product by SKU, or by exact name when the row has no SKU. A match is updated in place (a product you deleted comes back). A row with no match is added. Importing the same file again creates no duplicates.
+- A new product with no SKU gets one made for it. If a row has no SKU and several products have its name, the import stops and asks for the SKU.
+- A row with no name that matches no product is counted as skipped.
+- If a cell cannot be read, such as a price that is not a number or a stock figure that is not a whole number, the import stops and nothing is changed. The message names the row. A price below 0 or above 9,999,999.99 rejects only that row; the rest of the file is still imported.
+- A missing category is created for you. In the file, "Uncategorized" means no category.
+- A Stock column, as in a file made by Export Products, sets the stock count of the matching product. A file without it, or a blank cell, leaves stock as it is.
+- The CSV rows show only while the CSV import and export feature is on. It is on unless you switched it off in Features.
+
+## Questions about this task
+
+### Will my SKUs keep their leading zeros?
+
+Yes. Open POS reads every cell as text, so a SKU such as 00123 stays 00123. If your spreadsheet has already dropped the zeros, format the SKU column as text and save the file again.
+
+### Can I import prices with a currency symbol?
+
+Use plain numbers (for example 4.50), with no symbol. If a price cannot be read as a number, the import stops, nothing is changed and the message names the row, such as Row 3. A blank price on a new product is saved as 0. Prices are rounded to two decimal places.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to See Today's, This Week's or This Month's Sales | Open POS
+URL: https://onepiece92.github.io/openPOS/help/see-sales-today-week-month/
+
+Open POS / Help / See sales for today, week or month
+
+Help for Open POS
+
+# How to see today's, this week's or this month's sales
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+The Reports screen shows your sales totals for a period you choose.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Steps
+
+1. Open the side menu, tap MONEY, then tap Reports.
+2. Tap one of the four buttons at the top: Today, Week, Month or Year. Today is selected when the screen opens.
+3. Read the tiles at the top:
+   - Revenue (incl. Tax) is the money that came in for the period, with sales tax included. The word in brackets is the name of your tax, such as VAT or Sales Tax.
+   - Tax Collected is the tax inside that revenue. It uses your tax's name too, for example VAT Collected.
+   - Expenses shows what you recorded under Expenses. This tile shows only while the Expenses feature is on.
+   - Orders is the number of sales.
+4. Below the tiles, once there are sales, a chart shows them over the period. Its heading changes with the period: HOURLY SALES for a single day such as Today, and DAILY SALES, WEEKLY SALES or MONTHLY SALES for longer periods. The chart shows only while the Dashboard extras feature is on.
+5. Under SUMMARY, Avg. Order Value is the average sale size. While Dashboard extras is on, Cash and Card follow it, each with its number of orders and its total after refunds.
+6. Scroll down for TOP PRODUCTS, with the units sold and the sales for each. This list also needs Dashboard extras.
+
+## For a custom date range
+
+1. Tap the calendar icon at the top right (Custom date range). There is no Custom button; the icon is the only way in.
+2. Pick a start and end date, and confirm.
+3. The totals update, the icon turns orange and a line shows the range, such as "1 Dec – 6 Dec". Tap Today, Week, Month or Year, or the small x on the date line, to go back.
+
+If nothing was sold, the screen says "No sales for" followed by the period name, such as "No sales for today". In a shop that has never sold, it also offers a Start a sale button.
+
+## Good to know
+
+- Week starts on Monday, Month on the 1st and Year on 1 January. Each runs up to now, so a sale you just made is included straight away.
+- Revenue is the total of your sales, which includes any sales tax charged. With the Cost and profit feature on, the screen also has tiles for Cost of Goods and Net Profit, which this page does not cover.
+- The sales chart, the payment mix and TOP PRODUCTS show only while the Dashboard extras feature is on. It is on unless you switched it off in side menu > SHOP > Features.
+- Reports only count sales recorded in Open POS on this device.
+- Voided orders and fully refunded orders are not counted anywhere in Reports. Revenue, tax collected, Orders, Avg. Order Value, Cash, Card, the chart and TOP PRODUCTS all leave them out. They still show in Orders.
+- A partly refunded sale still counts as one order, and its figures shrink by the share refunded. The refund lowers the day and payment method of the original sale, not the day you made the refund.
+- To see individual sales, open the side menu, tap SALES, then Orders.
+
+## Questions about this task
+
+### Why does today show nothing?
+
+Today counts sales made today on this device's clock. Check the date and time on your phone. Voided and fully refunded sales are not counted.
+
+### Can I get these numbers in a spreadsheet?
+
+Yes. See "How to export your sales to CSV".
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Export Your Sales to CSV and Where to Find the File | Open POS
+URL: https://onepiece92.github.io/openPOS/help/export-sales-csv/
+
+Open POS / Help / Export your sales to CSV
+
+Help for Open POS
+
+# How to export your sales to CSV and where to find it
+
+Written for Open POS 1.3.0, which is not in the stores yet.
+
+A CSV file opens in Excel, Google Sheets, Numbers and most accounting tools.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Steps
+
+1. Open the side menu, tap SHOP, then tap Settings.
+2. Scroll to DATA MANAGEMENT and tap Backup & Restore. (The row says "Back up everything, restore, or export and import CSV files".)
+3. Scroll down to SALES & HISTORY.
+4. Choose one:
+   - Export Sales Report ("Concise summary for accounting") gives one row per item sold.
+   - Export Order History ("Full database of orders and items") gives the full list of orders and items.
+5. Your phone opens its share sheet. Pick where to send the file: Files, Drive, email, a messaging app, or Save to Files.
+6. The app shows "Sales Report exported successfully", even if you close the share sheet without saving. If something goes wrong it shows "Export failed:" and the reason.
+
+## What is in the sales report
+
+Columns, in this order: Date, Order ID, Item, Qty, Unit Price, Line Total, Payment, Customer, Status, Bill No. The file is named sales_report.csv. There is one row per item sold, newest first.
+
+- Date is the date only, as year-month-day (for example 2026-12-06), on your phone's clock. There is no time of day.
+- Order ID is the app's internal number for the order. It is not the bill number printed on the receipt; that is in the last column, Bill No.
+- Payment is a lowercase word, such as cash or card. Prices are plain numbers with no currency symbol.
+- Customer reads "Walk-in" when the sale had no customer. This word appears only in the file, not on any screen.
+- Status is the order's status, such as completed, voided or refunded.
+
+Filter before you add up. The file includes every order, also voided, refunded and held ones, each marked in Status. If you add up Line Total for all rows, the sum is higher than your real sales. Filter out the voided, refunded and held rows first.
+
+## Where is the file?
+
+Open POS does not pick a folder. It creates the file and hands it to your phone's share sheet. Where it ends up depends on the option you choose there. If you close the sheet without choosing, nothing is saved.
+
+## Good to know
+
+- The export rows show only while the CSV import and export feature is on. It is on unless you switched it off in side menu > SHOP > Features.
+- The Export Order History file is different: its "Created At" column has the date and the time.
+- There is no filter by date. The file covers all sales in the app.
+- The file contains customer names if you assigned customers. Share it carefully.
+
+## Questions about this task
+
+### Can I export only this month?
+
+Not from this screen. Export everything, then filter by the Date column in your spreadsheet. Filter the Status column too, so voided, refunded and held orders are not added in.
+
+### The share sheet closed and I cannot find the file. What now?
+
+Run the export again and pick a place to save it, such as Files or your email.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Turn On Cloud Backup, Back Up and Restore | Open POS
+URL: https://onepiece92.github.io/openPOS/help/cloud-backup/
+
+Open POS / Help / Turn on Cloud backup, back up and restore
+
+Help for Open POS
+
+# How to turn on Cloud backup, back up and restore
+
+Written for Open POS 1.3.0, which is not in the stores yet. Cloud backup is on iPhone and iPad only.
+
+Cloud backup keeps a copy of your shop's data on our server, so you can restore it by signing in with Apple. It is optional, paid, and on iPhone and iPad only.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Before you start
+
+- Cloud backup is optional and paid. It is in Open POS on iPhone and iPad only. It is not offered on Android.
+- It needs an internet connection, Sign in with Apple, and a subscription bought through the App Store. Selling, and everything else in Open POS, still works with no internet.
+- The backup is a copy of your shop's data. It is sent over an encrypted connection and stored on our server under your account. It is stored in readable form. The app does not encrypt it. Open POS, as the operator, and our hosting provider can technically access it. The privacy policy says what is stored, who can access it and how to delete it.
+- Nothing is sent until you turn Cloud backup on and sign in.
+
+## Turn it on
+
+1. Open the side menu (the ☰ button at the top left of the sales screen) and tap Cloud backup at the bottom. The line under it says "Off".
+2. The Turn on Cloud backup screen explains the feature. Tap See price to see the monthly and yearly prices from the App Store.
+3. Tap Turn on.
+4. Tap Sign in with Apple and follow Apple's sign-in. There is no password to set in Open POS and nothing to write down.
+5. Choose a plan. The two buttons show the App Store's price followed by "/ month" or "/ year". Apple takes the payment.
+6. The screen now shows Back up now. Under it are the lines "Automatic backup: about daily" and "Last cloud backup: none yet".
+
+You can also switch it on at side menu > SHOP > Features > Cloud backup. That switch shows no message. Open Cloud backup in the side menu afterwards to sign in.
+
+## Make a backup
+
+1. Open the side menu and tap Cloud backup.
+2. Tap Back up now. The screen shows "Making the backup", then "Uploading".
+3. When it finishes, the backup is in the list on the same screen, with its date, time and size.
+
+With Cloud backup on and a subscription active, the app also makes a backup by itself about once a day. There is no switch for this. An automatic backup has "automatic" after its size in the list.
+
+A cloud icon also appears at the top of the sales screen. Tap it to back up now.
+
+## Restore a backup
+
+Restoring replaces everything in Open POS on this device with the backup. If you might need today's sales, make a fresh backup first.
+
+1. Open the side menu and tap Cloud backup. If you are asked to sign in, tap Sign in with Apple and use the Apple Account the backups were made with.
+2. Find the backup in the list and tap Restore.
+3. A box asks "Restore this cloud backup?" and says "It replaces everything in Open POS on this device." Tap Restore.
+4. The app shows "Downloading", then "Checking".
+5. A second box, "Restore this backup?", shows the date written inside the backup and its size. Read it, then tap Restore & restart.
+6. The app shows "Restoring backup…", restarts, and shows "Backup restored".
+
+If the date inside the backup is not the date shown in the list, the second box is titled "Not the date in the list". Check it is the backup you want before you go on.
+
+If a restore fails, the app says "That backup couldn't be restored. Your data was not changed."
+
+## After a subscription ends
+
+New backups stop at once. What the Cloud backup screen shows next depends on how long ago the subscription ended.
+
+- For 45 days you can still restore. A red line says "Your subscription has ended. You can still restore your cloud backups until" a date and time, "but not add new ones. After that they may be deleted." If the app has no date yet, for example while Apple is retrying a payment, it says "for a while" in place of the date. Back up now is greyed out. Each backup still has Restore and Delete.
+- To subscribe again, use the two plan buttons under the red line, or Restore purchases if you have already paid.
+- After the 45 days the app says "Restore access has ended. These cloud backups may now be deleted. Subscribe again while they still exist to restore them." Backups still stored are listed with Delete only.
+- If none are left, the app says "There are no cloud backups in this account."
+
+We do not delete the backups of an ended subscription on a set date. They can stay on our server after the 45 days until we remove them. You can delete any backup, or your account, yourself at any time: see how to delete a backup or your account. The Terms of Use have the full rule.
+
+## Good to know
+
+- To switch Cloud backup off, go to side menu > SHOP > Features and turn off Cloud backup. If you are signed in, a box asks "Turn off Cloud backup?" and says "This stops new backups only." Tap Turn off, or Cancel to leave it on. Turning it off does not sign you out, does not delete any cloud backup and does not cancel the subscription. To delete backups or to cancel, open Cloud backup before you turn it off: each backup has Delete, and Manage subscription opens the App Store. See how to delete a backup or your account and how to cancel.
+- While the switch is off, the Cloud backup screen says "The most recent backups already stored are kept while your subscription is active. After a subscription ends you can restore them for 45 days; after that they may be deleted."
+- To sign out, tap the three-dot Account menu next to "Signed in as" and choose Sign out. There is no confirm box. Your cloud backups are not deleted and the subscription is not changed.
+- If a backup is over 250 MB with receipt photos, the app says so and offers Back up without receipt photos.
+- If the app says "Your cloud space is full", delete old backups from the list.
+- The sample shop is never backed up. The app says "This is a sample shop. Cloud backup starts when you start your real shop."
+- With no connection the app says "Couldn't reach Cloud backup. Check the connection and try again." Selling is not affected.
+- Cloud backup is a backup. It does not sync data between devices.
+- Backup files on your own device are separate and free on every platform: side menu > SHOP > Settings > DATA MANAGEMENT > Backup & Restore > Back up everything.
+
+## Questions about this task
+
+### Is my cloud backup encrypted?
+
+It is sent over an encrypted connection. On our server it is stored in readable form under your account. The app does not encrypt it. The privacy policy has the details.
+
+### Do I need Cloud backup to use Open POS?
+
+No. Open POS sells, reports and makes backup files on your device with no account and no internet. Cloud backup is an optional paid extra.
+
+### Is Cloud backup available on Android?
+
+No. It is offered only on iPhone and iPad. On Android you can make free backup files on your device.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Delete a cloud backup or your account
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: How to Delete a Cloud Backup or Your Cloud Backup Account | Open POS
+URL: https://onepiece92.github.io/openPOS/help/delete-cloud-backup-account/
+
+Open POS / Help / Delete a cloud backup or your account
+
+Help for Open POS
+
+# How to delete a cloud backup or your Cloud backup account
+
+Written for Open POS 1.3.0, which is not in the stores yet. Cloud backup is on iPhone and iPad only.
+
+You can delete one cloud backup, or delete your Cloud backup account together with every cloud backup in it. Both are done in the app.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## Delete one cloud backup
+
+1. Open the side menu (the ☰ button at the top left of the sales screen) and tap Cloud backup at the bottom.
+2. In the list of backups, tap the bin icon on the backup you want to remove.
+3. A box asks "Delete this cloud backup?" and says "It is deleted for good. Backups on this device are not affected." Tap Delete.
+
+If it does not work, the app says "Couldn't delete that backup. Try again."
+
+## Delete your Cloud backup account
+
+1. Open the side menu and tap Cloud backup.
+2. Tap the three-dot Account menu at the end of the "Signed in as" line, and choose Delete account.
+3. A box asks "Delete your cloud account?" and says "This deletes your account and every cloud backup, for good. Backups on this device are not affected." Tap Delete account.
+4. Confirm with Sign in with Apple, using the Apple Account you signed in with.
+5. The screen goes back to the sign-in step and says "Your cloud account and cloud backups are deleted."
+6. Cancel the subscription yourself. Deleting the account does not stop it. See how to cancel.
+
+While Cloud backup is on, the same Account menu is also on the Cloud backup card at side menu > SHOP > Settings > DATA MANAGEMENT > Backup & Restore.
+
+## If the account is not deleted
+
+- "Account not deleted." You closed Apple's sign-in before confirming. Nothing was sent. Start again.
+- "Use the Apple Account you signed in with to delete this account." You confirmed with a different Apple Account.
+- "Sign out and sign in again, then delete your account." Do that from the Account menu, then repeat the steps.
+- "For safety, sign in with Apple again, then delete." Confirm with Sign in with Apple once more.
+
+## Good to know
+
+- Both deletions are for good. A deleted cloud backup or account cannot be brought back.
+- Your shop's data in Open POS on this device, and backup files on this device, are not affected.
+- Switching Cloud backup off in Features deletes nothing. It does not sign you out, does not delete any cloud backup and does not cancel the subscription.
+- Signing out deletes nothing. A factory reset of Open POS signs you out on this device; it does not delete your cloud backups. To delete them, use Delete account in Cloud backup before the reset.
+- You can still delete after a subscription has ended. Any backup still stored is listed with Delete, also after restore access has ended, and Delete account works at any time.
+- Deletion is done in the app. There is no web page for it.
+- The privacy policy says which records we keep after an account is deleted, and for how long.
+
+## Questions about this task
+
+### Does deleting my account cancel my subscription?
+
+No. Apple bills the subscription, and it keeps running until you cancel it in your device's Settings › your name › Subscriptions.
+
+### Does deleting a cloud backup delete anything on my device?
+
+No. Your shop's data in Open POS and any backup files on the device stay as they are.
+
+### Can I get a deleted cloud backup back?
+
+No. The app deletes it for good.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Cloud backup cost and how to cancel
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+---
+
+Page: What Cloud Backup Costs and How to Cancel | Open POS
+URL: https://onepiece92.github.io/openPOS/help/cloud-backup-cost-and-cancel/
+
+Open POS / Help / Cloud backup cost and how to cancel
+
+Help for Open POS
+
+# What Cloud backup costs and how to cancel
+
+Written for Open POS 1.3.0, which is not in the stores yet. Cloud backup is on iPhone and iPad only.
+
+Cloud backup is the only paid part of Open POS. It is optional, on iPhone and iPad only, and billed by Apple.
+
+Free Offline POS.
+No ads. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
+
+Google Play and the Google Play logo are trademarks of Google LLC. Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.
+
+## What it costs
+
+- Open POS is free. Selling, stock, reports and backup files on your device cost nothing.
+- Cloud backup is the only paid item. It is a subscription you can pay by the month or by the year.
+- It is sold only through the App Store, on iPhone and iPad. The App Store sets the price in your currency and the app shows it before you pay.
+- When a subscription ends, new backups stop at once. You can still restore the backups you already have for 45 days. After that, restore is no longer available and we may delete your cloud backups; they can stay on our server until we remove them. You can delete any backup, or your account and its backups, in the app at any time.
+- The Terms of Use cover the subscription, refunds and what happens to backups when a subscription ends.
+
+## See the price before you pay
+
+1. Open the side menu (the ☰ button at the top left of the sales screen) and tap Cloud backup at the bottom.
+2. On the Turn on Cloud backup screen, tap See price.
+3. Two lines appear with the App Store's prices: one ending "/ month" and one ending "/ year".
+
+If the App Store has no price to show, the app says "Subscriptions are not available right now."
+
+## Subscribe
+
+1. On the same screen, tap Turn on, then Sign in with Apple.
+2. Tap the monthly or the yearly button. The plans have no other name on screen; each button is the price followed by "/ month" or "/ year".
+3. Approve the purchase with Apple. Apple takes the payment.
+
+If you have paid and the app does not show it, tap Restore purchases under the plan buttons.
+
+- "We couldn't confirm the purchase yet. Try Restore purchases." The payment has not been confirmed yet. Tap Restore purchases.
+- "No active subscription found for this Apple Account." Restore purchases found nothing to restore for the Apple Account on this device.
+
+Subscribing again after a subscription has ended: open Cloud backup. The two plan buttons and Restore purchases are under the red "subscription has ended" line. If your backups are still stored, you can back up and restore again once you subscribe.
+
+The full steps are in how to turn on Cloud backup.
+
+## How to cancel
+
+1. Open the Settings app on your iPhone or iPad. This is the device's own Settings, not the Settings screen in Open POS.
+2. Tap your name, then Subscriptions.
+3. Find Open POS and cancel the subscription there.
+
+A shorter way, when you are signed in: open the side menu, tap Cloud backup, then tap Manage subscription under the account line. It opens Apple's subscriptions page, where you cancel. If it does not open, the app says "Couldn't open the App Store. Open Settings › your name › Subscriptions."
+
+Open POS itself cannot cancel the subscription. Only Apple's page can.
+
+## What does not cancel it
+
+- Switching Cloud backup off in Features. That stops new backups. It does not sign you out, does not delete any cloud backup and does not cancel the subscription. The app says "Your subscription continues until you cancel it in the App Store."
+- Signing out of Cloud backup.
+- Deleting your Cloud backup account. The app says "Deleting the account does not stop the subscription: cancel it in Settings › your name › Subscriptions."
+
+## Good to know
+
+- Refunds are handled by Apple. See the Terms of Use.
+- Cloud backup is not offered on Android, so there is nothing to pay there.
+- Before you subscribe, read how the backup is stored: it is sent over an encrypted connection and stored on our server under your account, in readable form. The app does not encrypt it. The privacy policy has the details.
+
+## Questions about this task
+
+### Does switching Cloud backup off stop the charge?
+
+No. The switch stops new backups. Cancel the subscription on Apple's subscriptions page: tap Manage subscription on the Cloud backup screen, or open your device's Settings › your name › Subscriptions.
+
+### Where do I see the price?
+
+In the app: side menu, Cloud backup, then See price. The App Store sets it in your currency.
+
+### Can I pay for Cloud backup outside the App Store?
+
+No. It is sold only as an App Store subscription on iPhone and iPad.
+
+## More help
+
+- Ring up a cash sale and give change
+- Record a card sale from your own reader
+- Hold a ticket and come back to it
+- Add products by hand or CSV
+- See sales for today, week or month
+- Export your sales to CSV
+- Turn on Cloud backup, back up and restore
+- Delete a cloud backup or your account
+- All help articles
+
+## Ring up sales with no internet.
+
+Free Offline POS for small shops and market stalls. No account needed to sell. Optional paid Cloud backup on iPhone and iPad from version 1.3.0.
 
 Questions first? Message us on WhatsApp or email mail@brandbuilder.com.np. Ideas welcome: Open POS is an offline-first POS, so features that work without internet, and a simple text-based design, always come first.
 
@@ -1278,9 +2140,10 @@ URL: https://onepiece92.github.io/openPOS/privacy.html
 
 # Open POS Privacy Policy
 
-Last updated: 2026-11-25
+Last updated: 7 December 2026
+Cloud backup arrives with Open POS 1.3.0, which is not in the App Store or Google Play yet.
 
-Open POS is a point-of-sale app that works entirely offline. This policy explains what that means for your data.
+Open POS is a point-of-sale app that works offline. This policy explains what that means for your data, and what changes if you turn on the optional Cloud backup.
 
 ## Who we are
 
@@ -1288,59 +2151,176 @@ Open POS is developed and published by Brand Builder. In this policy, "we" means
 
 ## The short version
 
-Open POS does not collect, transmit, sell or share any data. The app never sends your data anywhere. Your phone's own backup (Google or iCloud), if you have it turned on, may include app data.
+Open POS is free and works fully offline. We do not sell or share your business data. Your sales stay on your phone or tablet unless you turn on Cloud backup. We receive something only in two cases, both your choice: the optional usage summary or feedback you send us (we then see the WhatsApp number or email address you send it from), and, on iPhone and iPad only, the optional paid Cloud backup, which needs Sign in with Apple. With Cloud backup on, a copy of your shop's data is stored on our server in readable form; the Cloud backup section below says who can access it and how to delete it. From version 1.3.0, Open POS data is not included in iCloud or computer backups on iPhone and iPad, or in the phone's own backup on Android. Make a backup file in the app and keep it somewhere safe.
 
-The app's own code makes no network calls. From the next Android release, the Android build also does not have the INTERNET permission, so the operating system blocks it from connecting to any network. This operating-system block is Android-only: iOS has no equivalent setting.
+On iPhone and iPad, the app makes no network connection unless you turn on Cloud backup and sign in. If you never turn it on, it never connects. The Google Play version declares the internet permission because it shares code with the iPhone app, but it does not offer Cloud backup and sends nothing. The F-Droid and GitHub APK version has no internet permission at all. 
 
-There are no accounts, no analytics, no advertising, no crash reporting and no tracking of any kind.
+There is no account unless you turn on the optional Cloud backup (iPhone and iPad). There is no analytics service, no advertising, no crash reporting and no tracking of any kind. An optional usage summary stays on your phone and is collected only if you choose to send it; sending it shows us your WhatsApp number or email address.
 
 ## What the app stores, and where
 
-Products, sales, customers, expenses, settings and the expense-bill photos you add are kept on your device, in the app's private storage. The app never sends them to us or to anyone else.
+Products, sales, customers, expenses, settings and the expense-bill photos you add are kept on your device, in the app's private storage. The app does not send them to us, unless you turn on Cloud backup (iPhone and iPad). Then a backup copy is stored on our server, as described under Cloud backup below.
 
 You control this data:
 
 - Exports are files you choose to create and save. Where they go after that, for example a USB drive, your email or a cloud folder, is up to you.
-- Receipts. You can save or share a PDF receipt, share a receipt by SMS or email through your device's own apps, or copy it as text. When you share by SMS or email, your device's own Messages or Mail app, not Open POS, sends it.
-- Your phone's backup. If Google backup (Android) or iCloud or computer backup (iPhone and iPad) is turned on, your phone may include Open POS data in that backup. That is a setting of your phone, not of Open POS.
-- Uninstalling the app removes its data from the device. If your phone's own backup is on, that backup may restore the data when you reinstall the app.
+
+- Receipts. You can share a PDF receipt through your device's share sheet (which can also save it to your files), send a receipt as text by SMS or email, or copy it as text. For SMS and email, Open POS opens your device's own Messages or Mail app with the receipt filled in; that app, not Open POS, sends it when you press send.
+
+- Your phone's backup. From version 1.3.0, Open POS data on iPhone and iPad is excluded from iCloud and computer backups. On Android, the phone's own backup does not include Open POS data. Make a backup file in the app and keep it somewhere safe.
+
+- Uninstalling the app removes its data from the device. Because Open POS data is not part of your phone's own backup, restore from a backup file you made, or from Cloud backup if you turned it on (iPhone and iPad).
+
+## Cloud backup (optional, iPhone and iPad)
+
+Cloud backup is off until you turn it on and sign in. It is not offered on Android yet. Everything else in Open POS works without it, and without an account.
+
+- What we collect. (1) What Sign in with Apple gives us: an Apple account ID for Open POS and the email address Apple shares, which is a private relay address if you chose Hide My Email. Our sign-in provider also stores whether that email is a relay address, whether it is verified, the time you signed in and, if Apple ever moves the app to another developer account, a transfer ID. It keeps the IP address of your sign-in session while that session lasts. We never ask Apple for your name, we do not store it, and there is no password. We send no marketing email. These are deleted with your account. (2) Your backups. Each backup is a copy of your shop's Open POS data: products, sales, payments, expenses, settings, receipt photos, the usage counts the app keeps (how many times each feature was used) and your customer list, including any customer names, phone numbers and emails you typed in. It is sent over an encrypted connection and stored in your private account space on our server. It is stored in readable form. The app does not encrypt it. (3) For each backup: its size, its date, whether it was automatic or manual, a random ID the app made for your device (not from the hardware), and the device name. The device name says "iPhone" or "iPad" unless you rename it. (4) Your subscription: monthly or yearly, Apple's original transaction ID, whether it is active, renews or is in a grace period, and its dates. We check Apple's signed receipt ourselves; it does not show us your Apple Account, your name or your card. Apple receives a random account number from us, never your email or shop data. (5) Apple's subscription notices (product, dates, price, currency and store country) and a short log of actions such as "backup completed", with no email, device name or shop data. After you delete your account, we keep for up to 90 days, for billing disputes and refunds, a record that a subscription notification was received from the App Store (its type, the time it was received and processed, whether it came from Apple's test or live environment, and Apple's reference number for that notification). These records no longer contain your account ID, your transaction ID or any purchase details. (6) Our hosting provider's own platform logs (sign-in, requests, storage, functions) include your IP address, country, the type of device software making the request and the request itself, and, for sign-in logs, your account ID and email. Our hosting provider keeps request logs for a limited time: 7 days for API and database logs on our plan. They do not include your device model.
+
+- Why. The email identifies your account and lets you sign in again. The backup is what you are paying us to keep. The subscription status tells us whether Cloud backup is active. We use them for nothing else: no advertising, no analytics, no sharing or selling.
+
+- Who can access your backups. You, by signing in with Apple. Open POS, as the operator of the service, and our hosting provider, Supabase, are technically able to access stored backups. We open a backup only when you ask us for help with it, or when the law requires it. We do not sell, share or analyse what is in it. Anyone who can sign in to your Apple Account can restore your backups, so protect that account with a strong password and two-factor authentication. 
+
+- Where it is stored. Supabase, Singapore region (ap-southeast-1), in a storage space that only your account can open through the app.
+
+- How long we keep it. Currently, for each device we keep the newest 7 backups plus the newest one from each of the last 4 weeks, at most 11. If one device stops backing up for 60 days while another device on the account keeps backing up, the stopped device keeps only its newest backup. If more than 5 devices back up to one account, the device that backed up longest ago keeps only its newest backup. Each backup can be up to 250 MB, an account up to 2 GB, with up to 12 backups a day. We may change these limits. If your subscription ends and is not renewed, new backups stop at once. You can still restore the backups you already have for 45 days after it ends; if a payment failed, the 45 days start when Apple stops retrying it. After the 45 days, restore is no longer available and we may delete your cloud backups. If you subscribe again while they are still stored, you can back up and restore again. We do not delete them automatically on a set date, so backups of an ended subscription can remain on our server beyond 45 days until we remove them. You can delete any backup, or your account and every backup in it, yourself in the app at any time. Apple's subscription notices and the action log are deleted after 90 days. Your account and subscription record stay until you delete your account. Backups on your own device are not affected.
+
+- Deleting it. Turning Cloud backup off stops new backups. Backups already stored stay on our server until you delete them, delete your account, or they pass the limits above. You can delete single backups, or your whole account, in the app. Deleting your account asks you to sign in with Apple again so we can revoke Sign in with Apple for Open POS; if you cancel that step, your account is not deleted. It erases your backups, your subscription and backup records, your account and your email. Deleted account records may remain in our hosting provider's database backups for up to 7 days. The records of Apple's subscription notices, and a short log of actions (for example "backup completed"), stay for up to 90 days for billing disputes. After you delete your account, neither contains your account ID, and the log never contains your backup contents. Deleting your account does not cancel your Apple subscription; cancel it in Settings > your name > Subscriptions. You can also ask us on WhatsApp.
+
+- Restoring. Sign in with Apple on the device and choose a backup. Before a restore, the app shows the backup's date and device name; check it is the one you expect. If you lose access to your Apple Account, or used Hide My Email and later stop using Sign in with Apple for Open POS, you may not be able to reach your backups; backup files you made on your device are not affected.
+
+Cloud backup is sold as a subscription through the App Store; see the Terms of Use.
+
+## Usage summary and feedback (optional)
+
+Open POS keeps a small summary on your phone of which features are used: counts and rough ranges only, with no product names, customer details, amounts or prices. You can read it in the app at any time. Counting is on by default; the app shows a one-time notice, and you can stop counting or reset the counts.
+
+- Sending is your choice. If you choose to send it, your own WhatsApp or email app opens with the summary in it, addressed to us, and you decide whether to send. Open POS itself does not send it; your own WhatsApp or email app does. The summary and any feedback message are collected only when you send them.
+
+- What we see. If you send it, we receive it like any message, and we see the WhatsApp number or email address you send it from. If you tick the option, the summary also includes the app version, your platform, your OS version, language and currency.
+
+- How we use it. To decide what to improve in Open POS. Not for advertising, and we do not share it. Ask us to delete it at any time using the contact details below.
 
 ## Permissions on Android
 
-The table below lists the permissions in the next Android release.
+Cloud backup is not offered on Android yet.
 
-Next Android release
+The table below lists the permissions in Android version 1.3.0. There are two Android builds, and they differ in one permission only: the Google Play build declares the internet permission; the F-Droid and GitHub APK does not.
 
-Permission | Why it is used
+- Permission: Why it is used
+- Internet (Google Play build only): Declared because the Google Play build shares code with the iPhone app, where the optional Cloud backup uses it. Cloud backup is not offered on Android, and the app sends nothing. The F-Droid and GitHub APK does not declare this permission.
+- Camera: To photograph an expense bill, or choose an existing photo from your library, only when you tap to do so. Photos are kept on your device.
+- Bluetooth (scan/connect): To find and connect to Bluetooth receipt printers. Bluetooth scanning on Android 12 and newer is declared as not used for location.
+- Location (Android 11 and older only): Android 11 and older require this permission before an app can search for Bluetooth devices. Open POS uses it only to find receipt printers. It does not read or store your location. On Android 12 and newer, this permission is not requested.
+- Storage (Android 12 and older only): To save and open CSV and PDF files you choose.
+- USB: Declared by the receipt-printer library the app uses. Open POS does not currently print over USB.
 
-Camera | To photograph an expense bill, or choose an existing photo from your library, only when you tap to do so. Photos are kept on your device.
-
-Bluetooth (scan/connect) | To find and connect to Bluetooth receipt printers. In this release, Bluetooth scanning on Android 12 and newer is declared as not used for location.
-
-Location (Android 11 and older only) | Android 11 and older require this permission before an app can search for Bluetooth devices. Open POS uses it only to find receipt printers. It never reads or stores your location, and with no internet permission in this release, it could not send it anywhere. On Android 12 and newer, this permission is not requested.
-
-Storage (Android 12 and older only) | To save and open CSV and PDF files you choose.
-
-USB | Declared by the receipt-printer library the app uses. Open POS does not currently print over USB.
-
-Android store versions from May 2026 differ from this table. They also declare notification, alarm, wake-lock, run-at-startup, vibration and nearby Wi-Fi devices (NEARBY_WIFI_DEVICES) permissions, left over from features the app does not use. Their Bluetooth permissions are declared differently, and they have no location permission. The app never sends notifications, and its own code makes no network calls. These leftover permissions are removed in the next release. The camera is used only for expense bill photos.
+Android store versions from May 2026 differ from this table. They also declare notification, alarm, wake-lock, run-at-startup, vibration and nearby Wi-Fi devices (NEARBY_WIFI_DEVICES) permissions, left over from features the app does not use. Their Bluetooth permissions are declared differently, and they have no location permission. The app sends no notifications. These leftover permissions were removed in version 1.1.0. The camera is used only for expense bill photos.
 
 ## Permissions on iPhone and iPad
 
-On iOS, Open POS asks for access to the camera and the photo library (to add an expense-bill photo, only when you tap to do so) and to Bluetooth (to find and connect to Bluetooth receipt printers).
+On iOS, Open POS asks for access to the camera and the photo library (to add an expense-bill photo, only when you tap to do so) and to Bluetooth (to find and connect to Bluetooth receipt printers). Cloud backup uses the network only after you turn it on and sign in.
 
-The May 2026 iOS build also declares local-network access and Bonjour printer services, which the next iOS build removes.
+The May 2026 iOS build also declares local-network access and Bonjour printer services, which version 1.1.0 removes.
 
-iOS has no internet permission that an app can leave out, so the operating-system network block described above applies to Android only, from the next Android release. On iOS, the protection is that the app's own code makes no network calls, and the source code is public for anyone to check.
+On iPhone and iPad, iOS has no setting that blocks an app's network access. The app makes no connection unless you turn on Cloud backup and sign in, and the source code is public for anyone to check.
 
 ## Children
 
-Open POS is a business tool and is not directed at children. It collects no data from anyone.
+Open POS is a business tool and is not directed at children. It collects nothing unless a user chooses to send us a usage summary or feedback, or turns on Cloud backup. Cloud backup is a paid adult subscription.
 
 ## Changes to this policy
 
-If this policy changes, the updated version will be published at this address with a new date. Because the app collects no data, changes are expected to be rare.
+If this policy changes, the updated version will be published at this address with a new date. If a change affects Cloud backup, we will tell you in the app.
 
 ## Contact
 
-Questions about this policy: message us on WhatsApp at +977 980-2850777 or email mail@brandbuilder.com.np.
+Questions about this policy: message us on WhatsApp at +977 980-2850777.
+
+---
+
+Page: Terms of Use | Open POS
+URL: https://onepiece92.github.io/openPOS/terms.html
+
+# Open POS Terms of Use
+
+Last updated: 7 December 2026
+Cloud backup arrives with Open POS 1.3.0, which is not in the App Store or Google Play yet.
+
+These terms cover Open POS, a free point-of-sale app that works offline, and its optional paid Cloud backup. By using the app you agree to them. If you do not agree, please do not use it.
+
+## Who we are
+
+Open POS is developed and published by Brand Builder, in Nepal. In these terms, "we" means Brand Builder. Our Privacy Policy explains what data is handled and forms part of these terms.
+
+## The free app
+
+Open POS is free. Selling, stock, customers, reports, receipts, exports and on-device backups all work offline, with no account and no payment. They stay free.
+
+The source code is published under the MIT licence, which lets you read, copy and change the code under its terms. These terms cover the app as we publish it in the stores and the Cloud backup service. They do not take away any right the MIT licence gives you for the code.
+
+The app is provided "as is". We work hard to make it reliable, but we do not promise it will be free of errors or always suit your business.
+
+## Cloud backup subscription (iPhone and iPad only)
+
+Cloud backup is an optional extra. It is offered only in the iPhone and iPad app, not on Android in version 1.3.0. You can use Open POS fully without it.
+
+- Name: Cloud backup.
+
+- Price and period: US$1 per month, or US$10 per year. The App Store may show the price in your local currency, and local taxes may apply.
+
+- What you get: a copy of your Open POS data, stored online in your private account space, that you can restore by signing in with Apple.
+
+- Length: one month or one year, as you choose when you subscribe.
+
+- Renewal: the subscription renews automatically at the same price until you cancel it. See "How to cancel" below. You can also manage it in your Apple Account settings.
+
+The subscription is sold and billed by Apple. Unless a custom agreement is set in App Store Connect, Apple's standard Licensed Application End User License Agreement applies to the app: Apple's standard EULA.
+
+## How to cancel
+
+On your iPhone or iPad, open Settings, tap your name, then Subscriptions, choose Cloud backup and tap Cancel Subscription. Do this at least 24 hours before the period ends. Deleting the app does not cancel the subscription. When you cancel, you keep Cloud backup until the end of the period you have paid for.
+
+## Refunds
+
+Apple handles all payments, so only Apple can issue refunds. We cannot refund, credit or change a charge. To ask for a refund, go to reportaproblem.apple.com and sign in with your Apple Account.
+
+## Your account and deleting it
+
+You sign in with Apple, and only to use Cloud backup. Keep your sign-in details safe; you are responsible for activity on your account. You can delete your account, and the backups stored with it, inside the app. Deleting your account does not cancel your Apple subscription, so cancel it as described above too.
+
+## Backups after a subscription ends
+
+If your Cloud backup subscription ends and is not renewed, new backups stop at once. You can still restore the backups you already have for 45 days after it ends; if a payment failed, the 45 days start when Apple stops retrying it. After the 45 days, restore is no longer available and we may delete your cloud backups. If you subscribe again while they are still stored, you can back up and restore again. We do not delete them automatically on a set date, so backups of an ended subscription can remain on our server beyond 45 days until we remove them. You can delete any backup, or your account and every backup in it, yourself in the app at any time. Backups on your own device are not affected. Your account itself stays until you delete it.
+
+Backups you save to your own device stay on your device, and are not affected by your subscription.
+
+## How your backup is stored
+
+Your backup is sent over an encrypted connection and stored in your private account space on our server. It is stored in readable form. The app does not encrypt it. This means Open POS, as the operator of the service, and our hosting provider are technically able to access it. The Privacy Policy says what is stored, who can access it and how to delete it.
+
+While you subscribe, we keep a limited number of backups for each device, and older ones are removed as new ones arrive. The Privacy Policy lists the current limits. We may change them.
+
+You restore a backup by signing in with Apple. Anyone who can sign in to your Apple Account can restore your backups, so keep that account safe. A backup can include details of your own customers, such as names and phone numbers you entered. You are responsible for having the right to store those details online.
+
+## Acceptable use
+
+Please do not use Open POS or Cloud backup to break the law, to harm or attack our service or other people's data, to try to get into accounts that are not yours, or to store content you have no right to keep. We may suspend or close a Cloud backup account that is used this way. You are responsible for your own business records, tax and legal duties, and for checking that receipts and totals are right for your business.
+
+## No warranty and limits on our liability
+
+The app and Cloud backup are provided "as is" and "as available", without warranties of any kind, so far as the law allows. We do not promise that they will be uninterrupted or error-free, or that a backup will always be available.
+
+Please keep your own copy of anything important: make a backup file in the app and store it somewhere safe. So far as the law allows, we are not responsible for lost sales, lost profit, lost data or indirect losses, and our total liability for anything related to the app or Cloud backup is limited to the amount you paid us for Cloud backup in the 12 months before the problem. Nothing here limits any right you have by law that cannot be limited.
+
+## Changes to these terms
+
+We may update these terms. The new version will be published at this address with a new date. If a change is significant for Cloud backup subscribers, we will tell you in the app. If you keep using Cloud backup after a change, you accept it. If you do not, you can cancel your subscription and delete your account.
+
+## Governing law
+
+These terms are governed by the laws of Nepal. This does not take away consumer rights that apply where you live.
+
+## Contact
+
+Questions about these terms or Cloud backup: message us on WhatsApp at +977 980-2850777.
