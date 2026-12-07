@@ -109,6 +109,24 @@ void main() {
     expectFits(tester);
   });
 
+  /// Taps each legal link while nothing can open it: the links and the
+  /// message with the address fit too.
+  Future<void> expectLegalLinksFit(WidgetTester tester) async {
+    for (final (key, address) in [
+      ('cloud-terms', 'https://onepiece92.github.io/openPOS/terms.html'),
+      ('cloud-privacy', 'https://onepiece92.github.io/openPOS/privacy.html'),
+    ]) {
+      final link = find.byKey(ValueKey(key));
+      await tester.ensureVisible(link);
+      await tester.pump();
+      await tester.tap(link);
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining(address), findsOneWidget);
+      expectFits(tester);
+    }
+  }
+
   testWidgets('signed in, no subscription: plans and the plain statement',
       (tester) async {
     server.access = 'none';
@@ -118,6 +136,7 @@ void main() {
     expect(find.text(kCloudStoredPlain), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expectFits(tester);
+    await expectLegalLinksFit(tester);
   });
 
   testWidgets('ready, no backups yet', (tester) async {
@@ -206,6 +225,7 @@ void main() {
     await tester.pump();
     expect(find.text(kCloudManageFailed), findsOneWidget);
     expectFits(tester);
+    await expectLegalLinksFit(tester);
   });
 
   testWidgets('the screen before the feature is on: "Turn on Cloud backup"',

@@ -164,9 +164,16 @@ final cloudAppStartCheckProvider = FutureProvider.autoDispose<void>(
 final kCloudManageSubscriptionUri =
     Uri.parse('https://apps.apple.com/account/subscriptions');
 
-/// Hands a link to another app (the App Store). Used only for
-/// [kCloudManageSubscriptionUri], and only when the user taps "Manage
-/// subscription". Overridden in tests to capture the link.
+/// The pages linked beside the plans.
+final kCloudTermsUri =
+    Uri.parse('https://onepiece92.github.io/openPOS/terms.html');
+final kCloudPrivacyUri =
+    Uri.parse('https://onepiece92.github.io/openPOS/privacy.html');
+
+/// Hands a link to another app (the App Store or the browser). Used only
+/// for [kCloudManageSubscriptionUri], [kCloudTermsUri] and
+/// [kCloudPrivacyUri], and only when the user taps that link. Overridden
+/// in tests to capture the link.
 final cloudLinkLauncherProvider = Provider<Future<bool> Function(Uri)>(
     (_) => (uri) => launchUrl(uri, mode: LaunchMode.externalApplication));
 

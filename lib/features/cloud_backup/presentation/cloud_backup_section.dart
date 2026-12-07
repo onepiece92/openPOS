@@ -29,7 +29,7 @@ typedef CloudRestoreZip = Future<void> Function(File zip,
 // Plain, global wording.
 const kCloudSectionTitle = 'Cloud backup';
 const kCloudIntro = 'Keep a copy of your backups off this device, and '
-    'restore them on a new one by signing in.';
+    'restore them by signing in with Apple.';
 
 /// Said wherever Cloud backup is explained: where the backups are and
 /// that the app does not encrypt them.
@@ -86,6 +86,11 @@ const kCloudTryAgain = 'Try again';
 const kCloudManageSubscription = 'Manage subscription';
 const kCloudManageFailed = "Couldn't open the App Store. Open Settings › "
     'your name › Subscriptions.';
+const kCloudTermsOfUse = 'Terms of Use';
+const kCloudPrivacyPolicy = 'Privacy Policy';
+
+/// A legal page that nothing could open: the address to type instead.
+String cloudLinkFailedLine(Uri uri) => "Couldn't open the page. Visit $uri";
 
 /// The "Cloud backup" section of Backup & Restore. [restoreZip] is the
 /// app's own restore (inspect, confirm, restore and restart); a cloud
@@ -884,6 +889,58 @@ class _PlansState extends State<_Plans> {
           onPressed: widget.c.busy ? null : widget.c.restorePurchases,
           child: const Text(kCloudRestorePurchases),
         ),
+        // Part of the plans, so no purchase button is shown without them.
+        const _LegalLinks(),
+      ],
+    );
+  }
+}
+
+/// "Terms of Use" and "Privacy Policy", which the App Store requires where
+/// a subscription is sold. Nothing is opened until one is tapped.
+class _LegalLinks extends ConsumerStatefulWidget {
+  const _LegalLinks();
+  @override
+  ConsumerState<_LegalLinks> createState() => _LegalLinksState();
+}
+
+class _LegalLinksState extends ConsumerState<_LegalLinks> {
+  /// The page that did not open, if the last tap failed.
+  Uri? _failed;
+
+  Future<void> _open(Uri uri) async {
+    var ok = false;
+    try {
+      ok = await ref.read(cloudLinkLauncherProvider)(uri);
+    } catch (_) {
+      // No app took the link: the message below gives the address.
+    }
+    if (mounted) setState(() => _failed = ok ? null : uri);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(children: [
+          TextButton(
+            key: const ValueKey('cloud-terms'),
+            onPressed: () => _open(kCloudTermsUri),
+            child: const Text(kCloudTermsOfUse),
+          ),
+          TextButton(
+            key: const ValueKey('cloud-privacy'),
+            onPressed: () => _open(kCloudPrivacyUri),
+            child: const Text(kCloudPrivacyPolicy),
+          ),
+        ]),
+        if (_failed case final uri?)
+          Text(cloudLinkFailedLine(uri),
+              key: const ValueKey('cloud-legal-failed'),
+              style: tt.bodySmall?.copyWith(color: cs.error)),
       ],
     );
   }
